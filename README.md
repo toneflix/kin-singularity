@@ -38,6 +38,8 @@ npx tsx server/src/week.ts 30 --all --seed=7   # 30 days, every event, a differe
 
 - **Code runs the world.** Needs, jobs, money, law and time are ordinary code. AI only picks from options the world offers, and the world checks each choice again before it happens.
 - **Characters use AI. NPCs don't.** About twice a day a character stops and makes a real decision, and more often when someone talks to them. NPCs follow simple rules, unless `SMART_NPC_LIMIT` lets a few of them wake up as smart NPCs.
+- **Everyone has a secret, an aim and a voice.** Secrets can be confided, overheard, passed on or used against someone. Savings go towards aims like a bakery or a boat. People remember who helped them and who let them down, and it shows in what they say.
+- **The city springs surprises.** About every day and a half something happens that nobody planned, such as a storm, a fire or a lost purse, and someone has to make a hard choice. The Brewing tab in Story shows what could come to a head next.
 - **It never needs AI to keep going.** If the free allowance runs out, everyone follows simple rules until it's back.
 - **Handsels are never made or lost.** Every payment moves money from one account to another, and the tests check the total. All handsels in this prototype are game-only.
 - **Once a year** (one real day at normal speed) characters reflect, and one or two lines of their `PERSONALITY.MD` may change. Core and locked lines never do. You can undo anything.
