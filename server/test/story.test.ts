@@ -134,6 +134,22 @@ describe('hard choices', () => {
 })
 
 describe('a city worth watching', () => {
+  it('keeps giving people things to face, and moves worlds saved before secrets existed along', async () => {
+    const g = makeGame({}, {}, 11)
+
+    await play(g, 20)
+
+    const titles = new Set(g.w.events.filter((e) => e.weight >= 4).map((e) => e.title))
+
+    expect(titles.size).toBeGreaterThan(20)
+    expect(g.w.surprises!.length).toBe(3)
+
+    const old = newCity('old')
+
+    expect(old.state.secrets).toBeUndefined()
+    new Decisions(old, new Simulation(old))
+    expect(old.state.secrets!.length).toBeGreaterThan(5)
+  })
   it('shows a handler what their own people hide, and never an NPC’s secret', () => {
     const g = makeGame()
     const views = new Views(g)

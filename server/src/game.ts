@@ -1,5 +1,6 @@
 import {
   DAY,
+  HOUR,
   GAME_MINUTES_PER_REAL_MINUTE,
   GIFT_MAX,
   WHISPERS_PER_DAY,
@@ -11,6 +12,7 @@ import type { Config } from './config.ts'
 import { Mind, readChoice, readReflection, reflectByNature, tidy } from './mind.ts'
 import { Decisions, MOMENT_GAP, type Choice } from './moments.ts'
 import { Unfinished } from './brewing.ts'
+import { Surprises } from './surprises.ts'
 import { newLines } from './seed.ts'
 import { Simulation } from './sim.ts'
 import { realDay } from './views.ts'
@@ -35,6 +37,7 @@ export class Game {
   private readonly simulation: Simulation
   readonly decisions: Decisions
   readonly unfinished: Unfinished
+  private readonly surprises: Surprises
   private readonly mind: Mind
   readonly cfg: Config
   readonly ai: AiGateway
@@ -46,6 +49,7 @@ export class Game {
     this.simulation = new Simulation(city)
     this.decisions = new Decisions(city, this.simulation)
     this.unfinished = new Unfinished(city, this.decisions)
+    this.surprises = new Surprises({ city, simulation: this.simulation, decisions: this.decisions })
     this.mind = new Mind(city, this.decisions)
     this.cfg = cfg
     this.ai = ai
@@ -72,6 +76,7 @@ export class Game {
     for (let i = 0; i < minutes; i++) {
       this.simulation.tick()
       if (this.w.time % 5 === 0) for (const p of this.city.living()) if (!this.thinking.has(p.id)) this.consider(p)
+      if (this.w.time % HOUR === 0) this.surprises.hourly()
 
       if (this.w.time % DAY === 0) {
         this.decisions.aims.daily()
