@@ -1,0 +1,196 @@
+import { HOUR, clockText, dayOf, weekday, type NeedName, type StoryEvent } from '@singularity/shared'
+import type { ReactNode } from 'react'
+import { Icon, type IconName } from './icons.tsx'
+
+const DRAWN = new Set([
+  'ada',
+  'sami',
+  'tomas',
+  'edda',
+  'mei',
+  'raj',
+  'iris',
+  'kofi',
+  'nia',
+  'joss',
+  'lena',
+  'pell',
+  'bram',
+  'vera',
+  'ivo',
+  'sol',
+  'otis',
+])
+
+/** People who arrive later haven't had their picture drawn yet, so they get their initial. */
+export const Face = ({
+  id,
+  name,
+  size = 44,
+  className = '',
+}: {
+  id: string
+  name: string
+  size?: number
+  className?: string
+}) =>
+  DRAWN.has(id) ? (
+    <img
+      className={`face ${className}`}
+      src={`/art/faces/${id}.webp`}
+      alt=""
+      width={size}
+      height={size}
+      draggable={false}
+    />
+  ) : (
+    <span className={`face initial ${className}`} style={{ width: size, height: size, fontSize: size * 0.45 }}>
+      {name[0]}
+    </span>
+  )
+
+export const NEEDS: { key: NeedName; label: string; icon: IconName }[] = [
+  { key: 'food', label: 'Food', icon: 'food' },
+  { key: 'rest', label: 'Rest', icon: 'rest' },
+  { key: 'company', label: 'Company', icon: 'love' },
+  { key: 'calm', label: 'Calm', icon: 'safe' },
+]
+
+export function Need({ need, value }: { need: (typeof NEEDS)[number]; value: number }) {
+  const low = value < 25
+
+  return (
+    <div
+      className={`need ${low ? 'low' : ''}`}
+      role="img"
+      aria-label={`${need.label}: ${value} out of 100`}
+      title={need.label}
+    >
+      <svg width="58" height="58" viewBox="0 0 58 58">
+        <circle
+          cx="29"
+          cy="29"
+          r="24"
+          fill={`var(${low ? '--hot' : '--panel'})`}
+          stroke="var(--line)"
+          strokeWidth="9"
+        />
+        <circle cx="29" cy="29" r="24" fill="none" stroke="var(--panel2)" strokeWidth="6" />
+        <circle
+          cx="29"
+          cy="29"
+          r="24"
+          fill="none"
+          stroke={`var(${low ? '--hot' : '--ok'})`}
+          strokeWidth="6"
+          strokeLinecap="round"
+          strokeDasharray={`${1.508 * value} 151`}
+          transform="rotate(-90 29 29)"
+        />
+      </svg>
+      <Icon name={need.icon} size={23} />
+    </div>
+  )
+}
+
+export const Button = ({
+  children,
+  icon,
+  main,
+  ...rest
+}: { children: ReactNode; icon?: IconName; main?: boolean } & React.ButtonHTMLAttributes<HTMLButtonElement>) => (
+  <button type="button" {...rest} className={`button ${main ? 'main' : ''} ${rest.className ?? ''}`}>
+    {icon && <Icon name={icon} size={18} />}
+    {children}
+  </button>
+)
+
+export function Sheet({
+  title,
+  onClose,
+  children,
+  extra,
+}: {
+  title: string
+  onClose: () => void
+  children: ReactNode
+  extra?: ReactNode
+}) {
+  return (
+    <section className="sheet" aria-label={title} onKeyDown={(e) => e.key === 'Escape' && onClose()}>
+      <header>
+        <button type="button" className="round" aria-label="Back to the city" onClick={onClose} autoFocus>
+          <Icon name="back" />
+        </button>
+        <h1>{title}</h1>
+        {extra}
+      </header>
+      <div className="scroll">{children}</div>
+    </section>
+  )
+}
+
+export function when(now: number, at: number) {
+  const days = dayOf(now) - dayOf(at)
+  const time = clockText(at)
+
+  return days === 0
+    ? time
+    : days === 1
+      ? `Yesterday, ${time}`
+      : days < 7
+        ? `${weekday(at)}, ${time}`
+        : `Day ${dayOf(at)}`
+}
+
+export const daysAgo = (now: number, at: number) => {
+  const days = Math.floor((now - at) / (24 * HOUR))
+
+  return days < 1 ? 'today' : days === 1 ? 'yesterday' : `${days} days ago`
+}
+
+export const number = (n: number) => Math.round(n).toLocaleString('en')
+
+const EVENT_ICON: Record<StoryEvent['kind'], IconName> = {
+  talk: 'talk',
+  money: 'wallet',
+  work: 'work',
+  faith: 'eye',
+  trouble: 'warn',
+  change: 'bolt',
+  news: 'star',
+  love: 'love',
+}
+
+export function EventRow({
+  event,
+  now,
+  names,
+  onOpen,
+}: {
+  event: StoryEvent
+  now: number
+  names: Map<string, string>
+  onOpen: (id: string) => void
+}) {
+  const who = event.who[0]
+
+  return (
+    <li className={`event w${event.weight}`}>
+      {who && names.has(who) ? (
+        <button type="button" className="plain" aria-label={`Open ${names.get(who)}`} onClick={() => onOpen(who)}>
+          <Face id={who} name={names.get(who)!} />
+        </button>
+      ) : (
+        <i className="square">
+          <Icon name={EVENT_ICON[event.kind]} />
+        </i>
+      )}
+      <div>
+        <strong>{event.title}</strong>
+        <p>{event.text}</p>
+        <small>{when(now, event.at)}</small>
+      </div>
+    </li>
+  )
+}

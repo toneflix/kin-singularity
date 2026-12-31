@@ -1,0 +1,11 @@
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  // This has to match the Worker's name in the Cloudflare dashboard. See docs/DEPLOY.md.
+  "name": "singularity-never",
+  "compatibility_date": "2026-12-01",
+  // Only the built files in dist are served. No code runs on Cloudflare.
+  "assets": {
+    "directory": "./dist",
+    "not_found_handling": "single-page-application"
+  }
+}
