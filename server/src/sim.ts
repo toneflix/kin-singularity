@@ -1,6 +1,8 @@
-import { DAY, HOUR, YEAR, dayOf, hourOf, type PlaceId } from '@singularity/shared'
+import { DAY, HOUR, YEAR, abilities, dayOf, hourOf, type PlaceId } from '@singularity/shared'
 
-import { JOBS } from './jobs.ts'
+import { Fending } from './fending.ts'
+
+import { JOBS, SUITS } from './jobs.ts'
 
 import { PersonFactory } from './seed.ts'
 
@@ -11,6 +13,7 @@ import {
   cashOf,
   clamp,
   hasMind,
+  trustOf,
   warm,
   type Doing,
   type JobId,
@@ -19,6 +22,9 @@ import {
 } from './world.ts'
 
 export const RENT = 140
+
+/** What a teenager on their own pays for a shared room. */
+export const SHARED_ROOM = 50
 
 export const RENT_DAYS = 7
 
@@ -67,9 +73,11 @@ const SURNAMES = ['Alder', 'Bright', 'Cole', 'Dunmore', 'Everly', 'Frost', 'Gale
 /** The everyday life of the city: needs, work, money, age and politics. */
 export class Simulation {
   private readonly city: City
+  readonly fending: Fending
 
   constructor(city: City) {
     this.city = city
+    this.fending = new Fending(city, this)
   }
 
   private get w() {
@@ -102,7 +110,7 @@ export class Simulation {
     const n = p.needs
     const h = 1 / 6
 
-    n.food = clamp(n.food - (asleep ? 1.6 : 3.4) * h, 0, 100)
+    n.food = clamp(n.food - (asleep ? 1.6 : 3.4) * this.body(p).appetite * h, 0, 100)
     n.rest = clamp(n.rest + (asleep ? 10 : p.doing.what === 'rest' ? 4 : p.doing.what === 'work' ? -7 : -5) * h, 0, 100)
 
     const company =
@@ -119,8 +127,15 @@ export class Simulation {
 
     p.health = clamp(p.health + (starving ? -1.5 : n.rest < 3 ? -0.4 : 0.35) * h, 0, 100)
     if (p.health <= 0) return this.die(p, starving ? 'hunger' : 'illness')
+    if (p.alone) this.fending.live(p)
+    if (!p.alive) return
 
     if (this.w.time >= p.doing.until) this.next(p)
+  }
+
+  /** What someone's body can do. People who were here from the start are average. */
+  body(p: Person) {
+    return abilities(p.look ?? { build: 'average', height: 'average' }, this.city.ageOf(p))
   }
 
   /** How much calmer or more anxious an hour like this one makes someone. */
@@ -138,6 +153,7 @@ export class Simulation {
 
   /** What someone does next in an ordinary day. */
   private next(p: Person) {
+    if (this.city.ageOf(p) < 3) return this.fending.babyDay(p)
     if (p.doing.what === 'work') this.finishShift(p)
 
     const hour = hourOf(this.w.time)
@@ -151,7 +167,13 @@ export class Simulation {
     if (p.health < 40 && hour >= 8 && hour < 17 && p.doing.what !== 'heal') return this.clinic(p)
     if (p.needs.food < 55 && !(bed && p.needs.food > 15) && this.eat(p)) return
     if (bed)
-      return this.start(p, 'sleep', 'Fast asleep', p.home, this.minutesUntil(job && job.from < 9 ? 6 : 7) + lieIn)
+      return this.start(
+        p,
+        'sleep',
+        p.home === 'station' ? 'Asleep in the tram shelter' : 'Fast asleep',
+        p.home,
+        this.minutesUntil(job && job.from < 9 ? 6 : 7) + lieIn,
+      )
     if (working) return this.start(p, 'work', job.doing, job.place, Math.min(240, this.minutesUntil(job.to)))
     if (!this.city.isAdult(p) && hour >= 8 && hour < 15 && !weekend)
       return this.start(p, 'school', 'At school', 'school', this.minutesUntil(15))
@@ -210,6 +232,15 @@ export class Simulation {
     return g?.alive && !this.city.isAdult(p) ? g.id : p.id
   }
 
+  /** Whoever looks after a baby pays for the milk. The city covers it if they can't. */
+  feedBaby(p: Person) {
+    const payer = this.payerFor(p)
+
+    if (payer === p.id || !this.city.pay(payer, 'shop:grocer', PRICES.grocer, 'milk'))
+      this.city.transfer('city', 'shop:grocer', AID_COST, 'milk for a baby')
+    p.needs.food = clamp(p.needs.food + 48, 0, 100)
+  }
+
   private eat(p: Person): boolean {
     const payer = this.payerFor(p)
     const money = this.city.moneyOf(payer)
@@ -218,6 +249,7 @@ export class Simulation {
     if (
       !this.city.isAdult(p) &&
       payer === p.id &&
+      !p.alone &&
       this.city.transfer('city', 'shop:grocer', PRICES.grocer, 'meals at the children’s home')
     ) {
       this.start(p, 'eat', 'Eating with the others at the children’s home', p.home, 40)
@@ -245,6 +277,7 @@ export class Simulation {
     const hour = hourOf(this.w.time)
 
     if (
+      (p.alone && this.city.ageOf(p) < 13) ||
       p.aidDay === today ||
       hour < 9 ||
       hour >= 18 ||
@@ -325,6 +358,7 @@ export class Simulation {
     for (const p of this.city.living()) {
       this.birthday(p)
       this.withdraw(p)
+      this.fending.daily(p)
       if (p.alive) this.oldAge(p)
     }
 
@@ -335,6 +369,7 @@ export class Simulation {
       if (
         !this.city.isAdult(p) &&
         !p.guardian &&
+        !p.alone &&
         !this.city.living().some((o) => o.waiting.some((t) => t.type === 'orphan' && t.child === p.id))
       )
         this.findGuardian(p, [])
@@ -379,7 +414,7 @@ export class Simulation {
   }
 
   private rent(p: Person) {
-    if (!this.city.isAdult(p)) return
+    if (!this.city.isAdult(p) && !(p.alone && this.city.ageOf(p) >= 13)) return
 
     // One adult pays for each household.
     const household = this.city.living().filter((o) => o.home === p.home && o.guardian === p.id)
@@ -388,7 +423,7 @@ export class Simulation {
     if (landlord === p) return
 
     const to = landlord?.alive ? bankOf(landlord.id) : 'city'
-    const due = RENT + p.overdueRent
+    const due = (p.alone ? SHARED_ROOM : RENT) + p.overdueRent
 
     if (this.city.pay(p.id, to, due, 'rent')) {
       if (p.overdueRent) {
@@ -469,6 +504,9 @@ export class Simulation {
 
     if (age === 18) {
       p.guardian = null
+      p.alone = null
+      if (p.job === 'helper') p.job = null
+      if (p.home === 'station') p.home = 'mill_street'
       this.city.remember(
         p,
         'I’m eighteen. Everything from here is up to me.',
@@ -493,7 +531,7 @@ export class Simulation {
     if (age > 70 && this.city.random() < 0.0018 * 1.13 ** (age - 70)) this.die(p, 'old age')
   }
 
-  die(p: Person, why: 'hunger' | 'illness' | 'old age') {
+  die(p: Person, why: 'hunger' | 'illness' | 'old age' | 'alone') {
     if (!p.alive) return
     p.alive = false
     p.doing = { what: 'rest', text: 'At rest', since: this.w.time, until: Number.MAX_SAFE_INTEGER }
@@ -504,6 +542,7 @@ export class Simulation {
       hunger: 'after going without food for too long',
       illness: 'after a long illness',
       'old age': 'peacefully, in their sleep',
+      alone: 'in the cold, before anyone stopped',
     }[why]
 
     this.city.tell(
@@ -550,11 +589,12 @@ export class Simulation {
     for (const from of [bankOf(p.id), cashOf(p.id)])
       this.city.transfer(from, to, this.city.balance(from), heir ? `left by ${p.name}` : 'no family, left to the city')
 
+    this.city.transfer(trustOf(p.id), 'city', this.city.balance(trustOf(p.id)), 'a trust fund nobody can claim')
     if (heir) this.city.remember(heir, `${p.name} left me everything they had.`, 8, [p.id])
     this.w.debts = this.w.debts.filter((d) => d.from !== p.id && d.to !== p.id)
 
     if (p.job) {
-      this.w.vacancies.push({ job: p.job, since: this.w.time })
+      if (p.job !== 'helper') this.w.vacancies.push({ job: p.job, since: this.w.time })
       p.job = null
     }
 
@@ -577,6 +617,7 @@ export class Simulation {
       delete this.w.people[p.id]
       delete this.w.accounts[bankOf(p.id)]
       delete this.w.accounts[cashOf(p.id)]
+      delete this.w.accounts[trustOf(p.id)]
 
       for (const o of this.city.living()) delete o.relationships[p.id]
     }
@@ -592,15 +633,7 @@ export class Simulation {
       .sort((a, b) => b.relationships[child.id]!.closeness - a.relationships[child.id]!.closeness)[0]
 
     if (ask) return this.give(ask, { type: 'orphan', child: child.id })
-    child.home = 'hill_flats'
-    child.guardian = CHILDRENS_HOME
-    this.city.remember(
-      child,
-      'Nobody could take me in, so I live at the children’s home now.',
-      10,
-      [],
-      'I can only count on myself.',
-    )
+    this.toChildrensHome(child, 'Nobody could take me in, so I live at the children’s home now.')
     this.city.tell(
       'trouble',
       [child.id],
@@ -608,6 +641,13 @@ export class Simulation {
       `Nobody could take ${child.name} in. The city will feed them and give them a bed.`,
       5,
     )
+  }
+
+  toChildrensHome(child: Person, memory: string) {
+    child.home = 'hill_flats'
+    child.guardian = CHILDRENS_HOME
+    this.city.remember(child, memory, 10, [], 'I can only count on myself.')
+    this.fending.found(child)
   }
 
   private vacancies() {
@@ -621,10 +661,12 @@ export class Simulation {
         this.city.balance('city') > 6000 &&
         this.city.random() < 0.25
       )
-        this.hire(p, p.traits.bold > 0.5 ? 'docker' : 'courier')
+        this.hire(p, this.openWork(p))
+      else if (!p.job && p.alone && this.city.ageOf(p) >= 13 && this.city.random() < 0.5) this.hire(p, 'helper')
 
     for (const v of [...this.w.vacancies]) {
-      const seeker = this.city.living().find((p) => this.city.isAdult(p) && !p.job && this.city.ageOf(p) < 67)
+      const seekers = this.city.living().filter((p) => this.city.isAdult(p) && !p.job && this.city.ageOf(p) < 67)
+      const seeker = seekers.find((p) => p.skills?.some((s) => SUITS[s].includes(v.job))) ?? seekers[0]
 
       if (seeker) {
         this.hire(seeker, v.job)
@@ -633,6 +675,14 @@ export class Simulation {
       } else continue
       this.w.vacancies = this.w.vacancies.filter((x) => x !== v)
     }
+  }
+
+  /** Dock work needs a strong back. Anyone can carry parcels. */
+  private openWork(p: Person): JobId {
+    if (!p.look) return p.traits.bold > 0.5 ? 'docker' : 'courier'
+    if (p.skills?.includes('moving')) return 'courier'
+
+    return this.body(p).lift >= 25 && (p.skills?.includes('lifting') || p.traits.bold > 0.5) ? 'docker' : 'courier'
   }
 
   hire(p: Person, job: JobId) {

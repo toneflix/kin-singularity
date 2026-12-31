@@ -1,4 +1,4 @@
-import type { FromClient, FromServer } from '@singularity/shared'
+import { PLAIN_LOOK, sketch, toMarkdown, type FromClient, type FromServer, type NewLife } from '@singularity/shared'
 import { afterEach, describe, expect, it } from 'vitest'
 import { WebSocket } from 'ws'
 import { readConfig } from '../src/config.ts'
@@ -60,6 +60,30 @@ describe('connecting', () => {
     expect(await ask({ t: 'hello', code: 'open sesame' })).toMatchObject({ t: 'welcome', world: 'Saltmere' })
     expect(await ask({ t: 'open', id: 'ada' })).toMatchObject({ t: 'person', person: { name: 'Ada', whispersLeft: 3 } })
     expect(await ask({ t: 'gift', id: 'sami', amount: 5 })).toMatchObject({ t: 'sorry', message: /too young/ })
+  })
+  it('creates a character and opens their page', async () => {
+    const { ask } = await open({ ACCESS_CODE: 'open sesame' })
+    const life = {
+      name: 'Zuri',
+      surname: 'Bell',
+      pronoun: 'she',
+      age: 30,
+      tribe: null,
+      look: PLAIN_LOOK,
+      guardian: null,
+      ties: [],
+      preset: 'rebel',
+      markdown: toMarkdown('Zuri', { sections: sketch('rebel', 30) }),
+      home: 'hill_flats',
+      skills: [],
+      bank: 0,
+      cash: 0,
+      trust: null,
+    } as const satisfies NewLife
+
+    await ask({ t: 'hello', code: 'open sesame' })
+    expect(await ask({ t: 'create', life: null as never })).toMatchObject({ t: 'sorry', message: /missing/ })
+    expect(await ask({ t: 'create', life })).toMatchObject({ t: 'born', id: /^zuri-/ })
   })
   it('turns away other websites when ALLOWED_ORIGINS is set', async () => {
     const env = { ALLOWED_ORIGINS: 'https://play.example' }

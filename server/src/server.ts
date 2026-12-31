@@ -84,7 +84,7 @@ export class GameServer {
   }
 
   start(game: Game, store: Store) {
-    this.running = { game, store, views: new Views(game.city, this.cfg, game.ai) }
+    this.running = { game, store, views: new Views(game, this.cfg) }
   }
 
   close() {
@@ -204,6 +204,14 @@ export class GameServer {
         return this.done(v, m.t, game.gift(text(m.id), Number(m.amount)))
       case 'personality':
         return this.done(v, m.t, game.editPersonality(text(m.id), text(m.markdown)))
+      case 'create': {
+        const born = game.create(m.life)
+
+        v.open = born.id
+        this.send(v, { t: 'born', ...born })
+
+        return this.pulse()
+      }
       case 'undo':
         return this.done(v, m.t, game.undo(text(m.id), Number(m.change)))
     }

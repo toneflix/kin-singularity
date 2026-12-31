@@ -91,6 +91,7 @@ The default model is `@cf/google/gemma-4-26b-a4b-it`. Cloudflare's free allowanc
 | `DATABASE_URL` | none | Postgres. Without it, the world is saved in a file in `DATA_DIR`. |
 | `WORLD_ID` | `saltmere` | Which world in the database to run. A new name starts a new world. |
 | `SMART_NPC_LIMIT` | `0` | How many NPCs may start using AI. |
+| `CHARACTER_LIMIT` | `30` | How many living characters the world has room for, counting the first ten. Each one shares the AI allowance. |
 | `AI_FULL_PROVIDER`, `AI_FULL_MODEL` | Cloudflare's free model | Characters. |
 | `AI_REFLECTION_PROVIDER`, `AI_REFLECTION_MODEL` | same as full | Their yearly look back. |
 | `AI_BASIC_PROVIDER`, `AI_BASIC_MODEL` | Cloudflare's free model | Smart NPCs. |
