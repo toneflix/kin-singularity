@@ -1,6 +1,7 @@
-import { HOUR, clockText, dayOf, weekday, type NeedName, type StoryEvent } from '@singularity/shared'
-import type { ReactNode } from 'react'
+import { HOUR, clockText, dayOf, weekday, type Look, type NeedName, type StoryEvent } from '@singularity/shared'
+import { createContext, useContext, type ReactNode } from 'react'
 import { Icon, type IconName } from './icons.tsx'
+import { Portrait } from './Portrait.tsx'
 
 const DRAWN = new Set([
   'ada',
@@ -22,8 +23,11 @@ const DRAWN = new Set([
   'otis',
 ])
 
-/** People who arrive later haven't had their picture drawn yet, so they get their initial. */
-export const Face = ({
+/** What everyone without a picture of their own looks like, by id. */
+export const Looks = createContext(new Map<string, { look: Look; age: number }>())
+
+/** A drawn picture, a portrait from someone's look, or their initial. */
+export function Face({
   id,
   name,
   size = 44,
@@ -33,21 +37,34 @@ export const Face = ({
   name: string
   size?: number
   className?: string
-}) =>
-  DRAWN.has(id) ? (
-    <img
-      className={`face ${className}`}
-      src={`/art/faces/${id}.webp`}
-      alt=""
-      width={size}
-      height={size}
-      draggable={false}
-    />
-  ) : (
+}) {
+  const made = useContext(Looks).get(id)
+
+  if (DRAWN.has(id))
+    return (
+      <img
+        className={`face ${className}`}
+        src={`/art/faces/${id}.webp`}
+        alt=""
+        width={size}
+        height={size}
+        draggable={false}
+      />
+    )
+
+  if (made)
+    return (
+      <i className={`face ${className}`} style={{ width: size, height: size }}>
+        <Portrait look={made.look} age={made.age} />
+      </i>
+    )
+
+  return (
     <span className={`face initial ${className}`} style={{ width: size, height: size, fontSize: size * 0.45 }}>
       {name[0]}
     </span>
   )
+}
 
 export const NEEDS: { key: NeedName; label: string; icon: IconName }[] = [
   { key: 'food', label: 'Food', icon: 'food' },

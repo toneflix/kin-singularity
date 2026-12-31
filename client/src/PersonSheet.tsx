@@ -2,6 +2,7 @@ import { GIFT_MAX, WHISPER_MAX, toMarkdown, type Change, type FromClient, type P
 import { useState, type FormEvent } from 'react'
 import { Button, Face, NEEDS, Need, daysAgo, number } from './bits.tsx'
 import { Icon } from './icons.tsx'
+import { realTime } from './create/words.ts'
 
 export type Tab = 'life' | 'mind' | 'people' | 'memories'
 
@@ -29,6 +30,7 @@ export function PersonBody({
   star,
   onStar,
   funds,
+  speed,
 }: {
   p: PersonDetail
   now: number
@@ -39,6 +41,7 @@ export function PersonBody({
   star: boolean
   onStar: () => void
   funds: number
+  speed: number
 }) {
   const tabs = p.kind === 'npc' ? TABS.filter((t) => t.id === 'life' || t.id === 'people') : TABS
   const shown = tabs.some((t) => t.id === tab) ? tab : 'life'
@@ -52,9 +55,7 @@ export function PersonBody({
             {p.name} {p.surname}
           </h2>
           <p className="chips">
-            <span className="chip">
-              {p.age}, {p.job}
-            </span>
+            <span className="chip">{p.age ? `${p.age}, ${p.job}` : 'Newborn'}</span>
             <span className="chip accent">{p.tribe}</span>
             <span className="chip">
               {p.kind === 'npc'
@@ -69,6 +70,7 @@ export function PersonBody({
           <p className="dim">{p.alive ? p.doing : 'Rest in peace'}</p>
         </div>
       </div>
+      {p.alive && p.alone && <Alone p={p} now={now} speed={speed} />}
       <div className="tabs" role="tablist">
         {tabs.map((t) => (
           <button key={t.id} type="button" role="tab" aria-selected={shown === t.id} onClick={() => setTab(t.id)}>
@@ -97,6 +99,20 @@ export function PersonBody({
         </ul>
       )}
     </>
+  )
+}
+
+function Alone({ p, now, speed }: { p: PersonDetail; now: number; speed: number }) {
+  return (
+    <div className="warning">
+      <Icon name="warn" size={30} />
+      <p>
+        <strong>{p.name} has nobody</strong>
+        {p.alone!.until === null
+          ? 'They’re getting by alone for now. You can watch, but they have to find help themselves.'
+          : `${speed ? `${realTime(p.alone!.until - now, speed)} left for someone to stop.` : 'Time is paused.'} You can watch, but you can’t tip anyone off.`}
+      </p>
+    </div>
   )
 }
 
@@ -149,10 +165,16 @@ function Life({
               {t}
             </span>
           ))}
-          <span className="chip">Lives in {p.home}</span>
+          <span className="chip">{p.alone && p.age < 13 ? 'Nowhere to sleep' : `Lives in ${p.home}`}</span>
         </p>
       )}
-      {p.yours && p.alive && <Whisper key={p.id} p={p} send={send} />}
+      {p.trust && (
+        <p className="card">
+          There are <strong>{number(p.trust.amount)}</strong> handsels hidden away for {p.name}.{' '}
+          {p.trust.found ? 'Whoever looks after them knows about it now.' : 'Nobody has found out yet.'}
+        </p>
+      )}
+      {p.yours && p.alive && p.age >= 3 && <Whisper key={p.id} p={p} send={send} />}
       {p.yours && p.alive && <Gift p={p} send={send} funds={funds} />}
       {p.yours && p.alive && !star && (
         <Button icon="star" onClick={onStar} className="wide">

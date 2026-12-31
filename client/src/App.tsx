@@ -1,7 +1,8 @@
 import { clockText, dayOf, isNight, weekday, type PersonDetail, type StoryEvent } from '@singularity/shared'
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
-import { Button, EventRow, Face, NEEDS, Need, Sheet, number } from './bits.tsx'
+import { Button, EventRow, Face, Looks, NEEDS, Need, Sheet, number } from './bits.tsx'
 import { CityMap } from './CityMap.tsx'
+import { Creator } from './create/Creator.tsx'
 import { Icon } from './icons.tsx'
 import { PersonBody, type Tab } from './PersonSheet.tsx'
 import { useSettings, type Settings } from './settings.ts'
@@ -9,7 +10,7 @@ import { THEMES, wear, type ThemeName } from './themes.ts'
 import { Wheel, type Slice } from './Wheel.tsx'
 import { useWorld, type World } from './world.ts'
 
-type Page = 'story' | 'people' | 'city' | 'theme' | 'settings' | 'away' | null
+type Page = 'story' | 'people' | 'city' | 'theme' | 'settings' | 'away' | 'create' | null
 
 const SEEN = 'singularity-never-seen'
 
@@ -73,6 +74,19 @@ export function App() {
     return () => removeEventListener('keydown', key)
   }, [])
 
+  useEffect(() => {
+    if (!world.born) return
+    change({ star: world.born })
+    setPage(null)
+    setPerson(world.born)
+    setTab('life')
+  }, [world.born])
+
+  const looks = useMemo(
+    () => new Map(world.people.flatMap((p) => (p.look ? [[p.id, { look: p.look, age: p.age }] as const] : []))),
+    [world.people],
+  )
+
   const names = useMemo(() => new Map(world.people.map((p) => [p.id, p.name])), [world.people])
 
   if (world.state === 'code' || (world.state !== 'live' && !world.city))
@@ -107,113 +121,127 @@ export function App() {
   const opened = person && world.person?.id === person ? world.person : null
 
   return (
-    <main className={person || page ? 'with-sheet' : ''}>
-      <CityMap
-        people={world.people}
-        time={now}
-        bubbles={settings.bubbles}
-        chosen={person}
-        focus={world.people.find((p) => p.id === settings.star)?.place ?? 'square'}
-        onOpen={show}
-      />
-      {settings.overlay && (
-        <>
-          <button type="button" className="me" onClick={() => show(settings.star)}>
-            <Face id={settings.star} name={starName} size={64} />
-            <span>
-              <strong>{starName}</strong>
-              {star?.alive === false ? 'Rest in peace' : star?.doing}
-            </span>
-          </button>
-          <div className="corner">
-            {star && (
-              <div className="cash">
-                <i>H</i>
-                {number(star.bank + star.cash)}
+    <Looks value={looks}>
+      <main className={person || page ? 'with-sheet' : ''}>
+        <CityMap
+          people={world.people}
+          time={now}
+          bubbles={settings.bubbles}
+          chosen={person}
+          focus={world.people.find((p) => p.id === settings.star)?.place ?? 'square'}
+          onOpen={show}
+        />
+        {settings.overlay && (
+          <>
+            <button type="button" className="me" onClick={() => show(settings.star)}>
+              <Face id={settings.star} name={starName} size={64} />
+              <span>
+                <strong>{starName}</strong>
+                {star?.alive === false ? 'Rest in peace' : star?.doing}
+              </span>
+            </button>
+            <div className="corner">
+              {star && (
+                <div className="cash">
+                  <i>H</i>
+                  {number(star.bank + star.cash)}
+                </div>
+              )}
+              <div className="time">
+                <Icon name={isNight(now) ? 'moon2' : 'sun'} size={16} />
+                {weekday(now).slice(0, 3)}, {clockText(now)}
+              </div>
+            </div>
+            {star?.alive && (
+              <div className="needs">
+                {NEEDS.map((n) => (
+                  <Need key={n.key} need={n} value={star.needs[n.key]} />
+                ))}
               </div>
             )}
-            <div className="time">
-              <Icon name={isNight(now) ? 'moon2' : 'sun'} size={16} />
-              {weekday(now).slice(0, 3)}, {clockText(now)}
-            </div>
-          </div>
-          {star?.alive && (
-            <div className="needs">
-              {NEEDS.map((n) => (
-                <Need key={n.key} need={n} value={star.needs[n.key]} />
-              ))}
-            </div>
-          )}
-        </>
-      )}
-      {settings.hints && !person && !page && (
-        <p className="hint">
-          <Icon name="hint" size={17} />
-          Drag to look around, tap anyone
-        </p>
-      )}
-      <button type="button" className="menu" aria-label="Open the menu" onClick={() => setMenu(true)}>
-        <Icon name="star" size={34} />
-      </button>
-      {menu && (
-        <Wheel star={starName} settings={settings} change={change} onPick={pick} onClose={() => setMenu(false)} />
-      )}
-
-      {person && (
-        <Sheet key={person} title={names.get(person) ?? ''} onClose={shut}>
-          {opened ? (
-            <PersonBody
-              p={opened}
-              now={now}
-              tab={tab}
-              setTab={setTab}
-              send={send}
-              onOpen={show}
-              star={settings.star === person}
-              onStar={() => change({ star: person })}
-              funds={world.city!.handlerCash}
-            />
-          ) : (
-            <p className="dim">One moment…</p>
-          )}
-        </Sheet>
-      )}
-      {page === 'story' && (
-        <Story
-          world={world}
-          names={names}
-          now={now}
-          onOpen={show}
-          onClose={shut}
-          older={() => send({ t: 'story', before: world.events[0]?.id ?? 0 })}
-        />
-      )}
-      {page === 'away' && (
-        <Sheet title="While you were away" onClose={shut}>
-          <ul className="list">
-            {away.map((e) => (
-              <EventRow key={e.id} event={e} now={now} names={names} onOpen={show} />
-            ))}
-          </ul>
-          <Button main className="wide" onClick={shut}>
-            Back to Saltmere
-          </Button>
-        </Sheet>
-      )}
-      {page === 'people' && <People world={world} onOpen={show} onClose={shut} />}
-      {page === 'city' && <City world={world} onClose={shut} />}
-      {page === 'theme' && <Themes now={settings.theme} pick={(theme) => change({ theme })} onClose={shut} />}
-      {page === 'settings' && <SettingsPage settings={settings} change={change} onClose={shut} />}
-
-      <div className="note-place" role="status">
-        {note && (
-          <p key={note.id} className={`note ${note.bad ? 'bad' : ''}`}>
-            {note.text}
+          </>
+        )}
+        {settings.hints && !person && !page && (
+          <p className="hint">
+            <Icon name="hint" size={17} />
+            Drag to look around, tap anyone
           </p>
         )}
-      </div>
-      {world.state === 'lost' && <p className="lost">We’ve lost Saltmere for a moment. Reconnecting…</p>}
-    </main>
+        <button type="button" className="menu" aria-label="Open the menu" onClick={() => setMenu(true)}>
+          <Icon name="star" size={34} />
+        </button>
+        {menu && (
+          <Wheel star={starName} settings={settings} change={change} onPick={pick} onClose={() => setMenu(false)} />
+        )}
+
+        {person && (
+          <Sheet key={person} title={names.get(person) ?? ''} onClose={shut}>
+            {opened ? (
+              <PersonBody
+                p={opened}
+                now={now}
+                tab={tab}
+                setTab={setTab}
+                send={send}
+                onOpen={show}
+                star={settings.star === person}
+                onStar={() => change({ star: person })}
+                funds={world.city!.handlerCash}
+                speed={world.city!.speed}
+              />
+            ) : (
+              <p className="dim">One moment…</p>
+            )}
+          </Sheet>
+        )}
+        {page === 'story' && (
+          <Story
+            world={world}
+            names={names}
+            now={now}
+            onOpen={show}
+            onClose={shut}
+            older={() => send({ t: 'story', before: world.events[0]?.id ?? 0 })}
+          />
+        )}
+        {page === 'away' && (
+          <Sheet title="While you were away" onClose={shut}>
+            <ul className="list">
+              {away.map((e) => (
+                <EventRow key={e.id} event={e} now={now} names={names} onOpen={show} />
+              ))}
+            </ul>
+            <Button main className="wide" onClick={shut}>
+              Back to Saltmere
+            </Button>
+          </Sheet>
+        )}
+        {page === 'people' && <People world={world} onOpen={show} onClose={shut} onCreate={() => setPage('create')} />}
+        {page === 'create' && (
+          <Creator
+            people={world.people}
+            city={world.city!}
+            send={send}
+            problem={note?.bad ? note.id : null}
+            onClose={shut}
+          />
+        )}
+        {page === 'city' && <City world={world} onClose={shut} />}
+        {page === 'theme' && <Themes now={settings.theme} pick={(theme) => change({ theme })} onClose={shut} />}
+        {page === 'settings' && (
+          <SettingsPage settings={settings} change={change} onClose={shut} onTheme={() => setPage('theme')} />
+        )}
+
+        <div className="note-place" role="status">
+          {note && (
+            <p key={note.id} className={`note ${note.bad ? 'bad' : ''}`}>
+              {note.text}
+            </p>
+          )}
+        </div>
+        {world.state === 'lost' && <p className="lost">We’ve lost Saltmere for a moment. Reconnecting…</p>}
+      </main>
+    </Looks>
   )
 }
 
@@ -331,7 +359,17 @@ function Story({
   )
 }
 
-function People({ world, onOpen, onClose }: { world: World; onOpen: (id: string) => void; onClose: () => void }) {
+function People({
+  world,
+  onOpen,
+  onClose,
+  onCreate,
+}: {
+  world: World
+  onOpen: (id: string) => void
+  onClose: () => void
+  onCreate: () => void
+}) {
   const group = (title: string, list: World['people']) =>
     list.length > 0 && (
       <>
@@ -343,11 +381,12 @@ function People({ world, onOpen, onClose }: { world: World; onOpen: (id: string)
                 <Face id={p.id} name={p.name} />
                 <span>
                   <strong>
-                    {p.name}, {p.age}
+                    {p.name}, {p.age || 'newborn'}
                   </strong>
                   <span>{p.alive ? p.doing : 'Rest in peace'}</span>
                 </span>
-                {p.alive && p.low && <em className="chip hot">Low on {p.low}</em>}
+                {p.alive && p.alone && <em className="chip hot">Has nobody</em>}
+                {p.alive && !p.alone && p.low && <em className="chip hot">Low on {p.low}</em>}
               </button>
             </li>
           ))}
@@ -359,6 +398,9 @@ function People({ world, onOpen, onClose }: { world: World; onOpen: (id: string)
 
   return (
     <Sheet title="People" onClose={onClose}>
+      <Button main icon="plus" className="wide" onClick={onCreate}>
+        Bring someone new into the world
+      </Button>
       {group(
         'Your characters',
         alive.filter((p) => p.yours),
@@ -476,15 +518,20 @@ function SettingsPage({
   settings,
   change,
   onClose,
+  onTheme,
 }: {
   settings: Settings
   change: (s: Partial<Settings>) => void
   onClose: () => void
+  onTheme: () => void
 }) {
   const [server, setServer] = useState(settings.server)
 
   return (
     <Sheet title="Settings" onClose={onClose}>
+      <Button icon="brush" className="wide" onClick={onTheme}>
+        Change your theme
+      </Button>
       <form
         className="card"
         onSubmit={(e) => (e.preventDefault(), change({ server: server.trim(), code: '' }), onClose())}
@@ -510,7 +557,7 @@ function SettingsPage({
         Forget my access code
       </Button>
       <p className="dim small">
-        This is an early version of the game. You can’t make your own characters yet, so ten are ready for you.
+        This is an early version of the game. Ten characters were here before you, and you can add your own.
       </p>
     </Sheet>
   )

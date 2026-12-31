@@ -163,7 +163,7 @@ export function CityMap({
                 <button
                   key={p.id}
                   type="button"
-                  className={`pin ${p.yours ? 'yours' : ''} ${p.asleep ? 'asleep' : ''} ${p.id === chosen ? 'chosen' : ''}`}
+                  className={`pin ${p.yours ? 'yours' : ''} ${p.asleep ? 'asleep' : ''} ${p.alone ? 'alone' : ''} ${p.id === chosen ? 'chosen' : ''}`}
                   onClick={() => onOpen(p.id)}
                   aria-label={`${p.name}. ${p.doing}`}
                 >

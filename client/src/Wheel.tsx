@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Icon, type IconName } from './icons.tsx'
 import type { Settings } from './settings.ts'
 
-export type Slice = 'story' | 'people' | 'mind' | 'whisper' | 'money' | 'city' | 'theme' | 'settings'
+export type Slice = 'story' | 'people' | 'mind' | 'whisper' | 'money' | 'city' | 'create' | 'settings'
 
 const SLICES: { id: Slice; icon: IconName; label: string; about: (name: string) => string }[] = [
   { id: 'story', icon: 'book', label: 'Story', about: () => 'What’s been going on' },
@@ -11,8 +11,8 @@ const SLICES: { id: Slice; icon: IconName; label: string; about: (name: string) 
   { id: 'whisper', icon: 'talk', label: 'Whisper', about: (n) => `Give ${n} a feeling` },
   { id: 'money', icon: 'gift', label: 'Send', about: (n) => `Help ${n} out a little` },
   { id: 'city', icon: 'city', label: 'City', about: () => 'Money, clock and AI' },
-  { id: 'theme', icon: 'brush', label: 'Theme', about: () => 'Pick your colours' },
-  { id: 'settings', icon: 'cog', label: 'Settings', about: () => 'Which world, and your code' },
+  { id: 'create', icon: 'plus', label: 'New life', about: () => 'Bring someone new into the world' },
+  { id: 'settings', icon: 'cog', label: 'Settings', about: () => 'Your theme, world and code' },
 ]
 
 const at = (r: number, deg: number) =>

@@ -2,7 +2,7 @@
 
 An alternate life, lived by AI agents and watched over by you.
 
-This is the first prototype, "Minds". Ten characters and seven NPCs live in the harbour city of Saltmere. They work, eat, pay rent, fall out, make up, vote, fall in love, grow old and change. You can watch them on a map or read their story, whisper to them, send them money, and edit their `PERSONALITY.MD`.
+This is the first prototype, "Minds". Ten characters and seven NPCs live in the harbour city of Saltmere, and you can add your own. They work, eat, pay rent, fall out, make up, vote, fall in love, grow old and change. You can watch them on a map or read their story, whisper to them, send them money, and edit their `PERSONALITY.MD`.
 
 ## Try it on your own computer
 
@@ -43,6 +43,10 @@ npx tsx server/src/week.ts 30 --all --seed=7   # 30 days, every event, a differe
 - **Once a year** (one real day at normal speed) characters reflect, and one or two lines of their `PERSONALITY.MD` may change. Core and locked lines never do. You can undo anything.
 - **Romance is for adults only**, and never with someone who knew the other as a child. Code enforces this, not the AI.
 
+- **You can bring someone new into the world.** Choose their age, family and friends, tribe, looks, start and one of eight ready-made personalities, then rewrite whatever you like. Build decides what their body can do.
+- **Under-18s can start with nobody.** A baby dies after three of their days unless someone stops. A child has to beg, steal or find help. A teenager can work after school and rent a shared room.
+- **A baby can have a hidden trust fund.** Whoever takes them in may find out about it. It opens when they turn 18.
+
 ## Checks
 
 ```sh
@@ -53,4 +57,4 @@ npm run build
 
 ## Not here yet
 
-Creating your own characters, accounts, 3D, property, vehicles, wells and mines, the other two cities, and anything to do with real money.
+Accounts, 3D, property, vehicles, wells and mines, the other two cities, and anything to do with real money.
