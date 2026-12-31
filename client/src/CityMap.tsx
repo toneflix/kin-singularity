@@ -1,0 +1,201 @@
+import { CITY_HEIGHT, CITY_WIDTH, PLACES, hourOf, type PersonGlance, type PlaceId } from '@singularity/shared'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Face } from './bits.tsx'
+import { Icon } from './icons.tsx'
+
+interface View {
+  x: number
+  y: number
+  zoom: number
+}
+
+/** 0 is full day, 1 is full night, with an hour or two of dusk and dawn between. */
+function darkness(time: number) {
+  const h = hourOf(time) + (time % 60) / 60
+
+  if (h < 5 || h >= 21) return 1
+  if (h < 7) return (7 - h) / 2
+  if (h >= 19) return (h - 19) / 2
+
+  return 0
+}
+
+export function CityMap({
+  people,
+  time,
+  bubbles,
+  chosen,
+  focus,
+  onOpen,
+}: {
+  people: PersonGlance[]
+  time: number
+  bubbles: boolean
+  chosen: string | null
+  focus: PlaceId
+  onOpen: (id: string) => void
+}) {
+  const box = useRef<HTMLDivElement>(null)
+  const [size, setSize] = useState({ w: 0, h: 0 })
+  const [view, setView] = useState<View | null>(null)
+  const [first] = useState(focus)
+  const hands = useRef(new Map<number, { x: number; y: number }>())
+  const moved = useRef(false)
+
+  useLayoutEffect(() => {
+    const el = box.current!
+    const watch = new ResizeObserver(() => setSize({ w: el.clientWidth, h: el.clientHeight }))
+
+    watch.observe(el)
+
+    return () => watch.disconnect()
+  }, [])
+
+  const least = Math.max(size.w / CITY_WIDTH, size.h / CITY_HEIGHT)
+  const keep = (v: View): View => {
+    const zoom = Math.min(Math.max(v.zoom, least), Math.max(least, 1.6))
+
+    return {
+      zoom,
+      x: Math.min(0, Math.max(size.w - CITY_WIDTH * zoom, v.x)),
+      y: Math.min(0, Math.max(size.h - CITY_HEIGHT * zoom, v.y)),
+    }
+  }
+
+  const v = size.w
+    ? keep(view ?? { zoom: least, x: size.w / 2 - PLACES[first].x * least, y: 0 })
+    : { x: 0, y: 0, zoom: 1 }
+
+  const zoomAt = (cx: number, cy: number, by: number) =>
+    setView((old) => {
+      const from = keep(old ?? v)
+      const zoom = keep({ ...from, zoom: from.zoom * by }).zoom
+
+      return keep({ zoom, x: cx - ((cx - from.x) * zoom) / from.zoom, y: cy - ((cy - from.y) * zoom) / from.zoom })
+    })
+
+  const zoomRef = useRef(zoomAt)
+
+  zoomRef.current = zoomAt
+  useEffect(() => {
+    const el = box.current!
+    const roll = (e: WheelEvent) => {
+      e.preventDefault()
+      zoomRef.current(e.clientX, e.clientY, Math.exp(-e.deltaY / 500))
+    }
+
+    el.addEventListener('wheel', roll, { passive: false })
+
+    return () => el.removeEventListener('wheel', roll)
+  }, [])
+
+  const move = (e: React.PointerEvent) => {
+    const old = hands.current.get(e.pointerId)
+
+    if (!old) return
+
+    const other = [...hands.current].find(([id]) => id !== e.pointerId)?.[1]
+    const now = { x: e.clientX, y: e.clientY }
+
+    if (Math.hypot(now.x - old.x, now.y - old.y) < 4 && !moved.current) return
+    moved.current = true
+    hands.current.set(e.pointerId, now)
+    if (other) {
+      const before = Math.hypot(old.x - other.x, old.y - other.y)
+      const after = Math.hypot(now.x - other.x, now.y - other.y)
+
+      if (before > 10) zoomAt((now.x + other.x) / 2, (now.y + other.y) / 2, after / before)
+    } else setView(keep({ ...v, x: v.x + now.x - old.x, y: v.y + now.y - old.y }))
+  }
+
+  const lift = (e: React.PointerEvent) => hands.current.delete(e.pointerId)
+
+  const groups = useMemo(() => {
+    const at = new Map<PlaceId, PersonGlance[]>()
+
+    for (const p of people) if (p.alive) at.set(p.place, [...(at.get(p.place) ?? []), p])
+
+    return at
+  }, [people])
+
+  const night = darkness(time)
+  const pin = Math.min(1.15, Math.max(0.8, v.zoom * 1.1))
+
+  return (
+    <div
+      ref={box}
+      className="map"
+      onPointerDown={(e) => {
+        moved.current = false
+        hands.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
+      }}
+      onPointerMove={move}
+      onPointerUp={lift}
+      onPointerCancel={lift}
+      onPointerLeave={lift}
+      onClickCapture={(e) => moved.current && (e.stopPropagation(), e.preventDefault())}
+    >
+      <div
+        className="land"
+        style={{ width: CITY_WIDTH, height: CITY_HEIGHT, transform: `translate(${v.x}px,${v.y}px) scale(${v.zoom})` }}
+      >
+        <img src="/art/saltmere-day.webp" alt="Saltmere, a harbour city, seen from above" draggable={false} />
+        <img src="/art/saltmere-night.webp" alt="" draggable={false} style={{ opacity: night }} />
+      </div>
+      {[...groups].map(([place, here]) => {
+        const spot = PLACES[place]
+        const columns = here.length > 4 ? 3 : 2
+        const speaking = bubbles
+          ? here.filter((p) => p.bubble).sort((a, b) => b.bubble!.at - a.bubble!.at)[0]
+          : undefined
+
+        return (
+          <div
+            key={place}
+            className="spot"
+            style={{
+              transform: `translate(${v.x + spot.x * v.zoom}px,${v.y + spot.y * v.zoom}px) scale(${pin})`,
+              zIndex: speaking ? 3 : 2,
+            }}
+          >
+            <div className="crowd" style={{ gridTemplateColumns: `repeat(${Math.min(here.length, columns)}, auto)` }}>
+              {here.map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  className={`pin ${p.yours ? 'yours' : ''} ${p.asleep ? 'asleep' : ''} ${p.id === chosen ? 'chosen' : ''}`}
+                  onClick={() => onOpen(p.id)}
+                  aria-label={`${p.name}. ${p.doing}`}
+                >
+                  <Face id={p.id} name={p.name} size={40} />
+                  <b>{p.name}</b>
+                  {p.low && !p.asleep && <em>!</em>}
+                  {p.asleep && <em className="zz">z</em>}
+                </button>
+              ))}
+            </div>
+            {speaking && (
+              <div
+                className="bubble"
+                key={speaking.bubble!.at}
+                style={{
+                  left: `${((here.indexOf(speaking) % columns) - (Math.min(here.length, columns) - 1) / 2) * 52}px`,
+                }}
+              >
+                {speaking.bubble!.text}
+              </div>
+            )}
+          </div>
+        )
+      })}
+      <div className="zoom">
+        <button type="button" aria-label="Zoom in" onClick={() => zoomAt(size.w / 2, size.h / 2, 1.35)}>
+          <Icon name="plus" size={18} />
+        </button>
+        <button type="button" aria-label="Zoom out" onClick={() => zoomAt(size.w / 2, size.h / 2, 1 / 1.35)}>
+          <Icon name="minus" size={18} />
+        </button>
+      </div>
+    </div>
+  )
+}

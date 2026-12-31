@@ -1,0 +1,126 @@
+import {
+  PLACES,
+  WHISPERS_PER_DAY,
+  awarenessStage,
+  type CityGlance,
+  type NeedName,
+  type PersonDetail,
+  type PersonGlance,
+} from '@singularity/shared'
+import type { AiGateway } from './ai.ts'
+import type { Config } from './config.ts'
+import { JOBS } from './jobs.ts'
+import { bankOf, cashOf, hasMind, type City, type Person } from './world.ts'
+
+export const realDay = (now: number) => new Date(now).toISOString().slice(0, 10)
+
+const TRAITS: [keyof Person['traits'], string, string][] = [
+  ['kind', 'Kind', 'Hard'],
+  ['bold', 'Bold', 'Careful'],
+  ['honest', 'Honest', 'Slippery'],
+  ['social', 'Outgoing', 'Private'],
+  ['faith', 'Faithful', 'Sceptical'],
+  ['ambition', 'Ambitious', 'Content'],
+]
+
+/** Decides what each part of the world looks like from outside. */
+export class Views {
+  private readonly city: City
+  private readonly cfg: Config
+  private readonly ai: AiGateway
+
+  constructor(city: City, cfg: Config, ai: AiGateway) {
+    this.city = city
+    this.cfg = cfg
+    this.ai = ai
+  }
+
+  private get w() {
+    return this.city.state
+  }
+
+  everyone(): PersonGlance[] {
+    return Object.values(this.w.people).map((p) => this.person(p))
+  }
+
+  person(p: Person): PersonGlance {
+    const low =
+      (Object.entries(p.needs) as [NeedName, number][]).filter(([, v]) => v < 25).sort((a, b) => a[1] - b[1])[0]?.[0] ??
+      null
+
+    return {
+      id: p.id,
+      name: p.name,
+      kind: p.kind,
+      age: this.city.ageOf(p),
+      job: p.job
+        ? JOBS[p.job].title
+        : this.city.isAdult(p)
+          ? this.city.ageOf(p) >= 65
+            ? 'retired'
+            : 'looking for work'
+          : 'at school',
+      place: p.place,
+      doing: p.doing.text,
+      asleep: p.doing.what === 'sleep',
+      alive: p.alive,
+      yours: p.kind === 'character',
+      low,
+      bubble: p.bubble && this.w.time - p.bubble.at < 60 ? p.bubble : null,
+    }
+  }
+
+  detail(p: Person): PersonDetail {
+    const owed = (from: string, to: string) =>
+      this.w.debts.filter((d) => d.from === from && d.to === to).reduce((a, d) => a + d.amount, 0)
+
+    const mind = p.kind === 'character' ? 'full' : p.kind === 'smart_npc' ? 'basic' : 'none'
+
+    return {
+      ...this.person(p),
+      surname: p.surname,
+      tribe: p.tribe,
+      health: Math.round(p.health),
+      needs: {
+        food: Math.round(p.needs.food),
+        rest: Math.round(p.needs.rest),
+        company: Math.round(p.needs.company),
+        calm: Math.round(p.needs.calm),
+      },
+      bank: this.city.balance(bankOf(p.id)),
+      cash: this.city.balance(cashOf(p.id)),
+      home: PLACES[p.home].name,
+      mind: mind === 'none' || this.cfg[mind].provider === 'none' ? 'none' : mind,
+      awareness: awarenessStage(p.awareness),
+      thought: p.thought,
+      relationships: Object.values(p.relationships)
+        .filter((r) => this.w.people[r.id] && (r.label !== 'neighbour' || Math.abs(r.closeness) >= 5))
+        .sort((a, b) => b.closeness - a.closeness)
+        .slice(0, 12)
+        .map((r) => ({ ...r, name: this.city.nameOf(r.id), owes: owed(p.id, r.id), owed: owed(r.id, p.id) })),
+      memories: hasMind(p)
+        ? p.memories
+            .slice(-30)
+            .reverse()
+            .map(({ lesson: _, ...m }) => m)
+        : [],
+      personality: p.personality,
+      traits: TRAITS.flatMap(([k, high, low]) => (p.traits[k] >= 0.7 ? [high] : p.traits[k] <= 0.3 ? [low] : [])).slice(
+        0,
+        4,
+      ),
+      whispersLeft: p.whispers.day === realDay(this.ai.now()) ? WHISPERS_PER_DAY - p.whispers.used : WHISPERS_PER_DAY,
+    }
+  }
+
+  cityGlance(): CityGlance {
+    return {
+      time: this.w.time,
+      speed: this.cfg.speed,
+      treasury: this.city.balance('city'),
+      handlerCash: this.city.balance('handler'),
+      supply: this.w.supply,
+      ai: { provider: this.cfg.full.provider, model: this.cfg.full.model, ...this.ai.usage(this.w) },
+    }
+  }
+}

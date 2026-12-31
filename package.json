@@ -1,0 +1,24 @@
+{
+  "name": "singularity-never",
+  "private": true,
+  "type": "module",
+  "workspaces": ["shared", "server", "client"],
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "dev": "npm run dev -w server & npm run dev -w client",
+    "dev:server": "npm run dev -w server",
+    "dev:client": "npm run dev -w client",
+    "build": "npm run build -w server && npm run build -w client",
+    "build:client": "npm run build -w client",
+    "build:server": "npm run build -w server",
+    "deploy:client": "npm run build:client && wrangler deploy --config client/wrangler.jsonc",
+    "typecheck": "tsc -p shared && tsc -p server && tsc -p client",
+    "test": "vitest run --root server",
+    "week": "npm run week -w server"
+  },
+  "devDependencies": {
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2",
+    "wrangler": "^4.177.0"
+  }
+}
