@@ -28,6 +28,7 @@ export const PRICES = { grocer: 12, bakery: 9, bar: 16, clinic: 25 }
 const TREASURY_TARGET = 20000
 
 const AID_COST = 8
+const FOOD_MONEY = 40
 const MOST_REMEMBERED = 50
 
 const LEISURE: { place: PlaceId; text: string; pull: (p: Person) => number }[] = [
@@ -226,7 +227,7 @@ export class Simulation {
       return true
     }
 
-    const shop = hour >= 7 && hour < 15 && this.city.random() < 0.5 ? 'bakery' : 'grocer'
+    const shop = hour >= 7 && hour < 15 && this.city.random() < 0.8 ? 'bakery' : 'grocer'
 
     if (money >= PRICES[shop] && this.city.pay(payer, `shop:${shop}`, PRICES[shop], 'food')) {
       const home = this.city.random() < 0.6
@@ -407,6 +408,8 @@ export class Simulation {
       return
     }
 
+    if (p.overdueRent && this.payPart(p, to, due)) return
+
     p.overdueRent = Math.min(due, RENT * 6)
     p.needs.calm = clamp(p.needs.calm - 25, 0, 100)
     this.city.remember(
@@ -434,6 +437,16 @@ export class Simulation {
       )
       warm(landlord, p.id, -5)
     }
+  }
+
+  /** This week's rent, and as much of the arrears as they can spare. */
+  private payPart(p: Person, to: string, due: number) {
+    const part = Math.min(due, this.city.moneyOf(p.id) - FOOD_MONEY)
+
+    if (part < RENT || !this.city.pay(p.id, to, part, 'rent and some of what’s owed')) return false
+    p.overdueRent = due - part
+
+    return true
   }
 
   private debts() {
