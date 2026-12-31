@@ -1,0 +1,24 @@
+export const CITY_WIDTH = 1800
+export const CITY_HEIGHT = 1125
+
+/** Positions are on the picture of Saltmere the client shows, 1800 by 1125. */
+export const PLACES = {
+  harbour_row: { name: 'Harbour Row', x: 1330, y: 660, home: true },
+  mill_street: { name: 'Mill Street', x: 330, y: 480, home: true },
+  hill_flats: { name: 'the Hill Flats', x: 1060, y: 330, home: true },
+  bakery: { name: 'Ada’s bakery stall', x: 685, y: 575, home: false },
+  grocer: { name: 'Bram’s grocery', x: 905, y: 485, home: false },
+  square: { name: 'Market Square', x: 835, y: 595, home: false },
+  docks: { name: 'the docks', x: 450, y: 745, home: false },
+  power: { name: 'the power station', x: 1490, y: 330, home: false },
+  waterworks: { name: 'the water works', x: 170, y: 270, home: false },
+  clinic: { name: 'the clinic', x: 1020, y: 500, home: false },
+  hall: { name: 'City Hall', x: 730, y: 315, home: false },
+  school: { name: 'the school', x: 640, y: 420, home: false },
+  bar: { name: 'the Anchor', x: 1250, y: 700, home: false },
+  chapel: { name: 'the chapel of the Unseen Hand', x: 1690, y: 560, home: false },
+  pier: { name: 'the pier', x: 925, y: 850, home: false },
+  station: { name: 'the tram stop', x: 495, y: 595, home: false },
+} as const satisfies Record<string, { name: string; x: number; y: number; home: boolean }>
+
+export type PlaceId = keyof typeof PLACES
