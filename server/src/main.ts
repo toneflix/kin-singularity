@@ -1,0 +1,117 @@
+import { AiGateway } from './ai.ts'
+import { readConfig, type Config } from './config.ts'
+import { Game } from './game.ts'
+import { newCity } from './seed.ts'
+import { GameServer } from './server.ts'
+import { openStore, type Store } from './store.ts'
+import { City } from './world.ts'
+
+const STEP = 250
+const SAVE_EVERY = 15_000
+const MOST_FAILED_SAVES = 5
+
+/** Runs one world from start to finish: loads it, moves it on, saves it and stops cleanly. */
+class Host {
+  private readonly cfg: Config
+  private readonly server: GameServer
+  private readonly store: Store
+  private game: Game | null = null
+  private timers: NodeJS.Timeout[] = []
+  private saving: Promise<void> = Promise.resolve()
+  private failedSaves = 0
+  private stopping = false
+
+  constructor(cfg: Config) {
+    this.cfg = cfg
+    this.server = new GameServer(cfg)
+    this.store = openStore(cfg)
+  }
+
+  async start() {
+    await this.server.listen()
+    console.log(`Singularity Never is listening on port ${this.cfg.port}.`)
+
+    await this.store.take()
+
+    const saved = await this.store.load()
+    const city = saved ? new City(saved) : newCity(this.cfg.worldId)
+
+    this.game = new Game(city, this.cfg, new AiGateway(this.cfg))
+    this.server.start(this.game, this.store)
+    this.describe()
+    this.run(this.game)
+  }
+
+  async stop() {
+    if (this.stopping) return
+
+    this.stopping = true
+    this.timers.forEach(clearInterval)
+    this.server.close()
+
+    try {
+      await this.saving
+      if (this.game) await this.store.save(this.game.city)
+      await this.store.close()
+      console.log('Saved. Goodbye.')
+      process.exit(0)
+    } catch (e) {
+      console.error('Could not save before stopping:', e)
+      process.exit(1)
+    }
+  }
+
+  private describe() {
+    const { databaseUrl, dataDir, full, speed } = this.cfg
+
+    if (!databaseUrl) console.log(`No DATABASE_URL, so the world is saved in the "${dataDir}" folder.`)
+    console.log(
+      full.provider === 'none'
+        ? 'AI is off, so everyone follows simple rules.'
+        : `Characters think with ${full.model}.`,
+    )
+    console.log(speed ? `The world runs at ${speed} times normal speed.` : 'The world is paused.')
+  }
+
+  private run(game: Game) {
+    let last = performance.now()
+
+    const step = () => {
+      const now = performance.now()
+
+      game.pass(now - last)
+      last = now
+    }
+
+    this.timers = [
+      setInterval(step, STEP),
+      setInterval(() => (this.saving = this.saving.then(() => this.save(game))), SAVE_EVERY),
+    ]
+  }
+
+  private async save(game: Game) {
+    try {
+      await this.store.save(game.city)
+      this.failedSaves = 0
+    } catch (e) {
+      console.error('Could not save:', e)
+      if (++this.failedSaves >= MOST_FAILED_SAVES) process.exit(1)
+    }
+  }
+}
+
+function settings() {
+  try {
+    return readConfig(process.env)
+  } catch (e) {
+    console.error(`Check your settings. ${(e as Error).message}`)
+    process.exit(1)
+  }
+}
+
+const host = new Host(settings())
+
+process.on('SIGTERM', () => host.stop())
+process.on('SIGINT', () => host.stop())
+
+await host.start()
