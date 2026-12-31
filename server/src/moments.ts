@@ -106,7 +106,7 @@ export function optionsFor(w: World, p: Person, why: Trigger): Option[] {
     for (const tone of ['kind', 'honest', 'joke', 'argue', 'sorry'] as const) {
       const pull = {
         kind: t.kind * 2 + liked / 50 - (hurt ? 1 : 0), honest: t.honest * 1.6, joke: t.social + (hurt ? -0.8 : 0.3),
-        argue: (hurt ? 1.6 : -2) + t.bold * 0.5 - t.kind * 0.7 - liked / 80, sorry: hurt ? t.kind * 1.3 + liked / 80 : -2,
+        argue: (hurt ? 1.6 : liked < 0 ? -0.5 : -5) + t.bold * 0.5 - t.kind * 0.7 - liked / 80, sorry: hurt ? t.kind * 1.3 + liked / 80 : -2,
       }[tone]
       add({ do: 'reply', to: why.by, tone, heard: why.tone }, REPLY[tone], pull)
     }
