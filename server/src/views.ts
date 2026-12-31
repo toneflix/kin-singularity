@@ -9,6 +9,7 @@ import {
 } from '@singularity/shared'
 import type { AiGateway } from './ai.ts'
 import type { Config } from './config.ts'
+import type { Game } from './game.ts'
 import { JOBS } from './jobs.ts'
 import { bankOf, cashOf, hasMind, type City, type Person } from './world.ts'
 
@@ -29,10 +30,13 @@ export class Views {
   private readonly cfg: Config
   private readonly ai: AiGateway
 
-  constructor(city: City, cfg: Config, ai: AiGateway) {
-    this.city = city
-    this.cfg = cfg
-    this.ai = ai
+  private readonly game: Game
+
+  constructor(game: Game) {
+    this.game = game
+    this.city = game.city
+    this.cfg = game.cfg
+    this.ai = game.ai
   }
 
   private get w() {
@@ -97,19 +101,43 @@ export class Views {
         .filter((r) => this.w.people[r.id] && (r.label !== 'neighbour' || Math.abs(r.closeness) >= 5))
         .sort((a, b) => b.closeness - a.closeness)
         .slice(0, 12)
-        .map((r) => ({ ...r, name: this.city.nameOf(r.id), owes: owed(p.id, r.id), owed: owed(r.id, p.id) })),
+        .map(({ mark: _, ...r }) => ({
+          ...r,
+          name: this.city.nameOf(r.id),
+          owes: owed(p.id, r.id),
+          owed: owed(r.id, p.id),
+        })),
       memories: hasMind(p)
         ? p.memories
             .slice(-30)
             .reverse()
-            .map(({ lesson: _, ...m }) => m)
+            .map(({ lesson: _, tense: __, ...m }) => m)
         : [],
       personality: p.personality,
       traits: TRAITS.flatMap(([k, high, low]) => (p.traits[k] >= 0.7 ? [high] : p.traits[k] <= 0.3 ? [low] : [])).slice(
         0,
         4,
       ),
+      ...this.inside(p),
       whispersLeft: p.whispers.day === realDay(this.ai.now()) ? WHISPERS_PER_DAY - p.whispers.used : WHISPERS_PER_DAY,
+    }
+  }
+
+  /** What only their handler can see: what they're after, what they hide and what they've found out. */
+  private inside(p: Person): Pick<PersonDetail, 'aim' | 'secrets' | 'knows'> {
+    if (!hasMind(p)) return { aim: null, secrets: [], knows: [] }
+
+    const { aims, secrets } = this.game.decisions
+
+    return {
+      aim: aims.glance(p),
+      secrets: secrets
+        .ownedBy(p)
+        .map((s) => ({ id: s.id, text: s.mine, knownBy: s.knownBy.map((id) => this.city.nameOf(id)), out: s.out })),
+      knows: secrets
+        .knownTo(p)
+        .filter((s) => !s.out)
+        .map((s) => ({ id: s.id, about: s.owner, text: s.theirs })),
     }
   }
 
@@ -120,6 +148,7 @@ export class Views {
       treasury: this.city.balance('city'),
       handlerCash: this.city.balance('handler'),
       supply: this.w.supply,
+      brewing: this.game.unfinished.list(),
       ai: { provider: this.cfg.full.provider, model: this.cfg.full.model, ...this.ai.usage(this.w) },
     }
   }

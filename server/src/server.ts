@@ -84,7 +84,7 @@ export class GameServer {
   }
 
   start(game: Game, store: Store) {
-    this.running = { game, store, views: new Views(game.city, this.cfg, game.ai) }
+    this.running = { game, store, views: new Views(game) }
   }
 
   close() {

@@ -22,6 +22,8 @@ export interface Relationship {
   /** -100 (enemies) to 100 (would do anything for them). */
   closeness: number
   note: string
+  /** The last big thing that happened between them. */
+  because?: string
 }
 
 export interface Memory {
@@ -51,6 +53,32 @@ export interface StoryEvent {
   text: string
   /** 1 (background) to 5 (everyone should hear about this). */
   weight: number
+  /** What led to this, when there's a reason worth knowing. */
+  because?: string
+}
+
+/** Something unfinished between people that could come to a head. */
+export interface Brewing {
+  id: string
+  who: string[]
+  title: string
+  text: string
+}
+
+export interface AimGlance {
+  text: string
+  /** 0 to 1. */
+  progress: number
+  detail: string
+  done: boolean
+}
+
+export interface SecretGlance {
+  id: number
+  text: string
+  /** Names of the people who know, apart from the person it belongs to. */
+  knownBy: string[]
+  out: boolean
 }
 
 /** What everyone can see on the map. */
@@ -85,6 +113,10 @@ export interface PersonDetail extends PersonGlance {
   memories: Memory[]
   personality: Personality | null
   traits: string[]
+  aim: AimGlance | null
+  secrets: SecretGlance[]
+  /** What they know about other people. */
+  knows: { id: number; about: string; text: string }[]
   whispersLeft: number
 }
 
@@ -95,5 +127,6 @@ export interface CityGlance {
   handlerCash: number
   /** Every handsel in the world. It never changes, because money only moves. */
   supply: number
+  brewing: Brewing[]
   ai: { provider: string; model: string; used: number; limit: number; resting: boolean }
 }

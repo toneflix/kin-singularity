@@ -11,6 +11,7 @@ import {
   cashOf,
   clamp,
   hasMind,
+  savingsOf,
   warm,
   type Doing,
   type JobId,
@@ -560,7 +561,7 @@ export class Simulation {
 
     const to = heir ? bankOf(heir.id) : 'city'
 
-    for (const from of [bankOf(p.id), cashOf(p.id)])
+    for (const from of [bankOf(p.id), cashOf(p.id), savingsOf(p.id)])
       this.city.transfer(from, to, this.city.balance(from), heir ? `left by ${p.name}` : 'no family, left to the city')
 
     if (heir) this.city.remember(heir, `${p.name} left me everything they had.`, 8, [p.id])
@@ -590,6 +591,7 @@ export class Simulation {
       delete this.w.people[p.id]
       delete this.w.accounts[bankOf(p.id)]
       delete this.w.accounts[cashOf(p.id)]
+      delete this.w.accounts[savingsOf(p.id)]
 
       for (const o of this.city.living()) delete o.relationships[p.id]
     }
@@ -688,11 +690,22 @@ export class Simulation {
     )
   }
 
-  election() {
-    const adults = this.city.living().filter((p) => this.city.isAdult(p))
-    const running = adults
+  /** Who'd stand for mayor if the vote were today. */
+  running() {
+    return this.city
+      .living()
       .filter((p) => this.city.ageOf(p) >= 21 && p.traits.ambition >= 0.65 && hasMind(p))
       .slice(0, 4)
+  }
+
+  /** Being found out costs votes. */
+  private shame(p: Person) {
+    return (this.w.secrets ?? []).filter((s) => s.owner === p.id && s.out && s.sort !== 'worry').length * 40
+  }
+
+  election() {
+    const adults = this.city.living().filter((p) => this.city.isAdult(p))
+    const running = this.running()
 
     if (running.length < 2) return
 
@@ -702,7 +715,13 @@ export class Simulation {
       const best = running
         .map((c) => ({
           c,
-          s: v === c ? 200 : (v.relationships[c.id]?.closeness ?? 0) + c.traits.social * 25 + this.city.random() * 30,
+          s:
+            v === c
+              ? 200
+              : (v.relationships[c.id]?.closeness ?? 0) +
+                c.traits.social * 25 -
+                this.shame(c) +
+                this.city.random() * 30,
         }))
         .sort((a, b) => b.s - a.s)[0]!.c
 
