@@ -1,0 +1,170 @@
+import { GIFT_MAX, WHISPER_MAX, toMarkdown, type Change, type FromClient, type PersonDetail } from '@singularity/shared'
+import { useState, type FormEvent } from 'react'
+import { Button, Face, NEEDS, Need, daysAgo, number } from './bits.tsx'
+import { Icon } from './icons.tsx'
+
+export type Tab = 'life' | 'mind' | 'people' | 'memories'
+const TABS: { id: Tab; label: string }[] = [
+  { id: 'life', label: 'Life' }, { id: 'mind', label: 'Mind' }, { id: 'people', label: 'People' }, { id: 'memories', label: 'Memories' },
+]
+const AWARE = {
+  unaware: ['Unaware', 'has no idea anyone’s watching.'], uneasy: ['Uneasy', 'keeps feeling watched.'],
+  convinced: ['Convinced', 'is sure someone’s there.'], settled: ['Settled', 'knows, and has made peace with it.'],
+} as const
+
+export function PersonBody({ p, now, tab, setTab, send, onOpen, star, onStar, funds }: {
+  p: PersonDetail; now: number; tab: Tab; setTab: (t: Tab) => void; send: (m: FromClient) => void; onOpen: (id: string) => void; star: boolean; onStar: () => void; funds: number
+}) {
+  const tabs = p.kind === 'npc' ? TABS.filter((t) => t.id === 'life' || t.id === 'people') : TABS
+  const shown = tabs.some((t) => t.id === tab) ? tab : 'life'
+  return (
+    <>
+      <div className="who">
+        <Face id={p.id} name={p.name} size={92} />
+        <div>
+          <h2>{p.name} {p.surname}</h2>
+          <p className="chips">
+            <span className="chip">{p.age}, {p.job}</span>
+            <span className="chip accent">{p.tribe}</span>
+            <span className="chip">{p.kind === 'npc' ? 'NPC' : p.kind === 'smart_npc' ? 'Smart NPC' : p.mind === 'none' ? 'AI is off' : `${p.mind === 'full' ? 'Full' : 'Basic'} mind`}</span>
+          </p>
+          <p className="dim">{p.alive ? p.doing : 'Rest in peace'}</p>
+        </div>
+      </div>
+      <div className="tabs" role="tablist">
+        {tabs.map((t) => (
+          <button key={t.id} type="button" role="tab" aria-selected={shown === t.id} onClick={() => setTab(t.id)}>{t.label}</button>
+        ))}
+      </div>
+      {shown === 'life' && <Life p={p} send={send} star={star} onStar={onStar} funds={funds} />}
+      {shown === 'mind' && <Mind key={p.id} p={p} now={now} send={send} />}
+      {shown === 'people' && <Bonds p={p} onOpen={onOpen} />}
+      {shown === 'memories' && (
+        <ul className="list">
+          {p.memories.map((m) => (
+            <li key={m.id} className={m.weight >= 7 ? 'big' : ''}><div><p>{m.text}</p><small>{daysAgo(now, m.at)}</small></div></li>
+          ))}
+          {!p.memories.length && <li><p className="dim">Nothing worth remembering yet.</p></li>}
+        </ul>
+      )}
+    </>
+  )
+}
+
+function Life({ p, send, star, onStar, funds }: { p: PersonDetail; send: (m: FromClient) => void; star: boolean; onStar: () => void; funds: number }) {
+  return (
+    <>
+      {p.alive && p.thought && <p className="thought"><small>On {p.name}’s mind</small>“{p.thought}”</p>}
+      {p.alive && (
+        <div className="needs-row">
+          {NEEDS.map((n) => <div key={n.key}><Need need={n} value={p.needs[n.key]} /><b>{n.label}</b></div>)}
+        </div>
+      )}
+      <div className="pair">
+        <div className="card"><Icon name="bank" /><span>In the bank</span><strong>{number(p.bank)}</strong></div>
+        <div className="card"><Icon name="wallet" /><span>In their pocket</span><strong>{number(p.cash)}</strong></div>
+      </div>
+      {p.traits.length > 0 && <p className="chips">{p.traits.map((t) => <span key={t} className="chip">{t}</span>)}<span className="chip">Lives in {p.home}</span></p>}
+      {p.yours && p.alive && <Whisper key={p.id} p={p} send={send} />}
+      {p.yours && p.alive && <Gift p={p} send={send} funds={funds} />}
+      {p.yours && p.alive && !star && <Button icon="star" onClick={onStar} className="wide">Keep an eye on {p.name}</Button>}
+      {p.kind === 'npc' && <p className="card dim">{p.name} is an NPC. They follow simple rules and don’t use any AI.</p>}
+    </>
+  )
+}
+
+function Whisper({ p, send }: { p: PersonDetail; send: (m: FromClient) => void }) {
+  const [text, setText] = useState('')
+  const go = (e: FormEvent) => {
+    e.preventDefault()
+    send({ t: 'whisper', id: p.id, text })
+    setText('')
+  }
+  return (
+    <form className="card" id="whisper" onSubmit={go}>
+      <h3>Whisper to {p.name}</h3>
+      <p className="dim">It’ll feel like a thought of their own. They might listen, or they might not.</p>
+      <label className="sr" htmlFor="whisper-text">Your whisper</label>
+      <input id="whisper-text" value={text} maxLength={WHISPER_MAX} onChange={(e) => setText(e.target.value)} placeholder="You don’t have to do this alone" autoComplete="off" />
+      <div className="row"><small>{p.whispersLeft ? `${p.whispersLeft} left today` : 'None left until tomorrow'}</small><Button main type="submit" disabled={!text.trim() || !p.whispersLeft}>Whisper</Button></div>
+    </form>
+  )
+}
+
+function Gift({ p, send, funds }: { p: PersonDetail; send: (m: FromClient) => void; funds: number }) {
+  const [amount, setAmount] = useState('100')
+  if (p.age < 18) return <p className="card dim">{p.name} is too young to be sent money. Help the grown-up looking after them instead.</p>
+  const n = Number(amount)
+  return (
+    <form className="card" onSubmit={(e) => (e.preventDefault(), send({ t: 'gift', id: p.id, amount: n }))}>
+      <h3>Send {p.name} some handsels</h3>
+      <p className="dim">They’ll get a letter from the bank about an old refund. You’ve got {number(funds)} to give.</p>
+      <div className="row">
+        <label className="sr" htmlFor="gift-amount">How many handsels</label>
+        <input id="gift-amount" type="number" inputMode="numeric" min={1} max={GIFT_MAX} step={1} value={amount} onChange={(e) => setAmount(e.target.value)} />
+        <Button main type="submit" disabled={!Number.isInteger(n) || n < 1 || n > Math.min(GIFT_MAX, funds)}>Send it</Button>
+      </div>
+    </form>
+  )
+}
+
+function Bonds({ p, onOpen }: { p: PersonDetail; onOpen: (id: string) => void }) {
+  if (!p.relationships.length) return <p className="card dim">{p.name} hasn’t got close to anyone yet.</p>
+  return (
+    <ul className="list">
+      {p.relationships.map((r) => (
+        <li key={r.id}>
+          <button type="button" className="plain" aria-label={`Open ${r.name}`} onClick={() => onOpen(r.id)}><Face id={r.id} name={r.name} /></button>
+          <div>
+            <strong>{r.name}, {r.label}</strong>
+            {r.note && <p>“{r.note}”</p>}
+            <div className={`bar ${r.closeness < 0 ? 'cold' : ''}`} role="img" aria-label={`Closeness ${r.closeness} out of 100`}><s style={{ width: `${Math.abs(r.closeness)}%` }} /></div>
+            {r.owes > 0 && <small>{p.name} owes them {number(r.owes)}</small>}
+            {r.owed > 0 && <small>Owes {p.name} {number(r.owed)}</small>}
+          </div>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+const SECTION = { core: 'Core', traits: 'Traits', beliefs: 'Beliefs', goals: 'Goals' } as const
+function Mind({ p, now, send }: { p: PersonDetail; now: number; send: (m: FromClient) => void }) {
+  const [draft, setDraft] = useState<string | null>(null)
+  if (!p.personality) return null
+  const [stage, meaning] = AWARE[p.awareness]
+  if (draft !== null)
+    return (
+      <div className="card">
+        <h3>PERSONALITY.MD</h3>
+        <p className="dim">Core lines never change unless you change them. Add (locked) to the end of any other line to keep it too.</p>
+        <label className="sr" htmlFor="personality">PERSONALITY.MD</label>
+        <textarea id="personality" value={draft} onChange={(e) => setDraft(e.target.value)} spellCheck rows={20} />
+        <div className="row"><Button onClick={() => setDraft(null)}>Never mind</Button><Button main icon="check" onClick={() => (send({ t: 'personality', id: p.id, markdown: draft }), setDraft(null))}>Save</Button></div>
+      </div>
+    )
+  const changes = p.personality.changes.filter((c) => !c.undone).slice(-6).reverse()
+  return (
+    <>
+      <p className="card"><strong>{stage}.</strong> {p.name} {meaning}</p>
+      {changes.length > 0 && <><h3 className="head">What’s changed</h3>{changes.map((c) => <Changed key={c.id} c={c} now={now} undo={() => send({ t: 'undo', id: p.id, change: c.id })} canUndo={p.yours && p.alive} />)}</>}
+      {(['core', 'traits', 'beliefs', 'goals'] as const).map((s) => (
+        <div key={s}>
+          <h3 className="head">{SECTION[s]}{s === 'core' && <small><Icon name="lock" size={14} /> Only you can change this</small>}</h3>
+          <ul className="lines">{p.personality!.sections[s].map((l) => <li key={l.id}>{l.text}{l.locked && s !== 'core' && <Icon name="lock" size={14} />}</li>)}</ul>
+        </div>
+      ))}
+      {p.yours && p.alive && <Button icon="edit" className="wide" onClick={() => setDraft(toMarkdown(p.name, p.personality!))}>Open PERSONALITY.MD</Button>}
+    </>
+  )
+}
+function Changed({ c, now, undo, canUndo }: { c: Change; now: number; undo: () => void; canUndo: boolean }) {
+  return (
+    <div className="card change">
+      {c.before && <s>{c.before}</s>}
+      {c.after && <strong>{c.after}</strong>}
+      <p className="dim">{c.because}</p>
+      <div className="row"><small>{c.by === 'handler' ? 'You' : 'On their own'}, {daysAgo(now, c.at)}</small>{canUndo && <Button icon="undo" onClick={undo}>Undo</Button>}</div>
+    </div>
+  )
+}

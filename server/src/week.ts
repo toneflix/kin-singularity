@@ -1,0 +1,22 @@
+import { DAY, clockText, dayOf, weekday } from '@singularity/shared'
+import { Minds } from './ai.ts'
+import { readConfig } from './config.ts'
+import { Game } from './game.ts'
+import { newWorld } from './seed.ts'
+import { balance, bankOf, cashOf, living, totalSupply } from './world.ts'
+
+/** Plays some days as fast as they'll go and prints the story. Nothing is saved: npm run week -- 7 */
+const days = Number(process.argv[2] ?? 7)
+const every = process.argv.includes('--all') ? 1 : 3
+const cfg = readConfig(process.env)
+const w = newWorld('week', Number(process.argv.find((a) => a.startsWith('--seed='))?.slice(7) ?? 20261231))
+const game = new Game(w, cfg, new Minds(cfg))
+let seen = 0
+for (let m = 0; m < days * DAY; m += 10) {
+  game.advance(10)
+  await game.settle()
+  for (const e of w.events.filter((x) => x.id > seen && x.weight >= every)) console.log(`${weekday(e.at).slice(0, 3)} day ${dayOf(e.at)}, ${clockText(e.at)}  ${e.title}. ${e.text}`)
+  seen = Math.max(seen, w.events.at(-1)?.id ?? 0)
+}
+console.log(`\nTreasury ${balance(w, 'city')}, levy ${(w.levy * 100).toFixed(2)}%, every handsel accounted for: ${totalSupply(w) === w.supply}`)
+for (const p of living(w)) console.log(`${p.name.padEnd(9)} bank ${String(balance(w, bankOf(p.id))).padStart(6)}  cash ${String(balance(w, cashOf(p.id))).padStart(4)}  health ${Math.round(p.health)}  food ${Math.round(p.needs.food)} rest ${Math.round(p.needs.rest)} company ${Math.round(p.needs.company)} calm ${Math.round(p.needs.calm)}  ${p.kind}`)

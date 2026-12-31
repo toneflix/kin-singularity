@@ -1,0 +1,102 @@
+import type { CityGlance, FromClient, FromServer, PersonDetail, PersonGlance, StoryEvent } from '@singularity/shared'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { socketAddress } from './settings.ts'
+
+export interface World {
+  state: 'connecting' | 'code' | 'lost' | 'live'
+  problem: string
+  name: string
+  people: PersonGlance[]
+  city: CityGlance | null
+  events: StoryEvent[]
+  person: PersonDetail | null
+  /** No more old story to fetch. */
+  beginning: boolean
+}
+const EMPTY: World = { state: 'connecting', problem: '', name: '', people: [], city: null, events: [], person: null, beginning: false }
+export interface Note {
+  text: string
+  bad: boolean
+  id: number
+}
+
+export function useWorld(server: string, code: string, attempt: number) {
+  const [world, setWorld] = useState<World>(EMPTY)
+  const [note, setNote] = useState<Note | null>(null)
+  const socket = useRef<WebSocket | null>(null)
+  const opened = useRef<string | null>(null)
+
+  const send = useCallback((m: FromClient) => {
+    if (socket.current?.readyState !== WebSocket.OPEN) return setNote({ text: 'You’re offline. Hang on while we reconnect.', bad: true, id: Date.now() })
+    socket.current.send(JSON.stringify(m))
+  }, [])
+  const open = useCallback(
+    (id: string | null) => {
+      opened.current = id
+      setWorld((w) => (w.person?.id === id ? w : { ...w, person: null }))
+      if (socket.current?.readyState === WebSocket.OPEN) send({ t: 'open', id })
+    },
+    [send],
+  )
+
+  useEffect(() => {
+    const address = socketAddress(server)
+    if (!address) return setWorld({ ...EMPTY, state: 'code', problem: server ? 'That address doesn’t look right.' : 'Type in the address of the world you’d like to visit.' })
+    let over = false
+    let tries = 0
+    let again: ReturnType<typeof setTimeout> | undefined
+    const connect = () => {
+      const ws = new WebSocket(address)
+      socket.current = ws
+      let denied = false
+      ws.onopen = () => ws.send(JSON.stringify({ t: 'hello', code } satisfies FromClient))
+      ws.onmessage = (e) => {
+        const m = JSON.parse(String(e.data)) as FromServer
+        switch (m.t) {
+          case 'denied':
+            denied = true
+            setWorld({ ...EMPTY, state: 'code', problem: m.reason })
+            return ws.close()
+          case 'welcome':
+            tries = 0
+            setWorld((w) => ({ ...w, state: 'live', problem: '', name: m.world, people: m.people, city: m.city, events: m.events, beginning: false }))
+            if (opened.current) ws.send(JSON.stringify({ t: 'open', id: opened.current } satisfies FromClient))
+            return
+          case 'pulse':
+            return setWorld((w) => ({ ...w, people: m.people, city: m.city, events: m.events.length ? [...w.events, ...m.events].slice(-600) : w.events }))
+          case 'person':
+            return setWorld((w) => (m.person.id === opened.current ? { ...w, person: m.person } : w))
+          case 'older':
+            return setWorld((w) => {
+              const first = w.events[0]?.id ?? Infinity
+              const fresh = m.events.filter((x) => x.id < first)
+              return { ...w, events: [...fresh, ...w.events], beginning: !fresh.length }
+            })
+          case 'done':
+          case 'sorry':
+            return setNote({ text: m.message, bad: m.t === 'sorry', id: Date.now() })
+        }
+      }
+      ws.onclose = () => {
+        if (over || denied) return
+        setWorld((w) => ({ ...w, state: 'lost' }))
+        again = setTimeout(connect, Math.min(15_000, 800 * 2 ** tries++))
+      }
+    }
+    setWorld((w) => ({ ...EMPTY, person: w.person }))
+    connect()
+    return () => {
+      over = true
+      clearTimeout(again)
+      socket.current?.close()
+    }
+  }, [server, code, attempt])
+
+  useEffect(() => {
+    if (!note) return
+    const t = setTimeout(() => setNote(null), 5000)
+    return () => clearTimeout(t)
+  }, [note])
+
+  return { world, note, send, open }
+}

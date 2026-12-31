@@ -1,0 +1,56 @@
+# Singularity Never
+
+An alternate life, lived by AI agents and watched over by you.
+
+This is the first prototype, "Minds". Ten characters and seven NPCs live in the harbour city of Saltmere. They work, eat, pay rent, fall out, make up, vote, fall in love, grow old and change. You can watch them on a map or read their story, whisper to them, send them money, and edit their `PERSONALITY.MD`.
+
+## Try it on your own computer
+
+You need Node 22 or newer.
+
+```sh
+npm install
+npm run dev
+```
+
+Open http://localhost:5173. There’s no access code on your own computer unless you set one.
+
+To speed things up, or to switch on AI, copy `.env.example` to `.env` and change what you need. `WORLD_SPEED=60` makes a day pass in two minutes.
+
+To read a week of the story in your terminal, without a browser:
+
+```sh
+npm run week
+npx tsx server/src/week.ts 30 --all --seed=7   # 30 days, every event, a different roll of the dice
+```
+
+## What's where
+
+| Folder | What it is |
+| --- | --- |
+| `client` | What people see. React and Vite, hosted on Cloudflare with `client/wrangler.jsonc`. |
+| `server` | The world itself: clock, needs, money, choices, AI. Node and Postgres, runs in a container. |
+| `shared` | Types and rules both sides use. |
+| `docs` | How to put it online: [docs/DEPLOY.md](docs/DEPLOY.md). |
+| `art` | Notes on where the pictures come from. |
+
+## How it works
+
+- **Code runs the world.** Needs, jobs, money, law and time are ordinary code. AI only picks from options the world offers, and the world checks each choice again before it happens.
+- **Characters use AI. NPCs don't.** About twice a day a character stops and makes a real decision, and more often when someone talks to them. NPCs follow simple rules, unless `SMART_NPC_LIMIT` lets a few of them wake up as smart NPCs.
+- **It never needs AI to keep going.** If the free allowance runs out, everyone follows simple rules until it's back.
+- **Handsels are never made or lost.** Every payment moves money from one account to another, and the tests check the total. All handsels in this prototype are game-only.
+- **Once a year** (one real day at normal speed) characters reflect, and one or two lines of their `PERSONALITY.MD` may change. Core and locked lines never do. You can undo anything.
+- **Romance is for adults only**, and never with someone who knew the other as a child. Code enforces this, not the AI.
+
+## Checks
+
+```sh
+npm run typecheck
+npm test
+npm run build
+```
+
+## Not here yet
+
+Creating your own characters, accounts, 3D, property, vehicles, wells and mines, the other two cities, and anything to do with real money.

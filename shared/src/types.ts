@@ -1,0 +1,98 @@
+import type { PlaceId } from './places.ts'
+import type { Personality } from './personality.ts'
+
+/** "npc" runs on code alone. "smart_npc" uses AI. "character" belongs to a handler and uses AI. */
+export type Kind = 'character' | 'smart_npc' | 'npc'
+export type Tribe = 'Tidekin' | 'Railborn' | 'Hillward' | 'Lanternfolk'
+export type Awareness = 'unaware' | 'uneasy' | 'convinced' | 'settled'
+export type NeedName = 'food' | 'rest' | 'company' | 'calm'
+export type Needs = Record<NeedName, number>
+
+export function awarenessStage(score: number): Awareness {
+  return score < 25 ? 'unaware' : score < 55 ? 'uneasy' : score < 85 ? 'convinced' : 'settled'
+}
+export const lifeStage = (age: number) =>
+  age < 3 ? 'Baby' : age < 13 ? 'Child' : age < 18 ? 'Teen' : age < 65 ? 'Adult' : 'Elder'
+
+export interface Relationship {
+  id: string
+  /** What the other person is to them, such as "son" or "landlady". */
+  label: string
+  /** -100 (enemies) to 100 (would do anything for them). */
+  closeness: number
+  note: string
+}
+
+export interface Memory {
+  id: number
+  at: number
+  text: string
+  /** 1 (small) to 10 (life changing). */
+  weight: number
+  about: string[]
+}
+
+export interface Debt {
+  id: number
+  from: string
+  to: string
+  amount: number
+  at: number
+}
+
+export type EventKind = 'talk' | 'money' | 'work' | 'faith' | 'trouble' | 'change' | 'news' | 'love'
+export interface StoryEvent {
+  id: number
+  at: number
+  kind: EventKind
+  who: string[]
+  title: string
+  text: string
+  /** 1 (background) to 5 (everyone should hear about this). */
+  weight: number
+}
+
+/** What everyone can see on the map. */
+export interface PersonGlance {
+  id: string
+  name: string
+  kind: Kind
+  age: number
+  job: string
+  place: PlaceId
+  doing: string
+  asleep: boolean
+  alive: boolean
+  yours: boolean
+  low: NeedName | null
+  bubble: { text: string; at: number } | null
+}
+
+/** What a handler sees when they open someone's page. */
+export interface PersonDetail extends PersonGlance {
+  surname: string
+  tribe: Tribe
+  health: number
+  needs: Needs
+  bank: number
+  cash: number
+  home: string
+  mind: 'basic' | 'full' | 'none'
+  awareness: Awareness
+  thought: string
+  relationships: (Relationship & { name: string; owes: number; owed: number })[]
+  memories: Memory[]
+  personality: Personality | null
+  traits: string[]
+  whispersLeft: number
+}
+
+export interface CityGlance {
+  time: number
+  speed: number
+  treasury: number
+  handlerCash: number
+  /** Every handsel in the world. It never changes, because money only moves. */
+  supply: number
+  ai: { provider: string; model: string; used: number; limit: number; resting: boolean }
+}
