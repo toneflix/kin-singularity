@@ -1,5 +1,6 @@
 import type { Kinship } from './asks.ts'
 import type { Entry, EntryAnswer, Methods, Service } from './accounts.ts'
+import type { ContentSettings } from './content.ts'
 import type { NewLife } from './creation.ts'
 import type { HomeView } from './property.ts'
 import type { CityGlance, PersonDetail, PersonGlance, StoryEvent } from './types.ts'
@@ -15,6 +16,7 @@ export type FromClient =
   | { t: 'methods' }
   | { t: 'connect'; ticket: string; key: string }
   | { t: 'disconnect'; service: Service }
+  | { t: 'content'; content: ContentSettings }
   | { t: 'open'; id: string | null }
   | { t: 'homes' }
   | { t: 'story'; before: number }
@@ -32,7 +34,16 @@ export type FromClient =
 export type FromServer =
   | EntryAnswer
   | { t: 'methods'; methods: Methods }
-  | { t: 'welcome'; world: string; handler: string; people: PersonGlance[]; city: CityGlance; events: StoryEvent[] }
+  | { t: 'content'; content: ContentSettings }
+  | {
+      t: 'welcome'
+      world: string
+      handler: string
+      content: ContentSettings
+      people: PersonGlance[]
+      city: CityGlance
+      events: StoryEvent[]
+    }
   | { t: 'pulse'; people: PersonGlance[]; city: CityGlance; events: StoryEvent[] }
   | { t: 'person'; person: PersonDetail }
   | { t: 'homes'; homes: HomeView[] }

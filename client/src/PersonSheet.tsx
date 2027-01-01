@@ -20,6 +20,7 @@ import { Button, Face, NEEDS, Need, daysAgo, number } from './bits.tsx'
 import { Icon } from './icons.tsx'
 import { Figure } from './Portrait.tsx'
 import { capital, realTime } from './create/words.ts'
+import { Told } from './Told.tsx'
 
 export type Tab = 'life' | 'mind' | 'people' | 'memories'
 
@@ -117,7 +118,9 @@ export function PersonBody({
           {p.memories.map((m) => (
             <li key={m.id} className={m.weight >= 7 ? 'big' : ''}>
               <div>
-                <p>{m.text}</p>
+                <p>
+                  <Told text={m.text} />
+                </p>
                 <small>{daysAgo(now, m.at)}</small>
               </div>
             </li>
@@ -172,7 +175,7 @@ function Life({
       )}
       {p.alive && p.thought && (
         <p className="thought">
-          <small>On {p.name}’s mind</small>“{p.thought}”
+          <small>On {p.name}’s mind</small>“<Told text={p.thought} />”
         </p>
       )}
       {p.alive && (
@@ -189,7 +192,9 @@ function Life({
       {p.aim && (
         <div className="card">
           <h3>{p.aim.done ? `${p.name} did it` : `What ${p.name}’s after`}</h3>
-          <p>{p.aim.text}</p>
+          <p>
+            <Told text={p.aim.text} />
+          </p>
           <div className="bar" role="img" aria-label={`${Math.round(p.aim.progress * 100)}% of the way there`}>
             <s style={{ width: `${p.aim.progress * 100}%` }} />
           </div>
@@ -449,8 +454,16 @@ function Bonds({ p, onOpen }: { p: PersonDetail; onOpen: (id: string) => void })
             <strong>
               {r.name}, {r.label}
             </strong>
-            {r.note && <p>“{r.note}”</p>}
-            {r.because && <p className="because">What they remember: {r.because}</p>}
+            {r.note && (
+              <p>
+                “<Told text={r.note} />”
+              </p>
+            )}
+            {r.because && (
+              <p className="because">
+                What they remember: <Told text={r.because} />
+              </p>
+            )}
             <div
               className={`bar ${r.closeness < 0 ? 'cold' : ''}`}
               role="img"
@@ -546,7 +559,7 @@ function Mind({ p, now, send }: { p: PersonDetail; now: number; send: (m: FromCl
           <ul className="lines">
             {p.personality!.sections[s].map((l) => (
               <li key={l.id}>
-                {l.text}
+                <Told text={l.text} />
                 {l.locked && s !== 'core' && <Icon name="lock" size={14} />}
               </li>
             ))}
@@ -571,7 +584,9 @@ function Hidden({ p }: { p: PersonDetail }) {
           <h3>
             <Icon name={s.out ? 'warn' : 'lock'} size={16} /> {p.name}’s secret
           </h3>
-          <p>“{s.text}”</p>
+          <p>
+            “<Told text={s.text} />”
+          </p>
           <small>
             {s.out
               ? 'Everybody knows.'
@@ -587,7 +602,7 @@ function Hidden({ p }: { p: PersonDetail }) {
           <ul className="knows">
             {p.knows.map((s) => (
               <li key={s.id}>
-                <Icon name="eye" size={16} /> {s.text}
+                <Icon name="eye" size={16} /> <Told text={s.text} />
               </li>
             ))}
           </ul>
@@ -600,9 +615,19 @@ function Hidden({ p }: { p: PersonDetail }) {
 function Changed({ c, now, undo, canUndo }: { c: Change; now: number; undo: () => void; canUndo: boolean }) {
   return (
     <div className="card change">
-      {c.before && <s>{c.before}</s>}
-      {c.after && <strong>{c.after}</strong>}
-      <p className="dim">{c.because}</p>
+      {c.before && (
+        <s>
+          <Told text={c.before} />
+        </s>
+      )}
+      {c.after && (
+        <strong>
+          <Told text={c.after} />
+        </strong>
+      )}
+      <p className="dim">
+        <Told text={c.because} />
+      </p>
       <div className="row">
         <small>
           {c.by === 'handler' ? 'You' : 'On their own'}, {daysAgo(now, c.at)}
