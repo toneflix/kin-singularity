@@ -8,8 +8,7 @@ interface Spot extends Point {
 /** Around something, with every other person looking away from it. */
 const ring = (x: number, z: number, wide: number, count: number, from = 0): Spot[] =>
   Array.from({ length: count }, (_, i) => {
-    const a = from + (i * 2.4 * Math.PI) / 2
-
+    const a = from + i * 2.4
     const away = i % 2 ? 0 : 2
 
     return { x: x + Math.cos(a) * wide, z: z + Math.sin(a) * wide, to: { x: x + Math.cos(a + 0.3) * wide * away, z: z + Math.sin(a + 0.3) * wide * away } }
