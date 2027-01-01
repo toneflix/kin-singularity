@@ -12,7 +12,7 @@ const SLICES: { id: Slice; icon: IconName; label: string; about: (name: string) 
   { id: 'money', icon: 'gift', label: 'Send', about: (n) => `Help ${n} out a little` },
   { id: 'city', icon: 'city', label: 'City', about: () => 'Money, clock and AI' },
   { id: 'create', icon: 'plus', label: 'New life', about: () => 'Bring someone new into the world' },
-  { id: 'settings', icon: 'cog', label: 'Settings', about: () => 'Your theme, world and code' },
+  { id: 'settings', icon: 'cog', label: 'Settings', about: () => 'Your account, theme and world' },
 ]
 
 const at = (r: number, deg: number) =>
@@ -84,8 +84,8 @@ export function Wheel({
           )
         })}
         <div className="hub">
-          <strong>{shown ? shown.label : star}</strong>
-          <span>{shown ? shown.about(star) : 'Pick a slice'}</span>
+          <strong>{shown ? shown.label : star || 'Menu'}</strong>
+          <span>{shown ? shown.about(star || 'someone') : 'Pick a slice'}</span>
         </div>
       </div>
       <div className="toggles">

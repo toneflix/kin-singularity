@@ -5,7 +5,7 @@ import type { Deal } from '../src/housing.ts'
 import { Mind } from '../src/mind.ts'
 import { Views } from '../src/views.ts'
 import { bankOf, cashOf, savingsOf } from '../src/world.ts'
-import { makeGame, play } from './fake.ts'
+import { ME, makeGame, play } from './fake.ts'
 
 const sign = (g: Game, id: string, deal: Deal) =>
   g.decisions.perform(g.w.people[id]!, { act: { do: 'housing', deal }, say: '', thought: '' })
@@ -307,7 +307,7 @@ describe('who lives where', () => {
     p.home = life.home
     homesOf(g).settleIn(p)
     expect(homesOf(g).of(p)?.place).toBe('harbour_row')
-    expect(views.detail(p)).toMatchObject({ living: { landlord: { id: 'edda' }, owner: false } })
+    expect(views.detail(p, ME)).toMatchObject({ living: { landlord: { id: 'edda' }, owner: false } })
     expect(views.homes()).toHaveLength(homesOf(g).all().length)
   })
 

@@ -1118,6 +1118,95 @@ input::placeholder {
   padding: 8px 12px;
   font-weight: 900;
 }
+.gate h2 {
+  font-size: 20px;
+}
+.gate details {
+  display: grid;
+}
+.gate summary {
+  font-weight: 900;
+  padding: 6px 0;
+  cursor: pointer;
+}
+.check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+}
+.check input {
+  width: 24px;
+  height: 24px;
+  accent-color: var(--pri);
+}
+.methods {
+  display: grid;
+  gap: 10px;
+}
+.methods > div {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.methods span {
+  flex: 1;
+  display: grid;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.services {
+  display: grid;
+  gap: 8px;
+}
+.services > span {
+  text-align: center;
+  font-weight: 900;
+}
+.services .button {
+  background: #fff;
+  color: #1f1f1f;
+}
+.ways {
+  display: grid;
+  gap: 4px;
+  justify-items: center;
+}
+.ways .button {
+  width: 100%;
+}
+.link {
+  min-height: 44px;
+  border: 0;
+  background: none;
+  font-weight: 900;
+  text-decoration: underline;
+}
+.recovery {
+  background: #fff;
+  color: #1b1430;
+  border: 3px solid var(--line);
+  border-radius: 14px;
+  padding: 12px 4px;
+  text-align: center;
+  font:
+    700 clamp(15px, 4.4vw, 20px)/1.5 ui-monospace,
+    monospace;
+  user-select: all;
+}
+.card.free {
+  display: grid;
+  gap: 9px;
+}
+.find {
+  position: absolute;
+  left: 14px;
+  top: calc(14px + env(safe-area-inset-top));
+  max-width: calc(100% - 170px);
+  white-space: normal;
+  line-height: 1.15;
+  z-index: 5;
+}
 
 @media (min-width: 900px) {
   .sheet {

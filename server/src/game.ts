@@ -19,7 +19,7 @@ import { newLines } from './seed.ts'
 import { Simulation } from './sim.ts'
 import { Sorry } from './sorry.ts'
 import { realDay } from './views.ts'
-import { awake, bankOf, clamp, hasMind, type City, type Person, type Trigger } from './world.ts'
+import { awake, bankOf, clamp, hasMind, purseOf, type City, type Person, type Trigger } from './world.ts'
 
 const IMPORTANCE: Record<Trigger['type'], Importance> = {
   free: 1,
@@ -32,6 +32,9 @@ const IMPORTANCE: Record<Trigger['type'], Importance> = {
   dilemma: 3,
   foundling: 3,
 }
+
+/** What a new handler gets from the city's shared pot, for as long as it lasts. */
+export const START_PURSE = 5000
 
 /** After a long stop we never rush through more than this in one go. */
 const MOST_AT_ONCE = 240
@@ -62,7 +65,7 @@ export class Game {
       this.simulation.homes,
       this.simulation.standing,
     )
-    this.arrivals = new Arrivals(city, this.simulation, this.decisions, cfg.characterLimit)
+    this.arrivals = new Arrivals(city, this.simulation, this.decisions, cfg.characterLimit, cfg.handlerLimit)
     this.cfg = cfg
     this.ai = ai
   }
@@ -194,17 +197,43 @@ export class Game {
     return this.simulation.fending.until(p)
   }
 
-  private mine(id: string): Person {
+  /** Gives a handler their purse the first time they come to this world. */
+  greet(handler: string) {
+    const purse = purseOf(handler)
+
+    if (Object.hasOwn(this.w.accounts, purse)) return
+
+    this.w.accounts[purse] = 0
+    this.city.transfer('handler', purse, Math.min(START_PURSE, this.city.balance('handler')), 'a handler’s first purse')
+  }
+
+  claim(handler: string, id: string) {
+    const p = this.living(id)
+
+    this.arrivals.claim(handler, p)
+
+    return `You’re watching over ${p.name} now.`
+  }
+
+  private mine(handler: string, id: string): Person {
+    const p = this.living(id)
+
+    if (p.handler !== handler) throw new Sorry('That isn’t one of your characters.')
+
+    return p
+  }
+
+  private living(id: string): Person {
     const p = Object.hasOwn(this.w.people, id) ? this.w.people[id] : undefined
 
-    if (!p || p.kind !== 'character') throw new Sorry('That isn’t one of your characters.')
+    if (!p || p.kind !== 'character') throw new Sorry('That isn’t someone you can watch over.')
     if (!p.alive) throw new Sorry(`${p.name} has died. There’s nothing more you can do for them.`)
 
     return p
   }
 
-  whisper(id: string, raw: string) {
-    const p = this.mine(id)
+  whisper(handler: string, id: string, raw: string) {
+    const p = this.mine(handler, id)
 
     if (this.city.ageOf(p) < 3) throw new Sorry(`${p.name} is too little to understand a whisper.`)
     if (raw.trim().length > WHISPER_MAX) throw new Sorry(`Keep it under ${WHISPER_MAX} characters.`)
@@ -228,13 +257,13 @@ export class Game {
       : `${p.name} is asleep. It’ll be on their mind when they wake up.`
   }
 
-  gift(id: string, amount: number) {
-    const p = this.mine(id)
+  gift(handler: string, id: string, amount: number) {
+    const p = this.mine(handler, id)
 
     if (!this.city.isAdult(p)) throw new Sorry(`${p.name} is too young to be sent money. Only adults can have it.`)
     if (!Number.isInteger(amount) || amount < 1 || amount > GIFT_MAX)
       throw new Sorry(`Send between 1 and ${GIFT_MAX.toLocaleString('en')} handsels.`)
-    if (!this.city.transfer('handler', bankOf(p.id), amount, 'a refund they’d forgotten about'))
+    if (!this.city.transfer(purseOf(handler), bankOf(p.id), amount, 'a refund they’d forgotten about'))
       throw new Sorry('You don’t have that many handsels left.')
     this.city.remember(
       p,
@@ -256,8 +285,8 @@ export class Game {
     return `Done. ${p.name} thinks it’s an old refund from the bank.`
   }
 
-  create(life: NewLife) {
-    const p = this.arrivals.create(life)
+  create(handler: string, life: NewLife) {
+    const p = this.arrivals.create(handler, life)
     const message = !p.alone
       ? `${p.name} is in Saltmere now. The rest is up to them.`
       : this.city.ageOf(p) < 3
@@ -267,8 +296,8 @@ export class Game {
     return { id: p.id, message }
   }
 
-  editPersonality(id: string, markdown: string) {
-    const p = this.mine(id)
+  editPersonality(handler: string, id: string, markdown: string) {
+    const p = this.mine(handler, id)
     const draft = fromMarkdown(markdown)
 
     if ('error' in draft) throw new Sorry(draft.error)
@@ -276,8 +305,8 @@ export class Game {
     return this.mind.handlerEdit(p, draft) ? `Saved. ${p.name} will carry on from here.` : 'Nothing has changed.'
   }
 
-  undo(id: string, change: number) {
-    const problem = this.mind.undoChange(this.mine(id), change)
+  undo(handler: string, id: string, change: number) {
+    const problem = this.mind.undoChange(this.mine(handler, id), change)
 
     if (problem) throw new Sorry(problem)
 

@@ -17,7 +17,7 @@ Do the server first, because the client needs its address. You'll need this repo
    | --- | --- |
    | `RAILWAY_DOCKERFILE_PATH` | `server/Dockerfile` |
    | `DATABASE_URL` | `${{Postgres.DATABASE_URL}}` |
-   | `ACCESS_CODE` | A code of your own, at least 8 characters. People type it in to get into the game. |
+   | `ACCESS_CODE` | A code of your own, at least 8 characters. People need it to create an account, so only share it with people you’d like to play with. |
    | `RAILWAY_DEPLOYMENT_DRAINING_SECONDS` | `15`, so the old server has time to save before it stops |
    | `WORLD_SPEED` | `1` for normal, or `12`, `24` or `60` while you're testing |
 
@@ -47,7 +47,7 @@ The settings are in [`client/wrangler.jsonc`](../client/wrangler.jsonc), so Clou
    | Deploy command | `npx wrangler deploy --config client/wrangler.jsonc` |
 
 3. Under **Build variables**, add `VITE_SERVER_URL` with your Railway address, such as `https://your-server.up.railway.app`. This is a build variable, not a secret: anyone can see it in the page. Whenever you change it, build again.
-4. Deploy, then open the address Cloudflare gives you and type in your access code.
+4. Deploy, then open the address Cloudflare gives you and create your account, using your access code.
 5. Cloudflare can also build other branches. Either switch that off under **Settings**, **Build**, or set that command to `npx wrangler preview --config client/wrangler.jsonc`.
 
 To deploy from your own computer instead:
@@ -81,17 +81,60 @@ The default model is `@cf/google/gemma-4-26b-a4b-it`. Cloudflare's free allowanc
 
 `AI_DAILY_NEURONS` counts this server only. If you run two servers on one Cloudflare account, split the number between them.
 
+## 5. Let people sign up by email
+
+Without this, people sign up with a name and a password, and get a recovery code to write down. With it, they confirm their email address and can reset a forgotten password by themselves.
+
+Pick one service and add its variables on Railway, along with `MAIL_FROM`, such as `Singularity Never <hello@your-domain.com>`. The service has to know you own that address, so follow its steps for adding a sender or a domain first.
+
+| `MAIL_PROVIDER` | Also needs |
+| --- | --- |
+| `resend` | `RESEND_API_KEY` |
+| `sendpulse` | `SENDPULSE_API_KEY`, or `SENDPULSE_CLIENT_ID` and `SENDPULSE_CLIENT_SECRET` |
+| `smtp` | `SMTP_HOST`, `SMTP_USER`, `SMTP_PASSWORD`, and `SMTP_PORT` if it isn’t `587` |
+
+Railway [blocks SMTP](https://docs.railway.com/networking/outbound-networking) unless you’re on its Pro plan. Resend and SendPulse work on every plan.
+
+## 6. Sign in with Google and Kweela
+
+Each one is optional, and its button only shows up once both its variables are set. Do step 3 first, because the server won’t start without `ALLOWED_ORIGINS`.
+
+**Google**
+
+1. In the [Google Cloud console](https://console.cloud.google.com/auth/clients), create a client and choose **Web application**.
+2. Under **Authorised redirect URIs**, add `https://your-server.up.railway.app/auth/google/callback`, using your Railway address.
+3. On Railway, add `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`.
+4. Publish the app under **Audience** when you’re ready. Until then, only the test users you list there can sign in.
+
+**Kweela**
+
+1. In Kweela, open **Settings**, **Developers** and create an app. You need a confirmed email and two-factor authentication, and the Kweela team may have to approve it.
+2. Add the redirect URI `https://your-server.up.railway.app/auth/kweela/callback`. Ask for the scopes `profile:read` and `email:read`.
+3. On Railway, add `KWEELA_CLIENT_ID` and `KWEELA_CLIENT_SECRET`.
+4. Kweela has to approve `email:read` for your app. Until it does, set `KWEELA_ASK_EMAIL` to `false`. People can still sign in, but we can’t tell that they already have an account with the same email address.
+
+Someone who signs in with Google or Kweela gets into the account that already has their confirmed email address, if there is one. They can also connect or remove either one in Settings.
+
+If you give the server your own domain, set `PUBLIC_URL` to it and change both redirect URIs to match.
+
 ## All the settings
 
 | Variable | Default | What it does |
 | --- | --- | --- |
 | `WORLD_SPEED` | `1` | `0` pauses time. `1` is a day every two hours and a year every real day. Goes up to `120`. Daily whispers and the AI allowance always use real days. |
-| `ACCESS_CODE` | none | Needed in production. |
+| `ACCESS_CODE` | none | Needed in production. People need it once, to create an account. Changing it doesn’t sign anyone out. |
 | `ALLOWED_ORIGINS` | anyone | Which websites may connect. |
 | `DATABASE_URL` | none | Postgres. Without it, the world is saved in a file in `DATA_DIR`. |
 | `WORLD_ID` | `saltmere` | Which world in the database to run. A new name starts a new world. |
 | `SMART_NPC_LIMIT` | `0` | How many NPCs may start using AI. |
 | `CHARACTER_LIMIT` | `30` | How many living characters the world has room for, counting the first ten. Each one shares the AI allowance. |
+| `MAIL_PROVIDER`, `MAIL_FROM` | `none` | How emails are sent: `none`, `smtp`, `resend` or `sendpulse`. |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | none | Signing in with Google. |
+| `KWEELA_CLIENT_ID`, `KWEELA_CLIENT_SECRET` | none | Signing in with Kweela. |
+| `KWEELA_API_URL` | `https://staging.kweela.com` | The address in Kweela’s own guide. Change it if theirs does. |
+| `KWEELA_ASK_EMAIL` | `true` | Whether to ask Kweela for people’s email addresses. |
+| `PUBLIC_URL` | your Railway address | Where Google and Kweela send people back to. |
+| `HANDLER_CHARACTER_LIMIT` | `3` | How many living characters one handler can watch over at once. |
 | `AI_FULL_PROVIDER`, `AI_FULL_MODEL` | Cloudflare's free model | Characters. |
 | `AI_REFLECTION_PROVIDER`, `AI_REFLECTION_MODEL` | same as full | Their yearly look back. |
 | `AI_BASIC_PROVIDER`, `AI_BASIC_MODEL` | Cloudflare's free model | Smart NPCs. |
@@ -103,7 +146,9 @@ The default model is `@cf/google/gemma-4-26b-a4b-it`. Cloudflare's free allowanc
 ## Looking after it
 
 - **Updates.** Push to your main branch and both sides rebuild. The old server saves and hands over to the new one, so people see a short "Reconnecting".
-- **Starting again.** Change `WORLD_ID`. The old world stays in the database.
+- **Starting again.** Change `WORLD_ID`. The old world stays in the database, and accounts work in both.
+- **Accounts.** They’re in the same database as the world, in `handlers`, `handler_sessions` and `handler_identities`. Passwords, recovery codes and sign-ins are only stored scrambled, so you can’t look them up for anyone. People with an email address can reset their password. Without one, someone who loses both their password and their recovery code can’t get back in. People stay signed in for 30 days after their last visit.
+- **Updating from a version without accounts.** Everyone in the world stays. Characters made before then have nobody watching over them, so sign up and take yours on again.
 - **Backups.** Everything is in Postgres. Switch on backups for the database in Railway. If the server crashes without warning, you lose 15 seconds at most.
 - **Going back.** Pick an earlier deployment in Railway or Cloudflare and redeploy it.
 
@@ -125,5 +170,7 @@ Put HTTPS in front of it (Caddy is the easiest), because a page on HTTPS can onl
 | "Type in the address of the world" | `VITE_SERVER_URL` was missing when the client was built. Add it and build again. |
 | "We can't reach this world right now" | Open `/health` on the server. If that's fine, check `ALLOWED_ORIGINS` matches the client's address exactly. |
 | `"world":"waiting"` for more than a minute | Another server is still running this world, or the database can't be reached. The log says which. |
+| "We couldn’t send you an email" | The log says why. It’s usually a sender address the service hasn’t confirmed, or SMTP being blocked. |
+| Google or Kweela says the redirect is wrong | The redirect URI there has to match your server’s address exactly. |
 | "AI is off" | The two Cloudflare variables are missing on the server. |
 | "The free allowance is resting" | It's used up, or Cloudflare asked us to slow down. The log says until when. |
