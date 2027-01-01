@@ -2,6 +2,7 @@ import type { Kinship } from './asks.ts'
 import type { Entry, EntryAnswer, Methods, Service } from './accounts.ts'
 import type { ContentSettings } from './content.ts'
 import type { NewLife } from './creation.ts'
+import type { FellowLife, FellowPage, FellowQuery, HandlerView, TieAct } from './fellows.ts'
 import type { PeoplePage, PeopleQuery } from './people.ts'
 import type { HomeView } from './property.ts'
 import type { VehicleView } from './vehicles.ts'
@@ -36,6 +37,10 @@ export type FromClient =
   | { t: 'answer'; id: number; yes: boolean }
   | { t: 'dismiss'; id: number }
   | { t: 'draft'; id: number }
+  | ({ t: 'fellows' } & FellowQuery)
+  /** Changes what this handler and another one are to each other. */
+  | { t: 'tie'; name: string; act: TieAct }
+  | { t: 'fellow'; name: string; before: number | null }
 
 export type FromServer =
   | EntryAnswer
@@ -49,6 +54,8 @@ export type FromServer =
       people: PersonGlance[]
       city: CityGlance
       events: StoryEvent[]
+      /** How many handlers are waiting for an answer. */
+      requests: number
     }
   | { t: 'pulse'; people: PersonGlance[]; city: CityGlance; events: StoryEvent[] }
   | { t: 'person'; person: PersonDetail }
@@ -58,5 +65,11 @@ export type FromServer =
   | { t: 'older'; events: StoryEvent[] }
   | { t: 'born'; id: string; message: string }
   | { t: 'draft'; life: NewLife }
+  | { t: 'fellows'; page: FellowPage }
+  /** Something has changed between this handler and another. */
+  | { t: 'ties'; requests: number; news: string | null }
+  | { t: 'fellow'; life: FellowLife }
+  /** Who watches over the character whose page is open. */
+  | { t: 'watcher'; of: string; watcher: HandlerView }
   | { t: 'done'; what: FromClient['t']; message: string }
   | { t: 'sorry'; what: FromClient['t']; message: string }

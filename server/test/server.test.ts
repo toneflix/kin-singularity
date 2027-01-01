@@ -195,6 +195,23 @@ describe('playing', () => {
 
     expect(await back.ask({ t: 'hello', token: pass.token })).toMatchObject({ t: 'welcome', content })
   })
+  it('tells both handlers when a watch request is sent and accepted', async () => {
+    const { port } = await serve()
+    const [legacy, kofi] = [await arrive(port, 'Legacy'), await arrive(port, 'Kofi')]
+    const ties = (line: typeof kofi) => line.got.filter((m) => m.t === 'ties').at(-1)
+
+    expect(kofi.welcome).toMatchObject({ requests: 0 })
+    kofi.ws.send(JSON.stringify({ t: 'claim', id: 'ada' }))
+    await expect.poll(() => kofi.got.some((m) => m.t === 'done' && m.what === 'claim')).toBe(true)
+    legacy.ws.send(JSON.stringify({ t: 'open', id: 'ada' }))
+    legacy.ws.send(JSON.stringify({ t: 'tie', name: 'kofi', act: 'ask' }))
+    await expect.poll(() => ties(kofi)).toEqual({ t: 'ties', requests: 1, news: null })
+    kofi.ws.send(JSON.stringify({ t: 'tie', name: 'Legacy', act: 'accept' }))
+    await expect.poll(() => ties(legacy)).toMatchObject({ requests: 0, news: 'Kofi said yes. You’re Fellow Watchers now.' })
+    await expect
+      .poll(() => legacy.got.filter((m) => m.t === 'watcher').at(-1))
+      .toEqual({ t: 'watcher', of: 'ada', watcher: { name: 'Kofi', tie: 'fellow', living: ['ada'] } })
+  })
   it('creates a character and opens their page', async () => {
     const { port, game } = await serve()
     const { ask, got } = await arrive(port, 'Legacy')

@@ -1474,6 +1474,33 @@ input::placeholder {
   left: 14px;
   top: calc(92px + env(safe-area-inset-top));
   z-index: 5;
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+}
+.handler,
+.list .handler {
+  flex-wrap: wrap;
+  align-items: center;
+}
+.handler > strong,
+.handler > .person-row {
+  flex: 1;
+  min-width: 90px;
+  overflow-wrap: anywhere;
+}
+.square.initial {
+  font: 800 20px Unbounded;
+  text-transform: uppercase;
+}
+.tie,
+.watched {
+  display: flex;
+  gap: 8px;
+}
+.card.watcher {
+  display: grid;
+  gap: 10px;
 }
 .ask-card {
   display: grid;

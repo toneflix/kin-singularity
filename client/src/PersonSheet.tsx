@@ -11,12 +11,14 @@ import {
   type AskView,
   type Change,
   type FromClient,
+  type HandlerView,
   type PersonDetail,
   type PersonGlance,
 } from '@singularity/shared'
 import { useState, type FormEvent } from 'react'
 import { AskForm } from './Asks.tsx'
 import { Button, Face, NEEDS, Need, daysAgo, number } from './bits.tsx'
+import { Watcher } from './Fellows.tsx'
 import { Icon } from './icons.tsx'
 import { Inside } from './Inside.tsx'
 import { VehiclePicture } from './Vehicles.tsx'
@@ -57,6 +59,8 @@ export function PersonBody({
   mine,
   asks,
   onAsks,
+  watcher,
+  onFellow,
 }: {
   p: PersonDetail
   now: number
@@ -73,6 +77,9 @@ export function PersonBody({
   mine: PersonGlance[]
   asks: AskView[]
   onAsks: () => void
+  /** Who watches over them, when it's somebody else. */
+  watcher: HandlerView | null
+  onFellow: (name: string) => void
 }) {
   const theirs = p.kind === 'character' && p.alive && !p.yours && !p.free
   const tabs = !p.yours ? TABS.filter((t) => t.id === 'life' || t.id === 'people') : TABS
@@ -112,6 +119,7 @@ export function PersonBody({
         ))}
       </div>
       {theirs && <AskForm key={p.id} p={p} mine={mine} asks={asks} send={send} onAsks={onAsks} />}
+      {theirs && shown === 'life' && <Watcher name={p.name} watcher={watcher} send={send} onFellow={onFellow} />}
       {shown === 'life' && <Life p={p} send={send} now={now} star={star} onStar={onStar} funds={funds} slots={slots} />}
       {shown === 'mind' && <Mind key={p.id} p={p} now={now} send={send} />}
       {shown === 'people' && <Bonds p={p} onOpen={onOpen} />}
@@ -172,9 +180,6 @@ function Life({
   return (
     <>
       {p.free && <Free p={p} slots={slots} onClaim={() => (send({ t: 'claim', id: p.id }), onStar())} />}
-      {p.kind === 'character' && p.alive && !p.yours && !p.free && (
-        <p className="card dim">Another handler is watching over {p.name}.</p>
-      )}
       {p.alive && p.thought && (
         <p className="thought">
           <small>On {p.name}’s mind</small>“<Told text={p.thought} />”

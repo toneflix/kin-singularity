@@ -1,6 +1,6 @@
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import type { StoryEvent } from '@singularity/shared'
+import { asSeenInTown, type StoryEvent } from '@singularity/shared'
 import pg from 'pg'
 import type { Config } from './config.ts'
 import type { City, World } from './world.ts'
@@ -11,10 +11,13 @@ export interface Store {
   load(): Promise<World | null>
   save(city: City): Promise<void>
   older(city: City, before: number): Promise<StoryEvent[]>
+  /** What the town saw any of these people do, oldest first. */
+  about(city: City, who: string[], before: number | null): Promise<StoryEvent[]>
   close(): Promise<void>
 }
 
-const PAGE = 60
+/** The most events in one page. */
+export const PAGE = 60
 const fromState = (city: City, before: number) => city.state.events.filter((e) => e.id < before).slice(-PAGE)
 
 /** For trying the game on your own computer. */
@@ -49,12 +52,19 @@ class FileStore implements Store {
     return fromState(city, before)
   }
 
+  async about(city: City, who: string[], before: number | null) {
+    return city.state.events
+      .filter((e) => (!before || e.id < before) && asSeenInTown(e) && e.who.some((id) => who.includes(id)))
+      .slice(-PAGE)
+  }
+
   async close() {}
 }
 
 const TABLES = `
 create table if not exists worlds (id text primary key, state jsonb not null, saved_at timestamptz not null default now());
 create table if not exists events (world text not null, id bigint not null, at double precision not null, body jsonb not null, primary key (world, id));
+create index if not exists events_by_who on events using gin ((body->'who'));
 create table if not exists ledger (world text not null, id bigint not null, at double precision not null, from_account text not null, to_account text not null, amount bigint not null check (amount > 0), reason text not null, primary key (world, id));`
 
 class PostgresStore implements Store {
@@ -138,6 +148,16 @@ class PostgresStore implements Store {
     const { rows } = await this.db.query<{ body: StoryEvent }>(
       'select body from events where world = $1 and id < $2 order by id desc limit $3',
       [this.cfg.worldId, before, PAGE],
+    )
+
+    return rows.map((r) => r.body).reverse()
+  }
+
+  async about(_city: City, who: string[], before: number | null) {
+    const { rows } = await this.db.query<{ body: StoryEvent }>(
+      `select body from events where world = $1 and body->'who' ?| $2 and ($3::bigint is null or id < $3)
+      and body->>'kind' <> 'money' and not body ? 'private' order by id desc limit $4`,
+      [this.cfg.worldId, who, before, PAGE],
     )
 
     return rows.map((r) => r.body).reverse()

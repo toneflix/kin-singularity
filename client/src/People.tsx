@@ -1,4 +1,5 @@
 import {
+  FELLOW_WORDS,
   PEOPLE_GROUPS,
   PEOPLE_SEARCH_MAX,
   type FromClient,
@@ -29,6 +30,8 @@ export function PeoplePage({
   onClose,
   onCreate,
   onAsks,
+  requests,
+  onFellows,
 }: {
   people: PersonGlance[]
   listing: Listing | null
@@ -39,6 +42,9 @@ export function PeoplePage({
   onClose: () => void
   onCreate: () => void
   onAsks: () => void
+  /** How many watch requests need an answer. */
+  requests: number
+  onFellows: () => void
 }) {
   const [typed, setTyped] = useState('')
   const [query, setQuery] = useState({ group: 'watched' as PeopleGroup, search: '', page: 0 })
@@ -65,6 +71,10 @@ export function PeoplePage({
       </Button>
       <Button icon="talk" className="wide" onClick={onAsks}>
         Questions between handlers{asks > 0 && ` (${asks})`}
+      </Button>
+      <Button icon="eye" className="wide" onClick={onFellows}>
+        {FELLOW_WORDS.many}
+        {requests > 0 && ` (${requests})`}
       </Button>
       <input
         type="search"
@@ -119,7 +129,8 @@ export function PeoplePage({
   )
 }
 
-function PersonRow({
+/** Someone in a list, with what they're doing. */
+export function PersonRow({
   p,
   handler,
   onOpen,

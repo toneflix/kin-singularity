@@ -68,7 +68,7 @@ export class Spirits {
 
     if (now === 'low') {
       this.city.remember(p, 'Everything’s felt heavy for days.', 6, [], 'Some weeks you just have to get through.')
-      this.city.tell(
+      this.city.confide(
         'change',
         [p.id],
         `${p.name} is feeling low`,
@@ -77,7 +77,7 @@ export class Spirits {
       )
     } else if (before === 'low') {
       this.city.remember(p, 'I feel more like myself again.', 7, [], 'It does lift. It’s worth remembering that.')
-      this.city.tell(
+      this.city.confide(
         'change',
         [p.id],
         `${p.name} is feeling better`,

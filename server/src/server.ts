@@ -1,11 +1,12 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import type { Duplex } from 'node:stream'
-import type { Entry, FromClient, FromServer } from '@singularity/shared'
+import { FELLOW_WORDS, type Entry, type FromClient, type FromServer } from '@singularity/shared'
 import { WebSocketServer, type RawData, type WebSocket } from 'ws'
 import type { Accounts } from './accounts.ts'
 import type { Handler } from './accountstore.ts'
 import type { Config } from './config.ts'
 import { Directory } from './directory.ts'
+import { Fellows } from './fellows.ts'
 import { Sorry, type Game } from './game.ts'
 import type { Store } from './store.ts'
 import { Views } from './views.ts'
@@ -55,6 +56,7 @@ interface Running {
   accounts: Accounts
   views: Views
   directory: Directory
+  fellows: Fellows
 }
 
 /** Answers /health, and connects people to the world once it's running. */
@@ -79,7 +81,14 @@ export class GameServer {
   start(game: Game, store: Store, accounts: Accounts) {
     const views = new Views(game, this.cfg)
 
-    this.running = { game, store, accounts, views, directory: new Directory(game, views, accounts) }
+    this.running = {
+      game,
+      store,
+      accounts,
+      views,
+      directory: new Directory(game, views, accounts),
+      fellows: new Fellows(game, store, accounts.fellows),
+    }
   }
 
   close() {
@@ -198,7 +207,7 @@ export class GameServer {
       if (m.t === 'hello') {
         const handler = await accounts.resume(m.token)
 
-        if (handler) this.hello(v, handler, m.token)
+        if (handler) await this.hello(v, handler, m.token)
         else this.send(v, { t: 'denied', reason: m.token ? 'You’ve been signed out. Sign in again to carry on.' : '' })
 
         return
@@ -233,8 +242,9 @@ export class GameServer {
     if (v.socket.readyState === 1 && v.socket.bufferedAmount < MOST_WAITING) v.socket.send(JSON.stringify(m))
   }
 
-  private hello(v: Viewer, handler: Handler, token: string) {
-    const { game, views, accounts } = this.running!
+  private async hello(v: Viewer, handler: Handler, token: string) {
+    const { game, views, accounts, fellows } = this.running!
+    const requests = await fellows.requests(handler.id)
     const events = game.w.events.slice(-RECENT_EVENTS)
 
     game.greet(handler.id)
@@ -248,6 +258,7 @@ export class GameServer {
       content: accounts.contentOf(handler),
       ...views.seenBy(handler.id, views.snapshot()),
       events,
+      requests,
     })
   }
 
@@ -259,7 +270,22 @@ export class GameServer {
       case 'open':
         v.open = Object.hasOwn(game.w.people, text(m.id)) ? text(m.id) : null
 
-        return this.sendOpen(v)
+        this.sendOpen(v)
+
+        return this.sendWatcher(v)
+      case 'fellows':
+        return this.send(v, { t: 'fellows', page: await this.running!.fellows.list(handler, m) })
+      case 'fellow':
+        return this.send(v, { t: 'fellow', life: await this.running!.fellows.life(handler, m.name, m.before) })
+      case 'tie': {
+        const { other, message, accepted } = await this.running!.fellows.act(handler, m.name, m.act)
+
+        this.done(v, m.t, message)
+
+        await this.tiesChanged(handler, null)
+
+        return this.tiesChanged(other, accepted ? handler : null)
+      }
       case 'people':
         return this.send(v, { t: 'people', page: await this.running!.directory.find(handler, m) })
       case 'homes':
@@ -345,6 +371,33 @@ export class GameServer {
 
   private async sendMethods(v: Viewer, handler: string) {
     this.send(v, { t: 'methods', methods: await this.running!.accounts.methods(handler) })
+  }
+
+  /** Lets a handler know, wherever they're signed in, and tells them if someone has just said yes. */
+  private async tiesChanged(handler: string, fellow: string | null) {
+    const { fellows } = this.running!
+    const requests = await fellows.requests(handler)
+    const name = fellow && (await fellows.view(handler, fellow))?.name
+    const news = name ? `${name} said yes. You’re ${FELLOW_WORDS.many} now.` : null
+
+    for (const v of this.viewers) {
+      if (v.handler !== handler) continue
+
+      this.send(v, { t: 'ties', requests, news })
+      await this.sendWatcher(v)
+    }
+  }
+
+  private async sendWatcher(v: Viewer) {
+    const { game, fellows } = this.running!
+    const of = v.open
+    const theirs = of ? game.w.people[of]?.handler : undefined
+
+    if (!of || !v.handler || !theirs || theirs === v.handler) return
+
+    const watcher = await fellows.view(v.handler, theirs)
+
+    if (watcher && v.open === of) this.send(v, { t: 'watcher', of, watcher })
   }
 
   private done(v: Viewer, what: FromClient['t'], message: string) {

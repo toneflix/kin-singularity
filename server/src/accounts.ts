@@ -33,9 +33,9 @@ const EMAIL = /^[^\s@,;:<>"()[\]\\]+@[^\s@,;:<>"()[\]\\]+\.[^\s@,;:<>"()[\]\\.]{
 
 const text = (x: unknown) => (typeof x === 'string' ? x : '')
 
-const nameOf = (x: unknown) => text(x).slice(0, 300).normalize('NFKC').replace(/\s+/g, ' ').trim()
+export const nameOf = (x: unknown) => text(x).slice(0, 300).normalize('NFKC').replace(/\s+/g, ' ').trim()
 
-const keyOf = (name: string) => name.toLowerCase()
+export const keyOf = (name: string) => name.toLowerCase()
 
 type Ask<T extends Entry['t']> = Extract<Entry, { t: T }>
 
@@ -115,6 +115,11 @@ export class Accounts {
   /** The names of these handlers, by id. */
   namesOf(ids: string[]): Promise<Map<string, string>> {
     return this.store.namesOf(ids)
+  }
+
+  /** Who's connected to whom. */
+  get fellows() {
+    return this.store.fellows
   }
 
   /** What a handler wants to see, or where everyone starts. */
