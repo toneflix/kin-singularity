@@ -179,6 +179,8 @@ export interface PersonDetail extends PersonGlance {
 
 export interface CityGlance {
   time: number
+  /** The year the world began in. */
+  baseYear: number
   speed: number
   treasury: number
   handlerCash: number

@@ -1,4 +1,5 @@
 import {
+  Calendar,
   MAX_LINE,
   MAX_LINES,
   PLACES,
@@ -17,6 +18,7 @@ import {
 } from '@singularity/shared'
 
 import type { Ask } from './ai.ts'
+import { BASE_YEAR } from './config.ts'
 
 import { JOBS } from './jobs.ts'
 
@@ -171,6 +173,8 @@ export class Mind {
   private readonly homes: Homes
   private readonly vehicles: Vehicles
 
+  private readonly calendar: Calendar
+
   private readonly decisions: Decisions
 
   constructor(
@@ -181,8 +185,10 @@ export class Mind {
     vehicles = new Vehicles(city),
     standing = new Standing(city, wardrobe, homes, vehicles),
     weather = new Climate(city),
+    calendar = new Calendar(BASE_YEAR),
   ) {
     this.city = city
+    this.calendar = calendar
     this.weather = weather
     this.decisions = decisions
     this.wardrobe = wardrobe
@@ -328,7 +334,7 @@ export class Mind {
       this.homes.describe(p),
       this.homes.things.describe(p),
       this.vehicles.describe(p),
-      `It's ${weekday(this.w.time)}, ${clockText(this.w.time)}. You're at ${PLACES[p.place].name}: ${p.doing.text.toLowerCase()}.`,
+      `It's ${weekday(this.w.time)}, ${clockText(this.w.time)}, in the year ${this.calendar.year(this.w.time)}. You're at ${PLACES[p.place].name}: ${p.doing.text.toLowerCase()}.`,
       this.sky(p),
       `You feel ${level(n.food, ['starving', 'a bit hungry', 'fed'])}, ${level(n.rest, ['exhausted', 'tired', 'rested'])}, ${level(n.company, ['lonely', 'a little alone', 'good about people'])}, ${level(n.calm, ['overwhelmed', 'uneasy', 'calm'])}.`,
       this.spirits.ofYou(p),

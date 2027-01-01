@@ -20,6 +20,8 @@ export interface Config {
   port: number
   worldId: string
   speed: number
+  /** The year the world began in. */
+  baseYear: number
   smartNpcLimit: number
   characterLimit: number
   handlerLimit: number
@@ -46,6 +48,7 @@ export interface Config {
 
 export const FREE_MODEL = '@cf/google/gemma-4-26b-a4b-it'
 export const MAX_SPEED = 120
+export const BASE_YEAR = 2027
 
 type Env = Record<string, string | undefined>
 
@@ -58,6 +61,14 @@ function number(env: Env, key: string, fallback: number, min: number, max: numbe
 
   if (!Number.isFinite(n) || n < min || n > max)
     throw new Error(`${key} must be a number from ${min} to ${max}. It is "${raw}".`)
+
+  return n
+}
+
+function whole(...args: Parameters<typeof number>) {
+  const n = number(...args)
+
+  if (!Number.isInteger(n)) throw new Error(`${args[1]} must be a whole number. It is "${n}".`)
 
   return n
 }
@@ -167,6 +178,7 @@ export function readConfig(env: Env): Config {
     port,
     worldId: env.WORLD_ID?.trim() || 'saltmere',
     speed: number(env, 'WORLD_SPEED', 1, 0, MAX_SPEED),
+    baseYear: whole(env, 'WORLD_BASE_YEAR', BASE_YEAR, 1, 9999),
     smartNpcLimit: number(env, 'SMART_NPC_LIMIT', 0, 0, 1000),
     characterLimit: number(env, 'CHARACTER_LIMIT', 30, 0, 500),
     handlerLimit: number(env, 'HANDLER_CHARACTER_LIMIT', 3, 1, 500),
