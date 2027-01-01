@@ -4,6 +4,7 @@ import {
   HANDLER_NAME_MAX,
   WHO_MAX,
   asFellowsSee,
+  type Calendar,
   type FellowLife,
   type FellowList,
   type FellowPage,
@@ -257,6 +258,7 @@ export function FellowPageOf({
   known,
   latest,
   now,
+  calendar,
   names,
   send,
   onOpen,
@@ -269,6 +271,7 @@ export function FellowPageOf({
   /** What has happened since this handler signed in. */
   latest: StoryEvent[]
   now: number
+  calendar: Calendar
   names: Map<string, string>
   send: Send
   onOpen: (id: string) => void
@@ -321,7 +324,7 @@ export function FellowPageOf({
       {list.length > 0 && !events.length && <p className="card dim">It’s quiet so far.</p>}
       <ul className="list">
         {events.map((e) => (
-          <EventRow key={e.id} event={e} now={now} names={names} onOpen={onOpen} />
+          <EventRow key={e.id} event={e} now={now} calendar={calendar} names={names} onOpen={onOpen} />
         ))}
       </ul>
       {shown.more && (

@@ -1,4 +1,4 @@
-import { DAY, clockText, dayOf, weekday } from '@singularity/shared'
+import { Calendar, DAY, clockText, weekday } from '@singularity/shared'
 import { AiGateway } from './ai.ts'
 import { readConfig } from './config.ts'
 import { Game } from './game.ts'
@@ -11,6 +11,7 @@ const every = process.argv.includes('--all') ? 1 : 3
 const cfg = readConfig(process.env)
 const city = newCity('week', Number(process.argv.find((a) => a.startsWith('--seed='))?.slice(7) ?? 20261231))
 const w = city.state
+const calendar = new Calendar(cfg.baseYear)
 const game = new Game(city, cfg, new AiGateway(cfg))
 let seen = 0
 
@@ -19,7 +20,7 @@ for (let m = 0; m < days * DAY; m += 10) {
   await game.settle()
 
   for (const e of w.events.filter((x) => x.id > seen && x.weight >= every))
-    console.log(`${weekday(e.at).slice(0, 3)} day ${dayOf(e.at)}, ${clockText(e.at)}  ${e.title}. ${e.text}`)
+    console.log(`${weekday(e.at).slice(0, 3)}, ${calendar.dateText(e.at).toLowerCase()}, ${clockText(e.at)}  ${e.title}. ${e.text}`)
 
   seen = Math.max(seen, w.events.at(-1)?.id ?? 0)
 }

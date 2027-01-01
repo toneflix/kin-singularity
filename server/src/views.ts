@@ -307,6 +307,7 @@ export class Views {
 
     return {
       time: this.w.time,
+      baseYear: this.cfg.baseYear,
       speed: this.cfg.speed,
       treasury: this.city.balance('city'),
       living,

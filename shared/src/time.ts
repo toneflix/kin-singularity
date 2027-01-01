@@ -20,4 +20,25 @@ export function clockText(t: number) {
   return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'am' : 'pm'}`
 }
 
+/** Puts a year on game time. The world's first day is day 1 of the base year. */
+export class Calendar {
+  readonly baseYear: number
+
+  constructor(baseYear: number) {
+    this.baseYear = baseYear
+  }
+
+  year(t: number) {
+    return this.baseYear + Math.floor(t / YEAR)
+  }
+
+  dayOfYear(t: number) {
+    return Math.floor((t % YEAR) / DAY) + 1
+  }
+
+  dateText(t: number) {
+    return `Day ${this.dayOfYear(t)}, ${this.year(t)}`
+  }
+}
+
 export const isNight = (t: number) => hourOf(t) < 6 || hourOf(t) >= 20

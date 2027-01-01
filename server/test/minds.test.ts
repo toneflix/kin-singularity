@@ -27,6 +27,8 @@ describe('settings', () => {
   it('explains bad settings', () => {
     expect(() => readConfig({ NODE_ENV: 'production', ACCESS_CODE: 'short' })).toThrow(/ACCESS_CODE/)
     expect(() => readConfig({ WORLD_SPEED: 'fast' })).toThrow(/WORLD_SPEED/)
+    for (const year of ['soon', '2027.5', '0'])
+      expect(() => readConfig({ WORLD_BASE_YEAR: year })).toThrow(/WORLD_BASE_YEAR/)
     expect(() => readConfig({ AI_BASIC_PROVIDER: 'cloudflare' })).toThrow(/CLOUDFLARE_ACCOUNT_ID/)
   })
 })
