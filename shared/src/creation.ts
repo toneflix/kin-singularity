@@ -1,3 +1,4 @@
+import type { Outfit } from './clothes.ts'
 import type { PlaceId } from './places.ts'
 import type { Draft, Section } from './personality.ts'
 import type { Tribe } from './types.ts'
@@ -36,7 +37,6 @@ export const LOOKS = {
   hairColour: ['black', 'brown', 'auburn', 'blonde', 'grey'],
   height: ['short', 'average', 'tall'],
   build: ['slim', 'average', 'athletic', 'muscular', 'broad'],
-  outfit: ['everyday', 'work', 'smart'],
 } as const
 
 export type Look = { [K in keyof typeof LOOKS]: (typeof LOOKS)[K][number] } & { beard: boolean }
@@ -52,7 +52,6 @@ export const PLAIN_LOOK: Look = {
   hairColour: 'black',
   height: 'average',
   build: 'average',
-  outfit: 'everyday',
   beard: false,
 }
 
@@ -156,6 +155,7 @@ export interface NewLife {
   /** Leave it out and the city decides. */
   tribe: Tribe | null
   look: Look
+  outfit: Outfit
   /** Only for under-18s. With nobody, they start on their own. */
   guardian: { id: string; as: GuardianKind } | null
   ties: { id: string; as: TieKind }[]

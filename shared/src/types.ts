@@ -1,4 +1,5 @@
 import type { PlaceId } from './places.ts'
+import type { Outfit, Owned } from './clothes.ts'
 import type { Look, Skill } from './creation.ts'
 import type { Personality } from './personality.ts'
 
@@ -96,8 +97,8 @@ export interface PersonGlance {
   yours: boolean
   low: NeedName | null
   bubble: { text: string; at: number } | null
-  /** Null for people with a picture of their own. */
-  look: Look | null
+  look: Look
+  wearing: Outfit
   /** Set while someone under 18 has nobody. `until` is when a baby’s time runs out. */
   alone: { until: number | null } | null
   single: boolean
@@ -125,6 +126,7 @@ export interface PersonDetail extends PersonGlance {
   knows: { id: number; about: string; text: string }[]
   whispersLeft: number
   skills: Skill[]
+  wardrobe: Owned[]
   /** What’s left in a hidden trust fund, and whether anyone has found it. */
   trust: { amount: number; found: boolean } | null
 }

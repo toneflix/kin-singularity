@@ -4,9 +4,11 @@ import {
   DAY,
   GUARDIANS,
   PLAIN_LOOK,
+  PLAIN_OUTFIT,
   STAGES,
   STORY_MAX,
   TRUST_MAX,
+  outfit,
   stageOf,
   type Clue,
   type GuardianKind,
@@ -27,6 +29,14 @@ const PICTURES = {
   elder: { ...PLAIN_LOOK, skin: 'deep', face: 'strong', hair: 'crop' },
 } as const
 
+const CLOTHES_BY_AGE = {
+  baby: {},
+  child: outfit({ top: 'stripes blue' }),
+  teen: outfit({ top: 'hoodie purple' }),
+  adult: PLAIN_OUTFIT,
+  elder: outfit({ top: 'shirt white', jacket: 'blazer navy' }),
+}
+
 export function AgeStep({ life, set, people, city }: StepProps) {
   const stage = stageOf(life.age)
   const young = life.age < 18
@@ -37,7 +47,7 @@ export function AgeStep({ life, set, people, city }: StepProps) {
       <div className="ages">
         {STAGES.map((s) => (
           <button key={s.id} type="button" aria-pressed={s === stage} onClick={() => set({ age: s.start })}>
-            <Portrait look={PICTURES[s.id]} age={s.start} />
+            <Portrait look={PICTURES[s.id]} age={s.start} wearing={CLOTHES_BY_AGE[s.id]} />
             <b>{s.name}</b>
             <span>{s.id === 'elder' ? '65 and over' : `${s.from} to ${s.to}`}</span>
           </button>

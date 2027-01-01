@@ -6,6 +6,8 @@ import type {
   Look,
   Memory,
   Needs,
+  Outfit,
+  Owned,
   Personality,
   PlaceId,
   Relationship,
@@ -15,6 +17,8 @@ import type {
 } from '@singularity/shared'
 
 import { YEAR } from '@singularity/shared'
+
+import type { Remark } from './wardrobe.ts'
 
 export interface Traits {
   kind: number
@@ -58,7 +62,7 @@ export interface StoredMemory extends Memory {
 export type Trigger =
   | { type: 'free' }
   | { type: 'whisper'; text: string }
-  | { type: 'spoken_to'; by: string; text: string; tone: Tone }
+  | { type: 'spoken_to'; by: string; text: string; tone: Tone; about?: Remark }
   | { type: 'asked_for_loan'; by: string; amount: number; text: string }
   | { type: 'asked_out'; by: string; text: string }
   | { type: 'hungry_and_broke' }
@@ -156,6 +160,11 @@ export interface Person {
   overdueRent: number
   look?: Look
   skills?: Skill[]
+  wearing?: Outfit
+  wardrobe?: Owned[]
+  lastShopped?: number
+  /** The last thing they commented on, for each person. */
+  remarked?: Record<string, string>
   /** Set while someone under 18 has nobody. */
   alone?: Alone | null
   trust?: Trust | null

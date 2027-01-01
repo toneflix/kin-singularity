@@ -6,6 +6,8 @@ import { JOBS, SUITS } from './jobs.ts'
 
 import { PersonFactory } from './seed.ts'
 
+import { Wardrobe } from './wardrobe.ts'
+
 import {
   City,
   awake,
@@ -76,10 +78,14 @@ const SURNAMES = ['Alder', 'Bright', 'Cole', 'Dunmore', 'Everly', 'Frost', 'Gale
 export class Simulation {
   private readonly city: City
   readonly fending: Fending
+  readonly wardrobe: Wardrobe
 
   constructor(city: City) {
     this.city = city
     this.fending = new Fending(city, this)
+    this.wardrobe = new Wardrobe(city)
+
+    for (const p of city.living()) this.wardrobe.settle(p)
   }
 
   private get w() {
@@ -164,6 +170,8 @@ export class Simulation {
     const working = job && !weekend && hour >= job.from && hour < job.to
     const late = job ? Math.max(23, job.to) : 23
     const bed = hour < 6 || hour >= (this.city.isAdult(p) ? late : 21)
+    if (p.doing.what === 'sleep' && !bed) this.wardrobe.dress(p, job && !weekend ? 'work' : 'free')
+
     const lieIn = Math.floor(this.city.random() * (job && job.from < 9 ? 45 : 100))
 
     if (p.health < 40 && hour >= 8 && hour < 17 && p.doing.what !== 'heal') return this.clinic(p)
@@ -634,7 +642,10 @@ export class Simulation {
       delete this.w.accounts[savingsOf(p.id)]
       delete this.w.accounts[trustOf(p.id)]
 
-      for (const o of this.city.living()) delete o.relationships[p.id]
+      for (const o of this.city.living()) {
+        delete o.relationships[p.id]
+        delete o.remarked?.[p.id]
+      }
     }
   }
 
@@ -694,7 +705,6 @@ export class Simulation {
 
   /** Dock work needs a strong back. Anyone can carry parcels. */
   private openWork(p: Person): JobId {
-    if (!p.look) return p.traits.bold > 0.5 ? 'docker' : 'courier'
     if (p.skills?.includes('moving')) return 'courier'
 
     return this.body(p).lift >= 25 && (p.skills?.includes('lifting') || p.traits.bold > 0.5) ? 'docker' : 'courier'
@@ -727,6 +737,7 @@ export class Simulation {
       'npc',
     )
 
+    this.wardrobe.settle(p)
     this.w.people[p.id] = p
     this.w.accounts[bankOf(p.id)] = 0
     this.w.accounts[cashOf(p.id)] = 0

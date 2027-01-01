@@ -1,8 +1,19 @@
-import { GIFT_MAX, WHISPER_MAX, toMarkdown, type Change, type FromClient, type PersonDetail } from '@singularity/shared'
+import {
+  COLOURS,
+  GIFT_MAX,
+  SLOTS,
+  WHISPER_MAX,
+  pieceName,
+  toMarkdown,
+  type Change,
+  type FromClient,
+  type PersonDetail,
+} from '@singularity/shared'
 import { useState, type FormEvent } from 'react'
 import { Button, Face, NEEDS, Need, daysAgo, number } from './bits.tsx'
 import { Icon } from './icons.tsx'
-import { realTime } from './create/words.ts'
+import { Figure } from './Portrait.tsx'
+import { capital, realTime } from './create/words.ts'
 
 export type Tab = 'life' | 'mind' | 'people' | 'memories'
 
@@ -178,6 +189,7 @@ function Life({
           <span className="chip">{p.alone && p.age < 13 ? 'Nowhere to sleep' : `Lives in ${p.home}`}</span>
         </p>
       )}
+      {p.age >= 3 && <Clothes p={p} />}
       {p.trust && (
         <p className="card">
           There are <strong>{number(p.trust.amount)}</strong> handsels hidden away for {p.name}.{' '}
@@ -195,6 +207,32 @@ function Life({
         <p className="card dim">{p.name} is an NPC. They follow simple rules and don’t use any AI.</p>
       )}
     </>
+  )
+}
+
+function Clothes({ p }: { p: PersonDetail }) {
+  const on = SLOTS.flatMap((slot) => p.wearing[slot] ?? [])
+  const favourite = [...p.wardrobe].sort((a, b) => b.liked - a.liked)[0]
+
+  return (
+    <div className="card wearing">
+      {p.age >= 18 && <Figure look={p.look} age={p.age} wearing={p.wearing} />}
+      <div>
+        <h3>{p.alive ? 'Wearing today' : 'Last seen wearing'}</h3>
+        <ul>
+          {on.map((piece) => (
+            <li key={piece.slot}>
+              <i style={{ background: COLOURS[piece.colour].hex }} />
+              {capital(pieceName(piece))}
+            </li>
+          ))}
+        </ul>
+        <p className="dim">
+          {p.wardrobe.length} things in the wardrobe.
+          {favourite && favourite.liked > 1 && ` Favourite: the ${pieceName(favourite)}.`}
+        </p>
+      </div>
+    </div>
   )
 }
 

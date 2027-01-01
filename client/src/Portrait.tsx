@@ -1,5 +1,5 @@
-import { stageOf, type Look } from '@singularity/shared'
-import type { CSSProperties } from 'react'
+import { COLOURS, stageOf, type Look, type Outfit, type Slot } from '@singularity/shared'
+import { useEffect, useState, type CSSProperties } from 'react'
 
 const HAIR: Record<Look['hairColour'], string> = {
   black: '#3a2a22',
@@ -9,53 +9,150 @@ const HAIR: Record<Look['hairColour'], string> = {
   grey: '#f4f1ec',
 }
 
-/** Which set of face pictures suits someone's age. */
-function frameOf(look: Look, age: number) {
-  const { id } = stageOf(age)
+/** One picture in the stack. Anything with a colour is drawn in plain grey, then coloured in. */
+interface Layer {
+  src: string
+  colour?: string
+  /** Worn under a jacket, so only the middle shows. */
+  inner?: boolean
+}
 
-  return id === 'adult' ? look.face : id === 'elder' ? `elder${look.face}` : id
+const urlOf = ({ src }: Layer) => `/art/looks/${src}.webp`
+
+const keyOf = (layers: Layer[]) => layers.map((l) => l.src + (l.colour ?? '')).join()
+
+const seen = new Set<string>()
+
+const fetched = (url: string) =>
+  new Promise<void>((done) => {
+    const image = new Image()
+
+    image.onload = image.onerror = () => (seen.add(url), done())
+    image.src = url
+  })
+
+/** Holds the last whole picture until every part of the next one has arrived. */
+function useWhole(next: Layer[]) {
+  const [shown, setShown] = useState<Layer[]>([])
+  const key = keyOf(next)
+  const missing = next.map(urlOf).filter((url) => !seen.has(url))
+
+  useEffect(() => {
+    let current = true
+
+    void Promise.all(missing.map(fetched)).then(() => current && setShown(next))
+
+    return () => {
+      current = false
+    }
+  }, [key])
+
+  return missing.length ? shown : next
+}
+
+function Stack({ layers, className = '', style }: { layers: Layer[]; className?: string; style?: CSSProperties }) {
+  return (
+    <i className={`portrait ${className}`} style={style} aria-hidden="true">
+      {useWhole(layers).map((l) =>
+        l.colour ? (
+          <i
+            key={l.src}
+            className={l.inner ? 'inner' : undefined}
+            style={{ '--art': `url(${urlOf(l)})`, backgroundColor: l.colour } as CSSProperties}
+          />
+        ) : (
+          <img key={l.src} src={urlOf(l)} alt="" draggable={false} />
+        ),
+      )}
+    </i>
+  )
 }
 
 const hairTint = (look: Look, age: number) => HAIR[age >= 65 ? 'grey' : look.hairColour]
 
-const Layer = ({ src }: { src: string }) => <img src={`/art/looks/${src}.webp`} alt="" draggable={false} />
+/** Turns what someone's wearing into layers, leaving out what isn't there. */
+const dresser = (wearing: Outfit, pictures: string) => (slot: Slot) => {
+  const piece = wearing[slot]
 
-/** Hair is drawn in plain grey, then coloured in. */
-const Tinted = ({ src, colour }: { src: string; colour: string }) => (
-  <i style={{ '--art': `url(/art/looks/${src}.webp)`, backgroundColor: colour } as CSSProperties} />
-)
+  if (!piece) return []
 
-/** Someone's head and shoulders, put together from their look. */
-export function Portrait({ look, age }: { look: Look; age: number }) {
-  const frame = frameOf(look, age)
+  const named = piece.kind === 'apron' || !['top', 'bottom', 'shoes', 'jacket'].includes(slot)
+
+  const inner = slot === 'top' && !!wearing.jacket && wearing.jacket.kind !== 'apron'
+
+  return [{ src: `${pictures}${named ? '' : `${slot}-`}${piece.kind}`, colour: COLOURS[piece.colour].hex, inner }]
+}
+
+/** Someone's head and shoulders, put together from their look and their clothes. */
+export function Portrait({ look, age, wearing }: { look: Look; age: number; wearing: Outfit }) {
+  const { id } = stageOf(age)
   const colour = hairTint(look, age)
-  const baby = frame === 'baby'
-  const eyes = baby ? 'round' : look.eyes
+
+  if (id === 'baby') {
+    const iris = look.iris === 'brown' ? [] : [{ src: `baby/iris-round-${look.iris}` }]
+
+    return <Stack layers={[{ src: `baby/base-${look.skin}` }, ...iris, { src: 'baby/hair-fuzz', colour }]} />
+  }
+
+  const frame = id === 'adult' ? look.face : id === 'elder' ? `elder${look.face}` : id
+  const put = dresser(wearing, `${frame}/`)
+  const covered = wearing.hat && look.hair !== 'none'
 
   return (
-    <i className="portrait" aria-hidden="true">
-      <Layer src={`${frame}/base-${look.skin}`} />
-      {!baby && look.nose !== 'button' && <Layer src={`${frame}/nose-${look.nose}-${look.skin}`} />}
-      {eyes !== 'round' && <Layer src={`${frame}/eyes-${eyes}-${look.skin}`} />}
-      {look.iris !== 'brown' && <Layer src={`${frame}/iris-${eyes}-${look.iris}`} />}
-      {look.beard && frame.endsWith('strong') && <Tinted src={`${frame}/beard`} colour={colour} />}
-      <Tinted src={`${frame}/hair-${baby ? 'fuzz' : look.hair}`} colour={colour} />
-    </i>
+    <Stack
+      layers={[
+        { src: `${frame}/base-${look.skin}` },
+        ...(look.nose === 'button' ? [] : [{ src: `${frame}/nose-${look.nose}-${look.skin}` }]),
+        ...(look.eyes === 'round' ? [] : [{ src: `${frame}/eyes-${look.eyes}-${look.skin}` }]),
+        ...(look.iris === 'brown' ? [] : [{ src: `${frame}/iris-${look.eyes}-${look.iris}` }]),
+        ...put('glasses'),
+        ...put('top'),
+        ...(wearing.neck?.kind === 'necklace' ? put('neck') : []),
+        ...put('jacket'),
+        ...put('bag'),
+        ...(wearing.neck?.kind === 'scarf' ? put('neck') : []),
+        ...(look.beard && frame.endsWith('strong') ? [{ src: `${frame}/beard`, colour }] : []),
+        { src: `${frame}/${covered ? 'hathair' : 'hair'}-${look.hair}`, colour },
+        ...put('hat'),
+      ]}
+    />
   )
 }
 
 const SCALE: Record<Look['height'], number> = { short: 0.92, average: 0.97, tall: 1.03 }
 
-/** An adult from head to toe. */
-export function Figure({ look, age }: { look: Look; age: number }) {
+/** A grown-up from head to toe. */
+export function Figure({ look, age, wearing }: { look: Look; age: number; wearing: Outfit }) {
   const colour = hairTint(look, age)
   const { face } = look
+  const build = `${face}/${look.build}-`
+  const put = dresser(wearing, build)
+  const head = dresser(wearing, `${face}/body`)
+  const covered = wearing.hat && look.hair !== 'none'
+  const boots = wearing.shoes?.kind === 'boots'
+  const tucked = boots && wearing.bottom?.kind === 'trousers'
 
   return (
-    <i className="portrait figure" aria-hidden="true" style={{ scale: String(SCALE[look.height]) }}>
-      <Layer src={`${face}/body-${look.build}-${look.outfit}-${look.skin}`} />
-      {look.beard && face === 'strong' && <Tinted src={`${face}/bodybeard`} colour={colour} />}
-      <Tinted src={`${face}/bodyhair-${look.hair}`} colour={colour} />
-    </i>
+    <Stack
+      className="figure"
+      style={{ scale: String(SCALE[look.height]) }}
+      layers={[
+        { src: `${build}skin-${look.skin}` },
+        ...(wearing.shoes?.kind === 'trainers' ? [{ src: `${build}soles` }] : []),
+        ...(tucked ? [] : put('shoes')),
+        ...put('bottom'),
+        ...(tucked ? put('shoes') : []),
+        { src: `${build}arms-${look.skin}` },
+        ...put('top'),
+        ...(wearing.neck?.kind === 'necklace' ? put('neck') : []),
+        ...put('jacket'),
+        ...put('bag'),
+        ...(wearing.neck?.kind === 'scarf' ? put('neck') : []),
+        ...head('glasses'),
+        ...(look.beard && face === 'strong' ? [{ src: `${face}/bodybeard`, colour }] : []),
+        { src: `${face}/body${covered ? 'hathair' : 'hair'}-${look.hair}`, colour },
+        ...head('hat'),
+      ]}
+    />
   )
 }
