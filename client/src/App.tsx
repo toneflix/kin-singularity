@@ -519,6 +519,7 @@ function Play({ settings, change }: { settings: Settings; change: (s: Partial<Se
         {page === 'plans' && (
           <PlansPage
             world={world}
+            watching={mine.filter((p) => p.alive).length}
             problem={note?.bad ? note.id : null}
             send={send}
             onClose={shut}

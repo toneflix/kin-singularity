@@ -8,7 +8,7 @@ import {
   type Plan,
   type Quote,
 } from '@singularity/shared'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Button, Sheet } from './bits.tsx'
 import { Icon } from './icons.tsx'
 import { PageLink } from './site/links.tsx'
@@ -18,9 +18,6 @@ import type { World } from './world.ts'
 /** "1 February 2027". */
 export const dateText = (at: number) =>
   new Date(at).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })
-
-const charactersText = (n: number) =>
-  n ? `${n} ${n === 1 ? 'character' : 'characters'} at once` : 'As many characters as there’s room for'
 
 /** "a month" or "every 3 months". */
 export function everyText(plan: Pick<Plan, 'interval' | 'every'>, cycles = 1) {
@@ -40,12 +37,15 @@ function standing({ from, until, ending, late }: Membership) {
 /** What someone has now, and how to stop paying for it. */
 function Mine({
   mine,
+  watching,
   selling,
   busy,
   send,
   onCard,
 }: {
   mine: Membership
+  /** How many living characters they watch over. */
+  watching: number
   selling: boolean
   busy: boolean
   send: (m: FromClient) => void
@@ -54,14 +54,20 @@ function Mine({
   const [doing, setDoing] = useState<'leaving' | 'card' | null>(null)
   const text = standing(mine)
   const until = mine.until && dateText(mine.until)
+  const room = mine.plan.perks.characters
 
   useEffect(() => setDoing(null), [mine])
 
   return (
     <div className="card mine">
-      <span className="dim">You’re on</span>
+      <span className="dim">Your plan</span>
       <h2>{mine.plan.name}</h2>
-      {text && <p className={mine.late ? 'owing' : ''}>{text}</p>}
+      {text && <p className={mine.late ? 'owing' : 'dim'}>{text}</p>}
+      <div className="usage">
+        <span id="usage">Characters</span>
+        <span>{room ? `${watching} of ${room}` : watching}</span>
+        {room > 0 && <meter aria-labelledby="usage" max={room} value={Math.min(watching, room)} />}
+      </div>
       {mine.from === 'paid' &&
         (doing ? (
           <>
@@ -110,123 +116,106 @@ function Mine({
   )
 }
 
-/** What a plan includes. */
-export const PlanGets = ({ plan }: { plan: Plan }) => (
-  <ul className="gets">
-    <li>
-      <Icon name="ppl" size={18} />
-      {charactersText(plan.perks.characters)}
-    </li>
-    <li>
-      <Icon name="bolt" size={18} />
-      {plan.perks.fullMind ? 'Full minds' : 'Basic minds'}
-    </li>
-  </ul>
-)
+/** What a plan gives people, in words. */
+function getsOf({ perks: { characters, fullMind } }: Plan) {
+  const many = characters > 1 ? `${characters} characters` : 'one character'
 
-/** Picks how long to pay for at once, when a plan has more than one choice. */
-export function PlanPeriods({
-  plan,
-  chosen,
-  onChoose,
-}: {
-  plan: Plan
-  chosen: number
-  onChoose: (way: Billing) => void
-}) {
+  return [
+    { text: characters ? `Watch over ${many} at once` : 'Watch over as many characters as there’s room for' },
+    fullMind
+      ? { text: 'Full minds', more: 'They have more to say, plan ahead and read people better.' }
+      : { text: 'Basic minds', more: 'They sometimes miss a chance or get people wrong.' },
+  ]
+}
+
+/** The ways to pay that these plans have between them, by name, and the most each one saves. */
+function periodsOf(plans: Plan[]) {
+  const found = new Map<string, number[]>()
+
+  for (const { label, discount } of plans.filter((p) => p.price > 0).flatMap(billingOf))
+    found.set(label, [...(found.get(label) ?? []), discount])
+
+  return [...found].map(([label, off]) => ({
+    label,
+    saves: Math.max(...off),
+    upTo: new Set(off).size > 1,
+  }))
+}
+
+const wayOf = (plan: Plan, period: string): Billing => {
   const ways = billingOf(plan)
 
-  if (ways.length < 2) return null
+  return ways.find((w) => w.label === period) ?? ways[0]!
+}
+
+/** Keeps which way to pay is picked, for every plan at once. */
+export function usePeriod(plans: Plan[], first = '') {
+  const [picked, setPicked] = useState(first)
+  const periods = periodsOf(plans)
+  const period = periods.some((p) => p.label === picked) ? picked : (periods[0]?.label ?? '')
+
+  return { periods, period, setPicked }
+}
+
+/** Picks how long to pay for at once, when there's more than one choice. */
+export function PeriodSwitch({ periods, period, setPicked }: ReturnType<typeof usePeriod>) {
+  if (periods.length < 2) return null
 
   return (
-    <div className="options" role="group" aria-label={`How often to pay for ${plan.name}`}>
-      <div>
-        {ways.map((w) => (
-          <button key={w.cycles} type="button" aria-pressed={w.cycles === chosen} onClick={() => onChoose(w)}>
-            {w.label}
-            {w.discount > 0 && <small> {w.discount}% off</small>}
-          </button>
-        ))}
-      </div>
+    <div className="periods" role="group" aria-label="How often to pay">
+      {periods.map(({ label, saves, upTo }) => (
+        <button key={label} type="button" aria-pressed={label === period} onClick={() => setPicked(label)}>
+          {label}
+          {saves > 0 && (
+            <small>
+              Save {upTo && 'up to '}
+              {saves}%
+            </small>
+          )}
+        </button>
+      ))}
     </div>
   )
 }
 
-export const PlanPrice = ({ plan, way }: { plan: Plan; way: Billing }) => (
-  <p className="price">
-    <strong>{moneyText(way.price, plan.currency)}</strong>
-    {plan.price > 0 && ` ${everyText(plan, way.cycles)}`}
-    {way.saved > 0 && <em className="chip accent">Save {moneyText(way.saved, plan.currency)}</em>}
-  </p>
-)
-
-function Offer({
-  plan,
-  mine,
-  selling,
-  quote,
-  busy,
-  onPick,
-  onSure,
-  onNever,
-}: {
-  plan: Plan
-  mine: Membership
-  selling: boolean
-  /** What switching to this plan would cost, once it's been asked for. */
-  quote: Quote | null
-  busy: boolean
-  onPick: (cycles: number) => void
-  onSure: () => void
-  onNever: () => void
-}) {
-  const ways = billingOf(plan)
-  const isMine = mine.plan.id === plan.id
-  const [cycles, setCycles] = useState(isMine && ways.some((w) => w.cycles === mine.cycles) ? mine.cycles : 1)
-  const way = ways.find((w) => w.cycles === cycles) ?? ways[0]!
-  const paying = mine.from === 'paid'
-  const has = isMine && (!paying || mine.cycles === way.cycles)
-  const choose = (w: Billing) => (setCycles(w.cycles), onNever())
+/** One plan: what it costs when paid for this way, what to do about it, and what it includes. */
+export function PlanCard({ plan, period, children }: { plan: Plan; period: string; children?: ReactNode }) {
+  const way = wayOf(plan, period)
+  const each = Math.round(way.price / way.cycles)
 
   return (
     <li className={`card offer ${plan.highlighted ? 'best' : ''}`}>
-      <div className="row">
-        <h3>{plan.name}</h3>
-        {isMine ? <em className="chip">Yours now</em> : plan.highlighted && <em className="chip accent">Our pick</em>}
-      </div>
-      {plan.about && <p>{plan.about}</p>}
-      <PlanGets plan={plan} />
-      <PlanPeriods plan={plan} chosen={way.cycles} onChoose={choose} />
-      <PlanPrice plan={plan} way={way} />
-      {quote ? (
-        <div className="quote">
-          <p>
-            {quote.due > 0 ? (
-              <>
-                You’ll pay <strong>{moneyText(quote.due, quote.currency)}</strong> today, and again on{' '}
-                {dateText(quote.until)}. We’ve taken off what’s left of your current plan.
-              </>
-            ) : (
-              `There’s nothing to pay today. What’s left of your current plan covers this one until ${dateText(quote.until)}.`
-            )}
-          </p>
-          <div className="choices">
-            <Button onClick={onNever}>Never mind</Button>
-            <Button main disabled={busy} onClick={onSure}>
-              Switch now
-            </Button>
-          </div>
+      <div>
+        <div className="row">
+          <h3>{plan.name}</h3>
+          {plan.highlighted && <em className="chip accent">Our pick</em>}
         </div>
-      ) : (
-        selling &&
-        plan.price > 0 &&
-        !has &&
-        !(paying && (mine.ending || mine.late)) && (
-          <Button main className="wide" disabled={busy} onClick={() => onPick(way.cycles)}>
-            {paying ? (isMine ? `Pay ${way.label.toLowerCase()} instead` : `Switch to ${plan.name}`) : `Get ${plan.name}`}
-          </Button>
-        )
-      )}
+        {plan.about && <p className="dim">{plan.about}</p>}
+      </div>
+      <div>
+        <p className="price">
+          <strong>{moneyText(each, plan.currency)}</strong>
+          {plan.price > 0 && ` ${everyText(plan)}`}
+        </p>
+        {way.cycles > 1 && (
+          <p className="dim">
+            {moneyText(way.price, plan.currency)} {everyText(plan, way.cycles)}
+            {way.saved > 0 && `, which saves you ${moneyText(way.saved, plan.currency)}`}
+          </p>
+        )}
+      </div>
+      {children}
+      <ul className="gets">
+        {getsOf(plan).map(({ text, more }) => (
+          <li key={text}>
+            <Icon name="check" size={20} />
+            <span>
+              {text}
+              {more && <small>{more}</small>}
+            </span>
+          </li>
+        ))}
+      </ul>
     </li>
   )
 }
@@ -234,24 +223,30 @@ function Offer({
 /** What a handler can subscribe to, and what they have now. */
 export function PlansPage({
   world: { shop, account, checkout, quote },
+  watching,
   problem,
   send,
   onClose,
 }: {
   world: World
+  /** How many living characters they watch over. */
+  watching: number
   /** The last thing that went wrong, if it was the last thing that happened. */
   problem: number | null
   send: (m: FromClient) => void
   onClose: () => void
 }) {
+  const mine = account?.membership ?? shop?.mine ?? null
+  const paying = mine?.from === 'paid'
+  const selling = !!shop && shop.checkout !== 'off'
+  const sold = (shop?.plans ?? []).filter((p) => p.price > 0)
+  const current = mine && billingOf(mine.plan).find((w) => w.cycles === mine.cycles)?.label
+  const ways = usePeriod(sold, paying ? (current ?? '') : '')
   const [wanted, setWanted] = useState<{ plan: string; cycles: number } | null>(null)
   const [busy, setBusy] = useState(false)
   const [told, setTold] = useState<'paid' | 'stuck' | null>(null)
   const [email, setEmail] = useState('')
   const old = useRef({ checkout, quote })
-  const box = useRef<HTMLInputElement>(null)
-  const mine = account?.membership ?? shop?.mine ?? null
-  const selling = !!shop && shop.checkout !== 'off'
 
   useEffect(() => send({ t: 'plans' }), [send, account])
   useEffect(() => (setBusy(false), setWanted(null)), [problem, account])
@@ -280,21 +275,87 @@ export function PlansPage({
     if (quote !== old.current.quote) setBusy(false)
   }, [quote])
 
-  const pick = (plan: string, cycles: number) => {
-    const paying = mine?.from === 'paid'
-
-    if (!paying && box.current && !box.current.reportValidity()) return
-
+  const buy = (order: { plan: string; cycles: number }) => {
     setBusy(true)
     setTold(null)
+    send({ t: 'buy', ...order, email })
+  }
 
-    if (!paying) return send({ t: 'buy', plan, cycles, email })
+  const pick = (order: { plan: string; cycles: number }) => {
+    setWanted(order)
+
+    if (!paying) return shop?.email ? buy(order) : undefined
 
     old.current.quote = quote
-    setWanted({ plan, cycles })
-    send({ t: 'switch', plan, cycles, sure: false })
+    setBusy(true)
+    setTold(null)
+    send({ t: 'switch', ...order, sure: false })
   }
+
   const fresh = wanted && quote !== old.current.quote && quote?.plan === wanted.plan && quote.cycles === wanted.cycles
+
+  const action = (plan: Plan) => {
+    const { cycles, label } = wayOf(plan, ways.period)
+    const order = { plan: plan.id, cycles }
+    const isWanted = wanted?.plan === plan.id && wanted.cycles === cycles
+
+    if (!selling || (paying && (mine.ending || mine.late))) return null
+
+    if (isWanted && paying && fresh)
+      return (
+        <div className="quote">
+          <p>
+            {quote.due > 0 ? (
+              <>
+                You’ll pay <strong>{moneyText(quote.due, quote.currency)}</strong> today, and again on{' '}
+                {dateText(quote.until)}. We’ve taken off what’s left of your current plan.
+              </>
+            ) : (
+              `There’s nothing to pay today. What’s left of your current plan covers this one until ${dateText(quote.until)}.`
+            )}
+          </p>
+          <div className="choices">
+            <Button onClick={() => setWanted(null)}>Never mind</Button>
+            <Button main disabled={busy} onClick={() => (setBusy(true), send({ t: 'switch', ...order, sure: true }))}>
+              Switch now
+            </Button>
+          </div>
+        </div>
+      )
+
+    if (isWanted && !paying && !shop.email)
+      return (
+        <form className="quote" onSubmit={(e) => (e.preventDefault(), buy(order))}>
+          <label htmlFor="receipts">Where should we send your receipts?</label>
+          <input
+            id="receipts"
+            type="email"
+            autoComplete="email"
+            placeholder="you@example.com"
+            required
+            autoFocus
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+          />
+          <Button main type="submit" className="wide" disabled={busy}>
+            Go to checkout
+          </Button>
+        </form>
+      )
+
+    return (
+      <Button main className="wide" disabled={busy} onClick={() => pick(order)}>
+        {mine?.plan.id === plan.id && paying
+          ? `Pay ${label.toLowerCase()} instead`
+          : `${paying ? 'Switch to' : 'Get'} ${plan.name}`}
+      </Button>
+    )
+  }
+
+  /** The plan they're on is already at the top, so it's only offered again when it can be paid for another way. */
+  const offered = sold.filter(
+    (p) => p.id !== mine?.plan.id || (paying && wayOf(p, ways.period).cycles !== mine.cycles),
+  )
 
   return (
     <Sheet title="Plans" onClose={onClose}>
@@ -314,64 +375,28 @@ export function PlansPage({
           )}
           <Mine
             mine={mine}
+            watching={watching}
             selling={selling}
             busy={busy}
             send={send}
             onCard={() => (setBusy(true), setTold(null), send({ t: 'card' }))}
           />
-          {!selling ? (
-            <p className="card dim">You can’t buy a plan in this world yet.</p>
-          ) : (
-            shop.checkout === 'sandbox' && (
-              <p className="card dim">Payments are in test mode, so no real money is taken.</p>
-            )
-          )}
-          {selling && !shop.email && mine.from !== 'paid' && (
-            <div className="card receipts">
-              <label htmlFor="receipts">Your email, for receipts</label>
-              <input
-                id="receipts"
-                ref={box}
-                type="email"
-                autoComplete="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-              />
-            </div>
-          )}
+          <PeriodSwitch {...ways} />
           <ul className="offers">
-            {shop.plans.map((plan) => (
-              <Offer
-                key={plan.id}
-                plan={plan}
-                mine={mine}
-                selling={selling}
-                quote={fresh && wanted.plan === plan.id ? quote : null}
-                busy={busy}
-                onPick={(cycles) => pick(plan.id, cycles)}
-                onSure={() => wanted && (setBusy(true), send({ t: 'switch', ...wanted, sure: true }))}
-                onNever={() => setWanted(null)}
-              />
+            {offered.map((plan) => (
+              <PlanCard key={plan.id} plan={plan} period={ways.period}>
+                {action(plan)}
+              </PlanCard>
             ))}
           </ul>
-          <div className="card minds">
-            <h3>What’s a full mind?</h3>
-            <p>
-              <strong>Basic</strong> keeps it simple. Sometimes they miss a chance or get people wrong.
-            </p>
-            <p>
-              <strong>Full</strong> has more to say, plans ahead and reads people better.
-            </p>
-            <p className="dim">
-              They live by the same rules either way, and they’ll still remember everything if you change plan.
-            </p>
-          </div>
-          {selling && (
+          {selling ? (
             <p className="dim small">
+              {shop.checkout === 'sandbox' && 'Payments are in test mode, so no real money is taken. '}
               Plans renew on the same card until you cancel. Paystack takes the payment. See our{' '}
               <PageLink to="terms" /> and <PageLink to="refunds" />.
             </p>
+          ) : (
+            <p className="dim small">You can’t buy a plan in this world yet.</p>
           )}
         </>
       )}
