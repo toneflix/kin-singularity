@@ -1,4 +1,5 @@
 import {
+  Calendar,
   FELLOW_WORDS,
   CITY_OWNER,
   DAY,
@@ -75,6 +76,7 @@ export class Game {
       this.simulation.vehicles,
       this.simulation.standing,
       this.simulation.weather,
+      new Calendar(cfg.baseYear),
     )
 
     const ties = new Ties(city, this.decisions)

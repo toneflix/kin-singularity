@@ -10,11 +10,14 @@ import type { Membership, Quote, Shop } from './plans.ts'
 import type { HomeView } from './property.ts'
 import type { Permission } from './roles.ts'
 import type { VehicleView } from './vehicles.ts'
-import type { CityGlance, PersonDetail, PersonGlance, StoryEvent } from './types.ts'
+import type { CityGlance, IndoorsView, PersonDetail, PersonGlance, StoryEvent } from './types.ts'
 
 export const WHISPER_MAX = 140
 export const WHISPERS_PER_DAY = 3
 export const GIFT_MAX = 5000
+
+/** The most homes a handler can look inside at once. */
+export const PEEK_MAX = 4
 
 export type FromClient =
   | Entry
@@ -31,6 +34,8 @@ export type FromClient =
   /** Asks who some people are, such as the ones named in a story. */
   | { t: 'who'; ids: string[] }
   | { t: 'homes' }
+  /** Looks inside some homes on the map, or none. */
+  | { t: 'peek'; homes: string[] }
   | { t: 'vehicles' }
   /** Buys a vehicle from the showroom for a character. */
   | { t: 'treat'; id: string; vehicle: string }
@@ -90,6 +95,8 @@ export type FromServer =
   | { t: 'view'; crowd: CrowdView }
   | { t: 'who'; people: PersonGlance[] }
   | { t: 'homes'; homes: HomeView[] }
+  /** What can be seen of the homes this handler is looking inside. Private ones are left out. */
+  | { t: 'indoors'; homes: IndoorsView[] }
   | { t: 'vehicles'; vehicles: VehicleView[] }
   | { t: 'older'; events: StoryEvent[] }
   | { t: 'born'; id: string; message: string }

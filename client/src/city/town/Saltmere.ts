@@ -1,5 +1,7 @@
+import { HOME_DEPTH, type StreetId } from '@singularity/shared'
 import { beach, parasol } from './beach.ts'
 import { ROOFS, SHUTTERS, WALLS, building, heightOf, streetlamp, tree, type Building } from './buildings.ts'
+import { partOf, rowOn } from './homes.ts'
 import { dice, type Kit } from './Kit.ts'
 import { WATER, hills } from './shape.ts'
 
@@ -10,6 +12,9 @@ const COLUMNS = [-4, -3, -2, -1, 0, 1, 2, 3, 4]
 const ROWS = [0, 1, 2, 3, 4, 5]
 const CREAM = '#f6efe2'
 const PAINT = '#f2ead9'
+
+/** The blocks with a street that people live on, by column and row. */
+const LIVED_IN: Record<string, StreetId> = { '1 0': 'harbour_row', '-1 0': 'mill_street', '0 2': 'hill_flats' }
 
 /** How far east and west the roads go before they're out of sight. */
 export const FAR = 330
@@ -82,11 +87,10 @@ export function saltmere(k: Kit) {
         at += wide
       }
 
-      for (const [n, b] of row.entries()) {
-        const beside = [row[n - s], row[n + s]].map((o) => (o ? heightOf(o) : 0)) as [number, number]
+      const street = s > 0 ? LIVED_IN[`${i} ${j}`] : undefined
 
-        building(k, { ...b, beside })
-      }
+      if (street) lived(street, z)
+      else raise(row, s)
     }
 
     for (const a of [-1, 1]) {
@@ -96,6 +100,23 @@ export function saltmere(k: Kit) {
       if (j) streetlamp(k, x + a * (BLOCK.wide / 2 - 10), z - BLOCK.deep / 2 + 0.5)
     }
     skip(6 * (j < 3 ? 6 : 2))
+
+    function lived(street: StreetId, z: number) {
+      const front = z + BLOCK.deep / 2 - 1.7 - HOME_DEPTH / 2
+      const row = rowOn(street).map((f) => ({ ...f, z: front, deep: HOME_DEPTH, north: false, modern: false, beside: [0, 0] as [number, number] }))
+
+      raise(row, 1)
+    }
+
+    function raise(row: (Building & { home?: string })[], s: number) {
+      for (const [n, b] of row.entries()) {
+        const beside = [row[n - s], row[n + s]].map((o) => (o ? heightOf(o) : 0)) as [number, number]
+
+        k.into(b.home ? partOf(b.home) : `${i} ${j}`)
+        building(k, { ...b, beside })
+      }
+      k.into(`${i} ${j}`)
+    }
   }
 
   skip(400)

@@ -13,6 +13,7 @@ import {
   type Gaze,
   type HandlerView,
   type HomeView,
+  type IndoorsView,
   type Methods,
   type NewLife,
   type PeoplePage,
@@ -56,6 +57,8 @@ export interface World {
   /** Goes up when something has changed between this handler and another. */
   tiesChanged: number
   homes: HomeView[] | null
+  /** The homes this handler is looking inside on the map. */
+  indoors: IndoorsView[]
   vehicles: VehicleView[] | null
   /** The character who has just been created. */
   born: string | null
@@ -76,12 +79,14 @@ export interface World {
   beginning: boolean
 }
 
+const NOBODY_HOME: IndoorsView[] = []
+
 const EMPTY: World = {
   state: 'connecting',
   problem: '',
   name: '',
   handler: '',
-  crowd: { at: 0, people: [], named: [], trips: {}, kerbs: {}, spots: {}, rest: {}, bustle: [] },
+  crowd: { at: 0, people: [], named: [], trips: {}, kerbs: {}, spots: {}, homes: [], rest: {}, bustle: [] },
   known: new Map(),
   city: null,
   events: [],
@@ -93,6 +98,7 @@ const EMPTY: World = {
   requests: 0,
   tiesChanged: 0,
   homes: null,
+  indoors: NOBODY_HOME,
   vehicles: null,
   born: null,
   draft: null,
@@ -158,6 +164,7 @@ export function useWorld(server: string, token: string) {
   const opened = useRef<string | null>(null)
   const gaze = useRef<Gaze>(WHOLE_CITY)
   const quickest = useRef<number[]>([])
+  const peeking = useRef<string[]>([])
   const asked = useRef({ ids: new Set<string>(), next: [] as string[] })
 
   const send = useCallback((m: FromClient) => {
@@ -186,6 +193,16 @@ export function useWorld(server: string, token: string) {
   const heard = (at: number) => {
     quickest.current = [...quickest.current, at - performance.now()].slice(-SAMPLES)
   }
+
+  /** Looks inside some homes on the map, or none. */
+  const peek = useCallback(
+    (homes: string[]) => {
+      peeking.current = homes
+      setWorld((w) => ({ ...w, indoors: NOBODY_HOME }))
+      mention({ t: 'peek', homes })
+    },
+    [mention],
+  )
 
   /** Asks who someone is, once. */
   const wonder = useCallback(
@@ -268,6 +285,7 @@ export function useWorld(server: string, token: string) {
             }))
             asked.current.ids.clear()
             ws.send(JSON.stringify({ t: 'look', ...gaze.current } satisfies FromClient))
+            if (peeking.current.length) ws.send(JSON.stringify({ t: 'peek', homes: peeking.current } satisfies FromClient))
             if (opened.current) ws.send(JSON.stringify({ t: 'open', id: opened.current } satisfies FromClient))
 
             return
@@ -303,6 +321,8 @@ export function useWorld(server: string, token: string) {
             return setWorld((w) => ({ ...w, fellow: withOlder(w.fellow, m.life) }))
           case 'homes':
             return setWorld((w) => ({ ...w, homes: m.homes }))
+          case 'indoors':
+            return setWorld((w) => ({ ...w, indoors: m.homes }))
           case 'vehicles':
             return setWorld((w) => ({ ...w, vehicles: m.vehicles }))
           case 'older':
@@ -365,5 +385,5 @@ export function useWorld(server: string, token: string) {
     return () => clearTimeout(t)
   }, [note])
 
-  return { world, note, send, open, look, wonder, clock }
+  return { world, note, send, open, look, peek, wonder, clock }
 }

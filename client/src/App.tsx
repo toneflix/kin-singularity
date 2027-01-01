@@ -1,4 +1,5 @@
 import {
+  Calendar,
   clockText,
   dayOf,
   isNight,
@@ -81,7 +82,7 @@ export function App() {
 
 /** The game itself, for one handler in one world. */
 function Play({ settings, change }: { settings: Settings; change: (s: Partial<Settings>) => void }) {
-  const { world, note, send, open, look, wonder, clock } = useWorld(settings.server, settings.token)
+  const { world, note, send, open, look, peek, wonder, clock } = useWorld(settings.server, settings.token)
   const [page, setPage] = useState<Page>(till.isWanted ? 'plans' : null)
   const path = usePath()
   const [person, setPerson] = useState<string | null>(null)
@@ -206,6 +207,7 @@ function Play({ settings, change }: { settings: Settings; change: (s: Partial<Se
     )
 
   const now = world.city!.time
+  const calendar = new Calendar(world.city!.baseYear)
   const starName = starred?.name ?? ''
   const show = (id: string, t: Tab = 'life') => {
     setPage(null)
@@ -267,6 +269,8 @@ function Play({ settings, change }: { settings: Settings; change: (s: Partial<Se
           beside={!!person && matchMedia(WIDE).matches}
           onOpen={show}
           onLook={look}
+          indoors={world.indoors}
+          onPeek={peek}
           onCrowd={showPlace}
           onProgress={setLoaded}
           clock={clock}
@@ -302,8 +306,9 @@ function Play({ settings, change }: { settings: Settings; change: (s: Partial<Se
                   {number(star.bank + star.cash)}
                 </div>
               )}
-              <div className="time">
+              <div className="time clock">
                 {weekday(now).slice(0, 3)}, {clockText(now)}
+                <span>{calendar.year(now)}</span>
               </div>
               <button type="button" className="time" onClick={() => (setPerson(null), setPage('city'))}>
                 <Icon name={skyIcon(world.city!.weather.sky, isNight(now))} size={16} />
@@ -376,6 +381,7 @@ function Play({ settings, change }: { settings: Settings; change: (s: Partial<Se
             world={world}
             names={names}
             now={now}
+            calendar={calendar}
             onOpen={show}
             onClose={shut}
             older={() => send({ t: 'story', before: world.events[0]?.id ?? 0 })}
@@ -385,7 +391,7 @@ function Play({ settings, change }: { settings: Settings; change: (s: Partial<Se
           <Sheet title="While you were away" onClose={shut}>
             <ul className="list">
               {away.map((e) => (
-                <EventRow key={e.id} event={e} now={now} names={names} onOpen={show} />
+                <EventRow key={e.id} event={e} now={now} calendar={calendar} names={names} onOpen={show} />
               ))}
             </ul>
             <Button main className="wide" onClick={shut}>
@@ -438,6 +444,7 @@ function Play({ settings, change }: { settings: Settings; change: (s: Partial<Se
             known={world.known}
             latest={world.events}
             now={now}
+            calendar={calendar}
             names={names}
             send={send}
             onOpen={show}
@@ -472,6 +479,7 @@ function Play({ settings, change }: { settings: Settings; change: (s: Partial<Se
         {page === 'city' && (
           <City
             world={world}
+            calendar={calendar}
             onClose={shut}
             onHomes={() => setPage('homes')}
             onVehicles={() => setPage('vehicles')}
@@ -543,6 +551,7 @@ function Story({
   world,
   names,
   now,
+  calendar,
   onOpen,
   onClose,
   older,
@@ -550,6 +559,7 @@ function Story({
   world: World
   names: Map<string, string>
   now: number
+  calendar: Calendar
   onOpen: (id: string) => void
   onClose: () => void
   older: () => void
@@ -577,7 +587,7 @@ function Story({
       ) : events.length ? (
         <ul className="list">
           {events.map((e) => (
-            <EventRow key={e.id} event={e} now={now} names={names} onOpen={onOpen} />
+            <EventRow key={e.id} event={e} now={now} calendar={calendar} names={names} onOpen={onOpen} />
           ))}
         </ul>
       ) : (
@@ -658,11 +668,13 @@ function Forecast({ city: { weather, time } }: { city: CityGlance }) {
 
 function City({
   world,
+  calendar,
   onClose,
   onHomes,
   onVehicles,
 }: {
   world: World
+  calendar: Calendar
   onClose: () => void
   onHomes: () => void
   onVehicles: () => void
@@ -676,8 +688,8 @@ function City({
       <div className="pair">
         <div className="card">
           <Icon name="sun" />
-          <span>It’s day</span>
-          <strong>{number(dayOf(c.time))}</strong>
+          <span>Day {calendar.dayOfYear(c.time)} of</span>
+          <strong>{calendar.year(c.time)}</strong>
         </div>
         <div className="card">
           <Icon name="ppl" />

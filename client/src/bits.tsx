@@ -1,4 +1,13 @@
-import { HOUR, clockText, dayOf, weekday, type NeedName, type PersonGlance, type StoryEvent } from '@singularity/shared'
+import {
+  HOUR,
+  clockText,
+  dayOf,
+  weekday,
+  type Calendar,
+  type NeedName,
+  type PersonGlance,
+  type StoryEvent,
+} from '@singularity/shared'
 import { createContext, useContext, useEffect, type ReactNode } from 'react'
 import { Icon, type IconName } from './icons.tsx'
 import { Portrait } from './Portrait.tsx'
@@ -131,7 +140,7 @@ export function Sheet({
   )
 }
 
-export function when(now: number, at: number) {
+export function when(now: number, at: number, calendar: Calendar) {
   const days = dayOf(now) - dayOf(at)
   const time = clockText(at)
 
@@ -141,7 +150,7 @@ export function when(now: number, at: number) {
       ? `Yesterday, ${time}`
       : days < 7
         ? `${weekday(at)}, ${time}`
-        : `Day ${dayOf(at)}`
+        : calendar.dateText(at)
 }
 
 export const daysAgo = (now: number, at: number) => {
@@ -167,11 +176,13 @@ const EVENT_ICON: Record<StoryEvent['kind'], IconName> = {
 export function EventRow({
   event,
   now,
+  calendar,
   names,
   onOpen,
 }: {
   event: StoryEvent
   now: number
+  calendar: Calendar
   names: Map<string, string>
   onOpen: (id: string) => void
 }) {
@@ -200,7 +211,7 @@ export function EventRow({
             <Told text={event.because} />
           </p>
         )}
-        <small>{when(now, event.at)}</small>
+        <small>{when(now, event.at, calendar)}</small>
       </div>
     </li>
   )

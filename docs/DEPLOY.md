@@ -20,6 +20,7 @@ Do the server first, because the client needs its address. You'll need this repo
    | `ACCESS_CODE` | Optional. A code of your own, at least 8 characters, that people need to create an account. Leave it out and anyone can sign up and share your AI allowance. |
    | `RAILWAY_DEPLOYMENT_DRAINING_SECONDS` | `15`, so the old server has time to save before it stops |
    | `WORLD_SPEED` | `1` for normal, or `12`, `24` or `60` while you're testing |
+   | `WORLD_BASE_YEAR` | The year your world begins in, such as `2027` |
 
    `Postgres` has to match the database's name in your project.
 
@@ -147,6 +148,7 @@ You don’t need to add anything to Paddle’s catalogue, because the game sends
 | Variable | Default | What it does |
 | --- | --- | --- |
 | `WORLD_SPEED` | `1` | `0` pauses time. `1` is a day every two hours and a year every real day. Goes up to `120`. Daily whispers and the AI allowance always use real days. |
+| `WORLD_BASE_YEAR` | `2027` | The year the world began in, from `1` to `9999`. Another year starts every 12 game days. Changing it moves every date in the world, but nobody’s age. |
 | `ACCESS_CODE` | none | Optional. When it’s set, people need it once, to create an account. Without it, anyone can sign up. At least 8 characters in production. Changing it doesn’t sign anyone out. |
 | `ALLOWED_ORIGINS` | anyone | Which websites may connect. |
 | `DATABASE_URL` | none | Postgres. Without it, the world is saved in a file in `DATA_DIR`. |
