@@ -21,6 +21,8 @@ export interface PaystackConfig {
   secretKey: string
   /** Test payments only. */
   sandbox: boolean
+  /** Signs what the payment relay passes on, or null when Paystack's messages come straight to us. */
+  relaySecret: string | null
 }
 
 export interface Config {
@@ -141,7 +143,11 @@ function readPaystack(env: Env): PaystackConfig | null {
   if (!secretKey) return null
   if (!/^sk_(test|live)_/.test(secretKey)) throw new Error('PAYSTACK_SECRET_KEY must start with sk_test_ or sk_live_.')
 
-  return { secretKey, sandbox: secretKey.startsWith('sk_test_') }
+  return {
+    secretKey,
+    sandbox: secretKey.startsWith('sk_test_'),
+    relaySecret: env.PAYMENT_RELAY_SECRET?.trim() || null,
+  }
 }
 
 function readUrl(env: Env, key: string, fallback: string) {

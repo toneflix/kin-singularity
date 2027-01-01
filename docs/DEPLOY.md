@@ -136,14 +136,32 @@ Start in test mode, which takes no real money. In [Paystack’s dashboard](https
 1. Copy the test secret key, which starts with `sk_test_`. On Railway, add it as `PAYSTACK_SECRET_KEY`. The log says `Paystack takes test payments only.`
 2. Set the test webhook URL to `https://your-server.up.railway.app/paystack/webhook`.
 
-Buy a plan with one of [Paystack’s test cards](https://paystack.com/docs/payments/test-payments/) and check that it shows up under **Payments**. To take real money, get your business approved by Paystack, then set the live webhook URL and swap in the live secret key.
+Buy a plan with one of [Paystack’s test cards](https://paystack.com/docs/payments/test-payments/) and check that it shows up under **Payments**. To take real money, get your business approved by Paystack and swap in the live secret key. Then set the live webhook URL, unless the account is shared with other Toneflix apps. Those use the [payment relay](#share-a-paystack-account-through-the-payment-relay).
 
 - **Currencies.** A plan can be in dollars, naira, cedis, Kenyan shillings, rand or West African francs, but only the ones your Paystack account can take. The default plans are in dollars, which Paystack only offers to some businesses in Nigeria and Kenya. Ask them to switch on dollars and cards from other countries, or change the currency of your plans.
 - **Renewals.** The server renews plans itself, by charging the saved card. If that fails, it tries again each day, and the plan ends after three days. Paystack’s own plans and subscriptions aren’t used, so leave those empty.
-- **Refunds.** Refund the whole payment in Paystack’s dashboard. If it was someone’s latest payment, their plan ends by itself.
+- **Refunds.** Refund the whole payment in Paystack’s dashboard. If it was someone’s latest payment, their plan ends by itself. Through the payment relay, it ends when it would have renewed.
 - **Prices.** If you change one, people who already pay keep the old one until they switch.
 - **Tax.** Paystack doesn’t add or collect sales tax. People pay exactly the price you set, so any tax you owe comes out of it.
 - **Going live.** Switch keys before anyone real has bought a plan. A card saved in test mode can’t be charged with the live key.
+
+### Share a Paystack account through the payment relay
+
+Paystack only has room for one live webhook URL, and the Toneflix apps share an account. The [payment relay](https://github.com/toneflix/payment-relay) takes that URL and passes each message on to the app it’s for. **Leave the live webhook URL in Paystack pointing at the relay**, or the other apps stop hearing about their payments.
+
+1. Put the game on the relay. `relay-cli` has to be signed in as an operator first.
+
+   ```sh
+   relay-cli apps:add kin-singularity \
+     --prefix=kin- \
+     --endpoint=paystack:payment=https://your-server.up.railway.app/paystack/webhook
+   ```
+
+   The name and prefix have to be exactly these, because the game puts them on every payment.
+2. It prints a relay secret once. On Railway, add it to the game’s server as `PAYMENT_RELAY_SECRET`, next to the same live `PAYSTACK_SECRET_KEY` the relay has.
+3. Buy a plan, then run `relay-cli events:list --since=1h` and `relay-cli deliveries:list` to check that the message got through.
+
+The relay only takes live payments. In test mode, leave `PAYMENT_RELAY_SECRET` empty and point Paystack’s test webhook URL straight at the game. The game still asks Paystack about every payment itself, so plans start and renew even if the relay is down.
 
 ### Say who you are
 
@@ -179,6 +197,7 @@ Add these **build variables** on Cloudflare, next to `VITE_SERVER_URL`, then bui
 | `PUBLIC_URL` | your Railway address | Where Google and Kweela send people back to. |
 | `FIRST_ADMIN` | none | The name of a handler to make an admin when the server starts. |
 | `PAYSTACK_SECRET_KEY` | none | Selling plans. A key that starts with `sk_test_` takes no real money. |
+| `PAYMENT_RELAY_SECRET` | none | The game’s secret on the Toneflix payment relay. Once it’s set, messages straight from Paystack are refused. |
 | `AI_FULL_PROVIDER`, `AI_FULL_MODEL` | Cloudflare's free model | Characters on a plan with full minds. |
 | `AI_REFLECTION_PROVIDER`, `AI_REFLECTION_MODEL` | same as full | Their yearly look back. |
 | `AI_BASIC_PROVIDER`, `AI_BASIC_MODEL` | Cloudflare's free model | Smart NPCs, and characters on a plan with basic minds. |
@@ -218,6 +237,6 @@ Put HTTPS in front of it (Caddy is the easiest), because a page on HTTPS can onl
 | "We couldn’t send you an email" | The log says why. It’s usually a sender address the service hasn’t confirmed, or SMTP being blocked. |
 | Google or Kweela says the redirect is wrong | The redirect URI there has to match your server’s address exactly. |
 | "We couldn’t reach our payment service" | The log has Paystack’s reason. It’s usually a wrong key, or a currency your account can’t take yet. |
-| Someone has paid but their plan hasn’t changed | Give it ten minutes, because the server also asks Paystack by itself. If nothing changes, check the webhook URL in Paystack, and that the key is from the same mode, test or live. |
+| Someone has paid but their plan hasn’t changed | Give it ten minutes, because the server also asks Paystack by itself. If nothing changes, check the webhook URL in Paystack, and that the key is from the same mode, test or live. With the payment relay, check `relay-cli deliveries:list` and that `PAYMENT_RELAY_SECRET` matches. |
 | "AI is off" | The two Cloudflare variables are missing on the server. |
 | "The free allowance is resting" | It's used up, or Cloudflare asked us to slow down. The log says until when. |

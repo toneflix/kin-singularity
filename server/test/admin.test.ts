@@ -29,13 +29,14 @@ const DATABASE_URL = process.env.TEST_DATABASE_URL ?? ''
 const DAY = 86_400_000
 const KEY = 'sk_test_1'
 
-async function open(names = ['Kofi', 'Mina']) {
+async function open(names = ['Kofi', 'Mina'], env = {}) {
   const cfg = readConfig({
     DATA_DIR: await mkdtemp(join(tmpdir(), 'singularity-')),
     DATABASE_URL,
     ...CLOUD,
     AI_FULL_MODEL: 'better',
     PAYSTACK_SECRET_KEY: KEY,
+    ...env,
   })
   const accounts = openAccountStore(cfg)
   const add = (id: string, name: string) =>
@@ -325,10 +326,12 @@ function fakePaystack({ cashier }: World) {
     return answer(shown(charge, bank.says === 'paused'))
   })
 
-  const tell = (event: string, data: object, key = KEY) => {
+  const tell = (event: string, data: object, key = KEY, relayKey = '') => {
     const body = JSON.stringify({ event, data })
+    const paystack = createHmac('sha512', key).update(body).digest('hex')
+    const relay = relayKey && createHmac('sha256', relayKey).update(body).digest('hex')
 
-    return cashier.hear(createHmac('sha512', key).update(body).digest('hex'), body)
+    return cashier.hear({ paystack, relay }, body)
   }
 
   /** Finishes a checkout. */
@@ -364,7 +367,7 @@ describe('paying', () => {
     expect(code).toBe(`code ${reference}`)
     expect(asked[0]).toMatchObject({
       path: '/transaction/initialize',
-      body: { reference, email: 'kofi@x.test', amount: 7680, currency: 'USD', channels: ['card'] },
+      body: { reference, email: 'kofi@x.test', amount: 7680, currency: 'USD', channels: ['card'], metadata: { app: 'kin-singularity' } },
     })
     await expect(world.cashier.buy('Kofi', 'household', 5, 'kofi@x.test')).rejects.toThrow(/on offer/)
     await expect(world.cashier.buy('Kofi', 'free', 1, 'kofi@x.test')).rejects.toThrow(/on offer/)
@@ -407,13 +410,36 @@ describe('paying', () => {
     const { reference } = await cashier.buy('Kofi', 'family', 1, 'kofi@x.test')
 
     await expect(tell('charge.success', { reference }, 'wrong')).rejects.toThrow(/didn’t come from Paystack/)
-    await expect(cashier.hear('00', '{}')).rejects.toThrow(/didn’t come/)
+    await expect(cashier.hear({ paystack: '00', relay: '' }, '{}')).rejects.toThrow(/didn’t come/)
     await tell('charge.success', { reference })
     expect(memberships.of('Kofi').from).toBe('default')
     await pay(reference, { amount: 200 })
     expect(memberships.of('Kofi').from).toBe('default')
     expect(await tell('charge.success', { reference: 'someone else’s' })).toBeNull()
     expect(await cashier.look(reference, 'Mina')).toBeNull()
+  })
+  it('only listens to the payment relay once it has its secret', async () => {
+    const world = await open(['Kofi'], { PAYMENT_RELAY_SECRET: 'relay' })
+    const { tell, charges } = fakePaystack(world)
+    const { reference } = await world.cashier.buy('Kofi', 'household', 1, 'kofi@x.test')
+
+    charges.get(reference)!.status = 'success'
+    await expect(tell('charge.success', { reference })).rejects.toThrow(/didn’t come/)
+    await expect(tell('charge.success', { reference }, KEY, 'wrong')).rejects.toThrow(/didn’t come/)
+    await expect(tell('charge.success', { reference }, 'wrong', 'relay')).rejects.toThrow(/didn’t come/)
+    expect(await tell('charge.success', { reference }, KEY, 'relay')).toBe('Kofi')
+    expect(world.memberships.of('Kofi').from).toBe('paid')
+  })
+  it('doesn’t renew a plan that was refunded, even if nobody told us', async () => {
+    const world = await open()
+    const { buy, charges, charged } = fakePaystack(world)
+
+    charges.get(await buy())!.status = 'reversed'
+    at(world.memberships.of('Kofi').until! + 1)
+    expect(await world.cashier.collect()).toEqual(['Kofi'])
+    expect(charged()).toEqual([])
+    expect(world.memberships.of('Kofi').from).toBe('default')
+    expect(await world.accounts.plans.income(0)).toEqual([])
   })
   it('renews on the same card once, even when the answer gets lost', async () => {
     const world = await open()

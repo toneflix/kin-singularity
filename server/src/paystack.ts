@@ -6,8 +6,8 @@ const API = 'https://api.paystack.co'
 const PATIENCE = 30_000
 /** Paystack counts every currency in hundredths, even those without any. */
 const HUNDREDTHS = 100
-/** Marks what we sell, for whoever looks at Paystack's dashboard. */
-const MARK = 'kin-singularity'
+/** Our name on the Toneflix payment relay, which sends us the news about payments that carry it. */
+const APP = 'kin-singularity'
 
 /** Something to take a payment for. */
 export interface Bill {
@@ -84,6 +84,20 @@ function readCharge(c: RawCharge): Charge {
   }
 }
 
+/** How a message was signed: by Paystack, and by the payment relay if it came through there. */
+export interface Signatures {
+  paystack: string
+  relay: string
+}
+
+/** Checks a message against the signature it came with. */
+function isSigned(body: string, signature: string, algorithm: 'sha256' | 'sha512', secret: string) {
+  const right = createHmac(algorithm, secret).update(body).digest()
+  const given = Buffer.from(signature, 'hex')
+
+  return given.length === right.length && timingSafeEqual(given, right)
+}
+
 /** Talks to Paystack, which takes the payments. */
 export class Paystack {
   private readonly cfg: PaystackConfig
@@ -132,12 +146,13 @@ export class Paystack {
     await this.ask('POST', '/refund', { transaction: reference })
   }
 
-  /** Checks that a message really came from Paystack. */
-  isGenuine(signature: string, body: string) {
-    const right = createHmac('sha512', this.cfg.secretKey).update(body).digest()
-    const given = Buffer.from(signature, 'hex')
+  /** Checks that a message really came from Paystack, and through the payment relay when we use one. */
+  isGenuine({ paystack, relay }: Signatures, body: string) {
+    const { secretKey, relaySecret } = this.cfg
 
-    return given.length === right.length && timingSafeEqual(given, right)
+    return (
+      isSigned(body, paystack, 'sha512', secretKey) && (!relaySecret || isSigned(body, relay, 'sha256', relaySecret))
+    )
   }
 
   /** Which payment a message is about, or null when it's nothing we need. */
@@ -160,7 +175,7 @@ export class Paystack {
       amount: amount * scaleOf(currency),
       currency,
       metadata: {
-        game: MARK,
+        app: APP,
         custom_fields: [{ display_name: 'Plan', variable_name: 'plan', value: about }],
       },
     }
