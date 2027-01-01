@@ -14,19 +14,19 @@ function named(units: Unit[], floor: number) {
 /** Goes up and down between the floors of the building that's open. */
 export function Floors({
   peek: { building, floor },
-  mine,
+  watched,
   onFloor,
 }: {
   peek: Peek
-  /** The homes where this handler's characters live. */
-  mine: ReadonlySet<string>
+  /** The homes this handler can see inside. */
+  watched: ReadonlySet<string>
   onFloor: (floor: number) => void
 }) {
   if (floor === null)
-    return <p className="floors private">You can see inside once one of your characters lives here.</p>
+    return <p className="floors private">You can look in when one of your characters, or a Fellow Watcher’s, lives here.</p>
 
   const units = building.floors[floor]!
-  const closed = units.every((u) => !mine.has(u.id))
+  const closed = units.every((u) => !watched.has(u.id))
 
   return (
     <div className="floors">
@@ -38,7 +38,7 @@ export function Floors({
             <button
               key={n}
               type="button"
-              className={on.some((u) => mine.has(u.id)) ? 'yours' : undefined}
+              className={on.some((u) => watched.has(u.id)) ? 'visible' : undefined}
               aria-pressed={n === floor}
               aria-label={`${UP[n]}, ${on.map((u) => u.name).join(' and ')}`}
               onClick={() => onFloor(n)}

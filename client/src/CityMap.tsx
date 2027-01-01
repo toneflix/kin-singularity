@@ -86,7 +86,7 @@ export function CityMap({
   onReady: (how: 'ready' | 'failed') => void
 }) {
   const { rest, spots } = crowd
-  const homes = crowd.people.flatMap((p) => (p.alive && p.address) || []).sort().join()
+  const homes = crowd.homes.join()
   const box = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const city = useRef<City | null>(null)
@@ -194,10 +194,10 @@ export function CityMap({
   useEffect(() => life.update(crowd, still()), [life, crowd])
   useEffect(() => city.current?.populate(people, travelling, spots), [people, travelling, spots])
 
-  const mine = useMemo(() => new Set(homes ? homes.split(',') : []), [homes])
+  const watched = useMemo(() => new Set(homes ? homes.split(',') : []), [homes])
   const looking = peek && peek.floor !== null ? peek.building.floors[peek.floor]!.map((u) => u.id).join() : ''
 
-  useEffect(() => city.current?.indoors.fill(indoors, mine, travelling), [indoors, mine, travelling])
+  useEffect(() => city.current?.indoors.fill(indoors, watched, travelling), [indoors, watched, travelling])
   useEffect(() => onPeek(looking ? looking.split(',') : []), [looking, onPeek])
   useEffect(() => {
     if (city.current) city.current.eye.covered = beside ? PAGE : 0
@@ -350,7 +350,7 @@ export function CityMap({
           </button>
         ))}
       {state === 'ready' && peek && (
-        <Floors peek={peek} mine={mine} onFloor={(floor) => (letGo(), city.current?.indoors.choose(floor))} />
+        <Floors peek={peek} watched={watched} onFloor={(floor) => (letGo(), city.current?.indoors.choose(floor))} />
       )}
       {state !== 'missing' && (
         <div className="zoom">

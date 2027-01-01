@@ -268,7 +268,7 @@ export class GameServer {
       world: 'Saltmere',
       handler: handler.name,
       content: accounts.contentOf(handler),
-      ...views.seenBy(handler.id, views.snapshot()),
+      ...views.seenBy(handler.id, views.snapshot(), WHOLE_CITY, null, known),
       events,
       requests,
     })
@@ -303,7 +303,7 @@ export class GameServer {
       case 'look':
         v.look = this.lookFrom(m)
 
-        return this.send(v, { t: 'view', crowd: this.running!.views.crowdFor(handler, this.now(), v.look, v.open) })
+        return this.send(v, { t: 'view', crowd: this.running!.views.crowdFor(handler, this.now(), v.look, v.open, v.fellows) })
       case 'who': {
         const ids = Array.isArray(m.ids) ? m.ids.slice(0, WHO_MAX).map(text) : []
         const known = ids.flatMap((id) => (Object.hasOwn(game.w.people, id) ? game.w.people[id]! : []))
@@ -467,7 +467,7 @@ export class GameServer {
 
   private sendIndoors(v: Viewer) {
     if (v.peek.length && v.handler)
-      this.send(v, { t: 'indoors', homes: this.running!.views.indoors(v.handler, v.peek) })
+      this.send(v, { t: 'indoors', homes: this.running!.views.indoors(v.handler, v.peek, v.fellows) })
   }
 
   /** Tells everyone watching what has changed in the last second. */
@@ -484,7 +484,7 @@ export class GameServer {
       const events = game.w.events.filter((e) => e.id > v.lastEvent)
 
       v.lastEvent = events.at(-1)?.id ?? v.lastEvent
-      this.send(v, { t: 'pulse', ...views.seenBy(v.handler, now, v.look, v.open), events: views.story(events, v.handler, v.fellows) })
+      this.send(v, { t: 'pulse', ...views.seenBy(v.handler, now, v.look, v.open, v.fellows), events: views.story(events, v.handler, v.fellows) })
       this.sendOpen(v)
       this.sendIndoors(v)
     }

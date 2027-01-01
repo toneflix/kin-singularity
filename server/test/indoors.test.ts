@@ -52,6 +52,25 @@ describe('looking inside a home', () => {
     expect(views.indoors(ME, [people.edda!.address!, 'harbour_row-99', 'toString'])).toEqual([])
     expect(views.indoors('someone else', [people.sami!.address!])).toEqual([])
   })
+  it('lets Fellow Watchers look in, without saying who gave what', () => {
+    const { people, views } = makeViews(['sami'])
+    const { sami } = people
+    const [home] = views.indoors('friend', [sami!.address!], new Set([ME]))
+
+    expect(home!.things.length).toBeGreaterThan(0)
+    expect(home!.things.every((t) => t.from === null)).toBe(true)
+    expect(views.indoors('friend', [people.edda!.address!], new Set([ME]))).toEqual([])
+    expect(views.glance(sami!, 'friend', new Set([ME])).address).toBe(sami!.address)
+  })
+  it('lists the homes a handler can look in, theirs and their fellows’', () => {
+    const { people, views } = makeViews(['sami'])
+    const homes = (handler: string, fellows: string[]) =>
+      views.seenBy(handler, views.snapshot(), undefined, null, new Set(fellows)).crowd.homes
+
+    expect(homes(ME, [])).toEqual([people.sami!.address])
+    expect(homes('friend', [ME])).toEqual([people.sami!.address])
+    expect(homes('friend', [])).toEqual([])
+  })
   it('stops once the last of their characters has moved out', () => {
     const { game, people, views } = makeViews(['tomas'])
     const before = people.tomas!.address!
@@ -60,7 +79,7 @@ describe('looking inside a home', () => {
     game.simulation.homes.lodge(people.tomas!)
     expect(views.indoors(ME, [before])).toEqual([])
   })
-  it('says where someone lives only to their own handler', () => {
+  it('says where someone lives only to those who can look in', () => {
     const { people, views } = makeViews(['sami'])
 
     expect(views.glance(people.sami!, ME).address).toBe(people.sami!.address)

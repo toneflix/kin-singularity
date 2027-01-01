@@ -137,7 +137,7 @@ export interface PersonGlance {
   single: boolean
   /** What they came in, or null when they walked. */
   riding: Riding | null
-  /** The home they live in. Only sent to their own handler. */
+  /** The home they live in. Only sent to their own handler and that handler's fellows. */
   address: string | null
 }
 

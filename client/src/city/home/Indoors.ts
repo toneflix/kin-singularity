@@ -50,7 +50,7 @@ export class Indoors {
   changed: (peek: Peek | null) => void = () => {}
   private peek: Peek | null = null
   /** The homes where this handler's characters live. */
-  private mine: ReadonlySet<string> = new Set()
+  private watched: ReadonlySet<string> = new Set()
   private homes: ReadonlyMap<string, IndoorsView> = new Map()
   private levels: Level[] = []
   private storey: Storey | null = null
@@ -88,9 +88,9 @@ export class Indoors {
   }
 
   /** What the server says about the homes being looked at. */
-  fill(homes: readonly IndoorsView[], mine: ReadonlySet<string>, travelling: ReadonlySet<string>) {
+  fill(homes: readonly IndoorsView[], watched: ReadonlySet<string>, travelling: ReadonlySet<string>) {
     this.homes = new Map(homes.map((h) => [h.id, h]))
-    this.mine = mine
+    this.watched = watched
     this.travelling = travelling
   }
 
@@ -112,7 +112,7 @@ export class Indoors {
     const stays = now && outside(now, at) <= outside(building, at) + 0.4
 
     if (!stays) return this.look({ building, floor: this.floorOf(building) })
-    if (this.peek!.floor === null || !this.mineIn(now)) {
+    if (this.peek!.floor === null || !this.canOpen(now)) {
       const floor = this.floorOf(now)
 
       if (floor !== this.peek!.floor) this.look({ building: now, floor })
@@ -126,7 +126,7 @@ export class Indoors {
     const { floor, building } = this.peek
 
     // Waits for the server before taking the roof off.
-    if (building.floors[floor]!.some((u) => this.mine.has(u.id) && !this.homes.has(u.id))) return
+    if (building.floors[floor]!.some((u) => this.watched.has(u.id) && !this.homes.has(u.id))) return
 
     this.build()
 
@@ -195,11 +195,11 @@ export class Indoors {
     this.dark.dispose()
   }
 
-  private mineIn = (building: Building) => building.floors.some((units) => units.some((u) => this.mine.has(u.id)))
+  private canOpen = (building: Building) => building.floors.some((units) => units.some((u) => this.watched.has(u.id)))
 
   /** The lowest floor with somewhere this handler may look into. */
   private floorOf(building: Building) {
-    const floor = building.floors.findIndex((units) => units.some((u) => this.mine.has(u.id)))
+    const floor = building.floors.findIndex((units) => units.some((u) => this.watched.has(u.id)))
 
     return floor < 0 ? null : floor
   }
