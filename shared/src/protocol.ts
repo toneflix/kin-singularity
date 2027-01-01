@@ -1,6 +1,7 @@
 import type { Kinship } from './asks.ts'
 import type { Entry, EntryAnswer, Methods, Service } from './accounts.ts'
 import type { ContentSettings } from './content.ts'
+import type { CrowdView, Gaze } from './crowd.ts'
 import type { NewLife } from './creation.ts'
 import type { FellowLife, FellowPage, FellowQuery, HandlerView, TieAct } from './fellows.ts'
 import type { PeoplePage, PeopleQuery } from './people.ts'
@@ -22,6 +23,10 @@ export type FromClient =
   | { t: 'content'; content: ContentSettings }
   | { t: 'open'; id: string | null }
   | ({ t: 'people' } & PeopleQuery)
+  /** Where this handler is looking on the map. */
+  | ({ t: 'look' } & Gaze)
+  /** Asks who some people are, such as the ones named in a story. */
+  | { t: 'who'; ids: string[] }
   | { t: 'homes' }
   | { t: 'vehicles' }
   /** Buys a vehicle from the showroom for a character. */
@@ -53,15 +58,17 @@ export type FromServer =
       world: string
       handler: string
       content: ContentSettings
-      people: PersonGlance[]
+      crowd: CrowdView
       city: CityGlance
       events: StoryEvent[]
       /** How many handlers are waiting for an answer. */
       requests: number
     }
-  | { t: 'pulse'; people: PersonGlance[]; city: CityGlance; events: StoryEvent[] }
+  | { t: 'pulse'; crowd: CrowdView; city: CityGlance; events: StoryEvent[] }
   | { t: 'person'; person: PersonDetail }
   | { t: 'people'; page: PeoplePage }
+  | { t: 'view'; crowd: CrowdView }
+  | { t: 'who'; people: PersonGlance[] }
   | { t: 'homes'; homes: HomeView[] }
   | { t: 'vehicles'; vehicles: VehicleView[] }
   | { t: 'older'; events: StoryEvent[] }

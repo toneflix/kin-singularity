@@ -53,6 +53,9 @@ export function agesFit(as: TieAs, age: number, other: number) {
   return elder >= 18 && elder - younger >= GUARDIANS[side.kind].gap
 }
 
+/** Whether two ages could be a couple: both adults, and neither too young for the other. */
+export const couldPair = (a: number, b: number) => a >= 18 && b >= 18 && Math.min(a, b) >= Math.max(a, b) / 2 + 7
+
 /** "late" means nobody answered in time. */
 export type AskState = 'waiting' | 'yes' | 'no' | 'late'
 

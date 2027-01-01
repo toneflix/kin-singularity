@@ -10,9 +10,9 @@ const PRONOUNS = [
   ['they', 'They'],
 ] as const
 
-export function NameStep({ life, set, people }: StepProps) {
-  const free = (pronoun: Pronoun) =>
-    FIRST_NAMES[pronoun].filter((n) => n !== life.name && !people.some((p) => p.name === n))
+export function NameStep({ life, set, known }: StepProps) {
+  const taken = new Set([life.name, ...[...known.values()].map((p) => p.name)])
+  const free = (pronoun: Pronoun) => FIRST_NAMES[pronoun].filter((n) => !taken.has(n))
   const invent = (pronoun: Pronoun) => ({ name: pick(free(pronoun)) ?? life.name, surname: pick(SURNAMES) })
   const change = (pronoun: Pronoun) => {
     const untouched = Object.values(FIRST_NAMES).some((names) => names.includes(life.name))

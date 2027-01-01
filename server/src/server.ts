@@ -1,6 +1,6 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import type { Duplex } from 'node:stream'
-import { FELLOW_WORDS, type Entry, type FromClient, type FromServer } from '@singularity/shared'
+import { FELLOW_WORDS, WHOLE_CITY, WHO_MAX, type Entry, type FromClient, type FromServer, type Gaze } from '@singularity/shared'
 import { WebSocketServer, type RawData, type WebSocket } from 'ws'
 import type { Accounts } from './accounts.ts'
 import type { Handler } from './accountstore.ts'
@@ -47,6 +47,8 @@ interface Viewer {
   /** The ids of the handlers they're connected to. */
   fellows: ReadonlySet<string>
   open: string | null
+  /** Where they're looking on the map. */
+  look: Gaze
   lastEvent: number
   tokens: number
   alive: boolean
@@ -68,6 +70,8 @@ export class GameServer {
   private readonly sockets = new WebSocketServer({ noServer: true, maxPayload: MAX_MESSAGE })
   private readonly timers: NodeJS.Timeout[]
   private running: Running | null = null
+  /** What the world looked like at the last pulse. */
+  private latest: ReturnType<Views['snapshot']> | null = null
   readonly http = createServer((req, res) => this.request(req, res))
 
   constructor(cfg: Config) {
@@ -162,6 +166,7 @@ export class GameServer {
       entering: false,
       fellows: new Set(),
       open: null,
+      look: WHOLE_CITY,
       lastEvent: 0,
       tokens: BURST,
       alive: true,
@@ -292,6 +297,16 @@ export class GameServer {
       }
       case 'people':
         return this.send(v, { t: 'people', page: await this.running!.directory.find(handler, m) })
+      case 'look':
+        v.look = this.lookFrom(m)
+
+        return this.send(v, { t: 'view', crowd: this.running!.views.crowdFor(handler, this.now(), v.look, v.open) })
+      case 'who': {
+        const ids = Array.isArray(m.ids) ? m.ids.slice(0, WHO_MAX).map(text) : []
+        const known = ids.flatMap((id) => (Object.hasOwn(game.w.people, id) ? game.w.people[id]! : []))
+
+        return this.send(v, { t: 'who', people: known.map((p) => this.running!.views.glance(p, handler)) })
+      }
       case 'homes':
         return this.send(v, { t: 'homes', homes: this.running!.views.homes() })
       case 'vehicles':
@@ -382,6 +397,22 @@ export class GameServer {
     }
   }
 
+  /** What the world looks like, or looked like less than a second ago. */
+  private now() {
+    return (this.latest ??= this.running!.views.snapshot())
+  }
+
+  private lookFrom({ x, z, far, find }: Partial<Gaze>): Gaze {
+    const number = (n: unknown, otherwise: number) => (typeof n === 'number' && Number.isFinite(n) ? n : otherwise)
+
+    return {
+      x: number(x, WHOLE_CITY.x),
+      z: number(z, WHOLE_CITY.z),
+      far: Math.min(WHOLE_CITY.far, Math.max(0, number(far, WHOLE_CITY.far))),
+      find: typeof find === 'string' ? find : null,
+    }
+  }
+
   private async sendMethods(v: Viewer, handler: string) {
     this.send(v, { t: 'methods', methods: await this.running!.accounts.methods(handler) })
   }
@@ -432,7 +463,7 @@ export class GameServer {
     if (!this.running || !this.viewers.size) return
 
     const { game, views } = this.running
-    const now = views.snapshot()
+    const now = (this.latest = views.snapshot())
 
     for (const v of this.viewers) {
       v.tokens = Math.min(BURST, v.tokens + REFILL)
@@ -441,7 +472,7 @@ export class GameServer {
       const events = game.w.events.filter((e) => e.id > v.lastEvent)
 
       v.lastEvent = events.at(-1)?.id ?? v.lastEvent
-      this.send(v, { t: 'pulse', ...views.seenBy(v.handler, now), events: views.story(events, v.handler, v.fellows) })
+      this.send(v, { t: 'pulse', ...views.seenBy(v.handler, now, v.look, v.open), events: views.story(events, v.handler, v.fellows) })
       this.sendOpen(v)
     }
   }

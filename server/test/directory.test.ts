@@ -39,9 +39,9 @@ describe('the People page', () => {
     const { game, find } = await makeDirectory()
     const { people, counts } = await find({})
 
-    expect(people).toEqual([
-      { id: 'sami', handler: 'Legacy' },
-      { id: 'ada', handler: 'Zoë_Quill' },
+    expect(people).toMatchObject([
+      { person: { id: 'sami', yours: true }, handler: 'Legacy' },
+      { person: { id: 'ada', yours: false }, handler: 'Zoë_Quill' },
     ])
     expect(counts.watched + counts.npcs + counts.unassigned).toBe(Object.keys(game.w.people).length)
     expect((await find({ group: 'unassigned' })).people.every((p) => p.handler === null)).toBe(true)
@@ -59,7 +59,7 @@ describe('the People page', () => {
       const { people } = await find({ group: 'npcs', page })
 
       expect(people.length).toBeLessThanOrEqual(PEOPLE_PER_PAGE)
-      people.forEach((p) => seen.add(p.id))
+      people.forEach(({ person }) => seen.add(person.id))
     }
 
     expect(seen.size).toBe(first.counts.npcs)
@@ -68,7 +68,7 @@ describe('the People page', () => {
   it('finds people by name, handler, job, tribe and age, in any order', async () => {
     const { game, find } = await makeDirectory()
     const { ada } = game.w.people
-    const ids = async (search: string) => (await find({ search })).people.map((p) => p.id)
+    const ids = async (search: string) => (await find({ search })).people.map(({ person }) => person.id)
 
     for (const search of ['ad', 'zoe', 'QUILL baker', `ada ${ada!.surname}`, `${ada!.tribe} ada`, `ada ${game.city.ageOf(ada!)}`])
       expect(await ids(search), search).toEqual(['ada'])
@@ -90,6 +90,20 @@ describe('the People page', () => {
     game.w.people.ada!.thought = 'zanzibar'
     expect((await find({ search: 'zanzibar' })).counts).toEqual({ watched: 0, npcs: 0, unassigned: 0 })
   })
+  it('finds everyone at a place, and everyone who could be something to someone', async () => {
+    const { game, find } = await makeDirectory()
+
+    for (const p of Object.values(game.w.people)) p.place = 'docks'
+    game.w.people.ada!.place = game.w.people.sami!.place = 'pier'
+    game.w.people.sami!.alive = false
+    expect((await find({ group: 'everyone', at: 'pier' })).people.map(({ person }) => person.id)).toEqual(['ada'])
+
+    const carers = await find({ group: 'everyone', fits: { as: 'grandparent', age: 20 } })
+
+    expect(carers.people.length).toBeGreaterThan(0)
+    expect(carers.people.every(({ person }) => person.age >= 56)).toBe(true)
+    expect((await find({ group: 'everyone', fits: { as: 'partner', age: 12 } })).people).toEqual([])
+  })
   it('makes sense of a request that doesn’t', async () => {
     const { find } = await makeDirectory()
 
@@ -99,6 +113,6 @@ describe('the People page', () => {
     const { game, find } = await makeDirectory()
 
     game.w.people.sami!.alive = false
-    expect((await find({})).people.map((p) => p.id)).toEqual(['ada', 'sami'])
+    expect((await find({})).people.map(({ person }) => person.id)).toEqual(['ada', 'sami'])
   })
 })

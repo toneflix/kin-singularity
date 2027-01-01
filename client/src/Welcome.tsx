@@ -1,23 +1,29 @@
-import type { CityGlance, PersonGlance } from '@singularity/shared'
+import type { CityGlance, FromClient, PeoplePage as Listing } from '@singularity/shared'
 import { Button, Face, Sheet } from './bits.tsx'
+import { Pager, useFinder } from './finder.tsx'
 
 /** Helps a handler with nobody to watch over find someone. */
 export function Welcome({
   handler,
-  people,
+  listing,
+  latest,
+  send,
   city,
   onOpen,
   onCreate,
   onClose,
 }: {
   handler: string
-  people: PersonGlance[]
+  listing: Listing | null
+  latest: number
+  send: (m: FromClient) => void
   city: CityGlance
   onOpen: (id: string) => void
   onCreate: () => void
   onClose: () => void
 }) {
-  const free = people.filter((p) => p.free)
+  const finder = useFinder({ listing, latest, send, group: 'unassigned' })
+  const free = (finder.shown?.people ?? []).flatMap(({ person }) => (person.free ? person : []))
 
   return (
     <Sheet title={`Hello, ${handler}`} onClose={onClose}>
@@ -30,7 +36,9 @@ export function Welcome({
       </Button>
       {free.length > 0 && (
         <>
-          <h3 className="head">Or choose someone who’s already here</h3>
+          <h3 className="head" ref={finder.top}>
+            Or choose someone who’s already here
+          </h3>
           <ul className="list">
             {free.map((p) => (
               <li key={p.id}>
@@ -46,6 +54,7 @@ export function Welcome({
               </li>
             ))}
           </ul>
+          <Pager finder={finder} />
         </>
       )}
     </Sheet>

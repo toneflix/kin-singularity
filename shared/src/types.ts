@@ -182,6 +182,8 @@ export interface CityGlance {
   speed: number
   treasury: number
   handlerCash: number
+  /** How many people are alive. */
+  living: number
   /** How many more characters this world has room for. */
   room: number
   /** How many more characters this handler can watch over. */

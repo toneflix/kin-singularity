@@ -1,10 +1,11 @@
-import { PLACES, stageOf, type PersonGlance, type PlaceId, type Weather } from '@singularity/shared'
+import { PLACES, stageOf, type CrowdView, type Gaze, type PersonGlance, type PlaceId, type Weather } from '@singularity/shared'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Face } from './bits.tsx'
+import { Face, number } from './bits.tsx'
 import { City } from './city/City.ts'
 import { Hands } from './city/Hands.ts'
 import { pinOf, standingAt } from './city/standing.ts'
 import { StreetLife } from './city/StreetLife.ts'
+import { capital } from './create/words.ts'
 import { useFollow, type Found } from './follow.ts'
 import { Icon } from './icons.tsx'
 import { still } from './motion.ts'
@@ -23,6 +24,10 @@ const OUTSIDE = 62
 /** How much one press of a button turns the city, in radians. */
 const TURN = Math.PI / 4
 
+/** How long to wait between saying where the view is, in milliseconds, and how far it has to have moved. */
+const LOOKING = 800
+const MOVED = 0.12
+
 const isOut = (p: PersonGlance) => !p.asleep && stageOf(p.age).id !== 'baby' && !!standingAt(p.place, 0)
 
 const Bubble = ({ text, left = 0, up }: { text: string; left?: number; up?: number }) => (
@@ -32,7 +37,7 @@ const Bubble = ({ text, left = 0, up }: { text: string; left?: number; up?: numb
 )
 
 export function CityMap({
-  people,
+  crowd,
   time,
   weather,
   bubbles,
@@ -41,8 +46,10 @@ export function CityMap({
   found,
   beside,
   onOpen,
+  onLook,
+  onCrowd,
 }: {
-  people: PersonGlance[]
+  crowd: CrowdView
   time: number
   weather: Weather
   bubbles: boolean
@@ -52,7 +59,12 @@ export function CityMap({
   /** Whether a page is open next to the map. */
   beside: boolean
   onOpen: (id: string) => void
+  /** Says where the view is, so the right people are sent. */
+  onLook: (at: Partial<Gaze>) => void
+  /** Opens the list of everyone at a place. */
+  onCrowd: (place: PlaceId) => void
 }) {
+  const { people, arriving, rest } = crowd
   const box = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const city = useRef<City | null>(null)
@@ -64,6 +76,7 @@ export function CityMap({
   const [state, setState] = useState<'building' | 'ready' | 'missing'>('building')
   const [near, setNear] = useState(false)
   const now = useRef({ time, weather })
+  const told = useRef({ x: 0, z: 0, far: 0, at: 0 })
 
   now.current = { time, weather }
 
@@ -104,7 +117,16 @@ export function CityMap({
     for (const [place, el] of pins.current) put(el, of.above(place), () => pin)
 
     setNear((was) => far < (was ? NAMED * 1.08 : NAMED))
-  }, [])
+
+    const { x, z } = of.eye.now
+    const was = told.current
+    const at = performance.now()
+
+    if (at - was.at < LOOKING || Math.hypot(x - was.x, z - was.z) + Math.abs(far - was.far) < far * MOVED) return
+
+    told.current = { x, z, far, at }
+    onLook({ x, z, far })
+  }, [onLook])
 
   useEffect(() => {
     let made: City
@@ -132,7 +154,7 @@ export function CityMap({
     }
   }, [life, first, label, letGo])
 
-  useEffect(() => life.update(people, still() || document.hidden), [life, people])
+  useEffect(() => life.update(people, still() || document.hidden, arriving), [life, people])
   useEffect(() => city.current?.populate(people, travelling), [people, travelling])
   useEffect(() => {
     if (city.current) city.current.eye.covered = beside ? PAGE : 0
@@ -147,8 +169,13 @@ export function CityMap({
       else if (p.alive && !travelling.has(p.id)) groups.set(p.place, [...(groups.get(p.place) ?? []), p])
     }
 
+    for (const place of Object.keys(rest) as PlaceId[]) if (!groups.has(place)) groups.set(place, [])
+
     return { groups, apart }
-  }, [people, travelling, near])
+  }, [people, rest, travelling, near])
+
+  /** The places where someone can be seen. */
+  const shown = useMemo(() => new Set(people.filter((p) => p.alive).map((p) => p.place)), [people])
 
   /** Whoever spoke last at each place. */
   const speaking = useMemo(() => {
@@ -182,8 +209,9 @@ export function CityMap({
       )}
       {state === 'ready' &&
         [...groups].map(([place, here]) => {
-          const columns = Math.min(here.length, here.length > 4 ? 3 : 2)
+          const columns = Math.max(1, Math.min(here.length, here.length > 4 ? 3 : 2))
           const rows = Math.ceil(here.length / columns)
+          const more = rest[place] ?? 0
           const speaker = here.findIndex((p) => speaking.has(p.id))
 
           return (
@@ -209,6 +237,11 @@ export function CityMap({
                   </button>
                 ))}
               </div>
+              {more > 0 && (
+                <button type="button" className={`more ${here.length ? 'under' : ''}`} onClick={() => onCrowd(place)}>
+                  {near && shown.has(place) ? `and ${number(more)} more` : `${capital(PLACES[place].name)}, ${number(more)}`}
+                </button>
+              )}
               {speaker >= 0 && (
                 <Bubble
                   key={here[speaker]!.bubble!.at}

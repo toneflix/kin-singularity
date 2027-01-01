@@ -211,6 +211,21 @@ main {
   gap: 20px 4px;
   width: max-content;
 }
+.more {
+  position: absolute;
+  top: 0;
+  transform: translate(-50%, -50%);
+  border: 2px solid var(--panel);
+  border-radius: 999px;
+  padding: 3px 11px;
+  background: var(--line);
+  color: var(--lab);
+  font: 900 13px Nunito, sans-serif;
+  white-space: nowrap;
+}
+.more.under {
+  top: 32px;
+}
 .pin {
   position: relative;
   border: 0;

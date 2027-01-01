@@ -1,14 +1,17 @@
 import {
   FELLOW_WORDS,
   PEOPLE_GROUPS,
-  PEOPLE_SEARCH_MAX,
+  PLACES,
   type FromClient,
   type PeopleGroup,
   type PeoplePage as Listing,
   type PersonGlance,
+  type PlaceId,
 } from '@singularity/shared'
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { Button, Face, Sheet } from './bits.tsx'
+import { useState } from 'react'
+import { Button, Face, Sheet, number } from './bits.tsx'
+import { capital } from './create/words.ts'
+import { Pager, SearchBox, useFinder } from './finder.tsx'
 
 const TABS: Record<PeopleGroup, { label: string; none: string }> = {
   watched: { label: 'Handlers’', none: 'No handler is watching over anyone yet.' },
@@ -16,12 +19,27 @@ const TABS: Record<PeopleGroup, { label: string; none: string }> = {
   unassigned: { label: 'Unassigned', none: 'Everyone has a handler right now.' },
 }
 
-/** How long to wait for someone to finish typing, in milliseconds. */
-const PAUSE = 250
+/** The people on this page of a search, or why there's nobody. */
+function Found({ finder, none, onOpen }: { finder: ReturnType<typeof useFinder>; none: string; onOpen: (id: string) => void }) {
+  const { shown } = finder
+
+  if (!shown) return <p className="dim">One moment…</p>
+  if (!shown.people.length) return <p className="card dim">{shown.search.trim() ? 'Nobody here matches that.' : none}</p>
+
+  return (
+    <>
+      <ul className="list">
+        {shown.people.map(({ person, handler }) => (
+          <PersonRow key={person.id} p={person} handler={handler} onOpen={onOpen} />
+        ))}
+      </ul>
+      <Pager finder={finder} />
+    </>
+  )
+}
 
 /** Everyone in the city, a page at a time, with a search. */
 export function PeoplePage({
-  people,
   listing,
   latest,
   asks,
@@ -33,7 +51,6 @@ export function PeoplePage({
   requests,
   onFellows,
 }: {
-  people: PersonGlance[]
   listing: Listing | null
   latest: number
   asks: number
@@ -46,23 +63,8 @@ export function PeoplePage({
   requests: number
   onFellows: () => void
 }) {
-  const [typed, setTyped] = useState('')
-  const [query, setQuery] = useState({ group: 'watched' as PeopleGroup, search: '', page: 0 })
-  const tabs = useRef<HTMLDivElement>(null)
-  const byId = useMemo(() => new Map(people.map((p) => [p.id, p])), [people])
-
-  useEffect(() => {
-    const t = setTimeout(() => setQuery((q) => (q.search === typed ? q : { ...q, search: typed, page: 0 })), PAUSE)
-
-    return () => clearTimeout(t)
-  }, [typed])
-  useEffect(() => send({ t: 'people', ...query }), [send, query, latest])
-
-  const shown = listing?.group === query.group && listing.search === query.search ? listing : null
-  const turn = (page: number) => {
-    setQuery((q) => ({ ...q, page }))
-    tabs.current?.scrollIntoView({ block: 'start' })
-  }
+  const [group, setGroup] = useState<PeopleGroup>('watched')
+  const finder = useFinder({ listing, latest, send, group })
 
   return (
     <Sheet title="People" onClose={onClose}>
@@ -76,55 +78,43 @@ export function PeoplePage({
         {FELLOW_WORDS.many}
         {requests > 0 && ` (${requests})`}
       </Button>
-      <input
-        type="search"
-        aria-label="Search people"
-        placeholder="Name, handler, job, tribe or place"
-        maxLength={PEOPLE_SEARCH_MAX}
-        autoComplete="off"
-        value={typed}
-        onChange={(e) => setTyped(e.target.value)}
-      />
-      <div className="tabs" role="tablist" ref={tabs}>
-        {PEOPLE_GROUPS.map((group) => (
-          <button
-            key={group}
-            type="button"
-            role="tab"
-            aria-selected={query.group === group}
-            onClick={() => setQuery((q) => ({ ...q, group, page: 0 }))}
-          >
-            {TABS[group].label}{' '}
-            {listing && <small>{listing.counts[group]}</small>}
+      <SearchBox finder={finder} />
+      <div className="tabs" role="tablist" ref={finder.top}>
+        {PEOPLE_GROUPS.map((g) => (
+          <button key={g} type="button" role="tab" aria-selected={group === g} onClick={() => setGroup(g)}>
+            {TABS[g].label} {listing && <small>{number(listing.counts[g])}</small>}
           </button>
         ))}
       </div>
-      {!shown && <p className="dim">One moment…</p>}
-      {shown && !shown.people.length && (
-        <p className="card dim">{shown.search.trim() ? 'Nobody here matches that.' : TABS[shown.group].none}</p>
-      )}
-      {shown && shown.people.length > 0 && (
-        <ul className="list">
-          {shown.people.map(({ id, handler }) => {
-            const p = byId.get(id)
+      <Found finder={finder} none={TABS[group].none} onOpen={onOpen} />
+    </Sheet>
+  )
+}
 
-            return p && <PersonRow key={id} p={p} handler={handler} onOpen={onOpen} />
-          })}
-        </ul>
-      )}
-      {shown && shown.pages > 1 && (
-        <nav className="pager" aria-label="Pages">
-          <Button disabled={!shown.page} onClick={() => turn(shown.page - 1)}>
-            Previous
-          </Button>
-          <span role="status">
-            {shown.page + 1} of {shown.pages}
-          </span>
-          <Button disabled={shown.page + 1 >= shown.pages} onClick={() => turn(shown.page + 1)}>
-            Next
-          </Button>
-        </nav>
-      )}
+/** Everyone at one place, a page at a time, with a search. */
+export function PlacePage({
+  place,
+  listing,
+  latest,
+  send,
+  onOpen,
+  onClose,
+}: {
+  place: PlaceId
+  listing: Listing | null
+  latest: number
+  send: (m: FromClient) => void
+  onOpen: (id: string) => void
+  onClose: () => void
+}) {
+  const finder = useFinder({ listing, latest, send, group: 'everyone', at: place })
+
+  return (
+    <Sheet title={capital(PLACES[place].name)} onClose={onClose}>
+      <div ref={finder.top}>
+        <SearchBox finder={finder} hint="Name, handler, job or tribe" />
+      </div>
+      <Found finder={finder} none="Everyone’s gone." onOpen={onOpen} />
     </Sheet>
   )
 }

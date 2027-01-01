@@ -1,4 +1,5 @@
 import {
+  DOORS,
   PLAIN_LOOK,
   PLAIN_OUTFIT,
   START_CONTENT,
@@ -178,6 +179,29 @@ describe('playing', () => {
     expect(await ask({ t: 'gift', id: 'ada', amount: 5 })).toMatchObject({ t: 'sorry', message: /isn’t one of your/ })
     expect(await ask({ t: 'claim', id: 'sami' })).toMatchObject({ t: 'done' })
     expect(await ask({ t: 'gift', id: 'sami', amount: 5 })).toMatchObject({ t: 'sorry', message: /too young/ })
+  })
+  it('sends the people near where someone’s looking, and names anyone they ask about', async () => {
+    const { port, game } = await serve()
+
+    for (const p of Object.values(game.w.people)) p.place = p.id === 'sami' ? 'chapel' : 'square'
+
+    const { ask, welcome } = await arrive(port, 'Legacy')
+
+    expect(welcome).toMatchObject({ t: 'welcome', crowd: { people: [], rest: { chapel: 1 } } })
+
+    const far = await ask({ t: 'look', x: 0, z: 0, far: 260, find: 'sami' })
+
+    expect(far).toMatchObject({ t: 'view', crowd: { people: [{ id: 'sami' }] } })
+
+    const near = await ask({ t: 'look', ...DOORS.square, far: 20, find: null })
+
+    expect(near).toMatchObject({ t: 'view', crowd: { rest: {} } })
+    if (near?.t === 'view') expect(near.crowd.people.map((p) => p.id)).toContain('ada')
+
+    expect(await ask({ t: 'who', ids: ['ada', 'nobody', 'constructor'] })).toMatchObject({
+      t: 'who',
+      people: [{ id: 'ada' }],
+    })
   })
   it('keeps what a handler wants to see, and tells their other devices', async () => {
     const { port } = await serve()

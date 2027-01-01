@@ -2,11 +2,14 @@ import {
   PLAIN_LOOK,
   WHISPERS_PER_DAY,
   awarenessStage,
+  WHOLE_CITY,
   outlook,
   seasonOf,
   type Brewing,
   type CityGlance,
+  type CrowdView,
   type HomeView,
+  type Gaze,
   type NeedName,
   type Personality,
   type PersonDetail,
@@ -16,6 +19,7 @@ import {
 } from '@singularity/shared'
 import type { AiGateway } from './ai.ts'
 import type { Config } from './config.ts'
+import { Crowds, type Crowd } from './crowds.ts'
 import type { Game } from './game.ts'
 import { JOBS } from './jobs.ts'
 import { canRead, canSee, sightOf } from './sight.ts'
@@ -33,7 +37,7 @@ const TRAITS: [keyof Person['traits'], string, string][] = [
 ]
 
 interface Snapshot {
-  people: Omit<PersonGlance, 'yours'>[]
+  crowd: Crowd
   city: Omit<CityGlance, 'handlerCash' | 'slots' | 'brewing' | 'asks'>
   brewing: Brewing[]
 }
@@ -76,6 +80,7 @@ export class Views {
   private readonly cfg: Config
   private readonly ai: AiGateway
   private readonly game: Game
+  private readonly crowds = new Crowds()
 
   constructor(game: Game, cfg: Config) {
     this.game = game
@@ -90,17 +95,24 @@ export class Views {
 
   /** What the world looks like right now, ready to be shown to any number of handlers. */
   snapshot(): Snapshot {
+    const crowd = this.crowds.now(this.w.people)
+
     return {
-      people: Object.values(this.w.people).map((p) => this.person(p)),
-      city: this.cityNow(),
+      crowd,
+      city: this.cityNow(crowd.living),
       brewing: this.game.unfinished.all(),
     }
   }
 
   /** One handler's view of it. */
-  seenBy(handler: string, { people, city, brewing }: Snapshot): { people: PersonGlance[]; city: CityGlance } {
+  seenBy(
+    handler: string,
+    { crowd, city, brewing }: Snapshot,
+    look: Gaze = WHOLE_CITY,
+    open: string | null = null,
+  ): { crowd: CrowdView; city: CityGlance } {
     return {
-      people: people.map((p) => ({ ...p, yours: this.w.people[p.id]!.handler === handler })),
+      crowd: this.crowdFor(handler, { crowd, brewing }, look, open),
       city: {
         ...city,
         handlerCash: this.city.balance(purseOf(handler)),
@@ -109,6 +121,27 @@ export class Views {
         asks: this.game.asks.seenBy(handler),
       },
     }
+  }
+
+  /** The people one handler sees on the map from where they're looking. */
+  crowdFor(
+    handler: string,
+    { crowd, brewing }: Pick<Snapshot, 'crowd' | 'brewing'>,
+    look: Gaze,
+    open: string | null,
+  ): CrowdView {
+    const busy = this.game.unfinished.seenBy(handler, brewing).flatMap((b) => b.who)
+    const { people, arriving, rest } = crowd.from(look, handler, [look.find, open], busy)
+
+    return { people: people.map((p) => this.glance(p, handler)), arriving, rest }
+  }
+
+  isSingle(p: Person) {
+    return !Object.values(p.relationships).some((r) => r.label === 'partner' && this.w.people[r.id]?.alive)
+  }
+
+  glance(p: Person, handler: string): PersonGlance {
+    return { ...this.person(p), yours: p.handler === handler }
   }
 
   /** Their job, or what they do instead. */
@@ -157,7 +190,7 @@ export class Views {
       wearing: p.wearing ?? {},
       exposure: p.alive ? this.game.simulation.weather.exposure(p) : null,
       alone: p.alone ? { until: this.game.untilLost(p) } : null,
-      single: !Object.values(p.relationships).some((r) => r.label === 'partner' && this.w.people[r.id]?.alive),
+      single: this.isSingle(p),
       riding: p.alive ? (p.riding ?? null) : null,
     }
   }
@@ -265,13 +298,14 @@ export class Views {
     return vehicles.all().map((v) => vehicles.view(v))
   }
 
-  private cityNow(): Snapshot['city'] {
+  private cityNow(living: number): Snapshot['city'] {
     const { weather } = this.game.simulation
 
     return {
       time: this.w.time,
       speed: this.cfg.speed,
       treasury: this.city.balance('city'),
+      living,
       room: this.game.arrivals.room(),
       supply: this.w.supply,
       weather: { ...weather.now, season: seasonOf(this.w.time), outlook: outlook(weather.seed, this.w.time) },

@@ -187,12 +187,19 @@ export class StreetLife {
     return this.journeys.get(this.holderOf(id))?.now.at ?? null
   }
 
-  /** Sends off anyone whose place has changed since the last time. */
-  update(people: readonly PersonGlance[], still: boolean) {
+  /**
+   * Sends off anyone whose place has changed since the last time, and forgets whoever isn't in view any more.
+   * `arriving` says where people who've just come into view set off from.
+   */
+  update(people: readonly PersonGlance[], still: boolean, arriving: Record<string, PlaceId> = {}) {
     const left: Omit<Trip, 'babies'>[] = []
+    const here = new Set(people.map((p) => p.id))
+
+    for (const id of this.known.keys()) if (!here.has(id)) this.lose(id)
 
     for (const p of people) {
-      const before = this.known.get(p.id)
+      const from = arriving[p.id]
+      const before = this.known.get(p.id) ?? (from && { place: from, riding: p.riding })
 
       this.known.set(p.id, { place: p.place, riding: p.riding })
       if (!p.alive) this.forget(p.id)
@@ -513,6 +520,13 @@ export class StreetLife {
     if (p.place === 'sea') parked.who = parked.owner
 
     this.parked.set(key, parked)
+  }
+
+  private lose(id: string) {
+    this.forget(id)
+    this.known.delete(id)
+    this.carried.delete(id)
+    this.crawlers.delete(id)
   }
 
   private forget(id: string) {

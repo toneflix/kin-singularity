@@ -13,7 +13,9 @@ import {
   type Clue,
   type GuardianKind,
 } from '@singularity/shared'
+import { useEffect, useState } from 'react'
 import { Button, Face, number } from '../bits.tsx'
+import { Pager, SearchBox, useFinder } from '../finder.tsx'
 import { Icon } from '../icons.tsx'
 import { Portrait } from '../Portrait.tsx'
 import { AskFirst, asksFirst, canRaise, stageName, type StepProps } from './Creator.tsx'
@@ -37,7 +39,7 @@ const CLOTHES_BY_AGE = {
   elder: outfit({ top: 'shirt white', jacket: 'blazer navy' }),
 }
 
-export function AgeStep({ life, set, people, city }: StepProps) {
+export function AgeStep({ life, set, city, ...rest }: StepProps) {
   const stage = stageOf(life.age)
   const young = life.age < 18
 
@@ -70,48 +72,57 @@ export function AgeStep({ life, set, people, city }: StepProps) {
           .
         </p>
       </Panel>
-      {young && <Carer life={life} set={set} people={people} city={city} />}
-      {life.age < 3 && <TrustFund life={life} set={set} people={people} city={city} />}
+      {young && <Carer life={life} set={set} city={city} {...rest} />}
+      {life.age < 3 && <TrustFund life={life} set={set} city={city} {...rest} />}
     </>
   )
 }
 
-function Carer({ life, set, people, city }: StepProps) {
+function Carer({ life, set, known, listing, send, city }: StepProps) {
   const { guardian, age } = life
-  const kinds = KINDS.filter(([as]) => people.some((p) => canRaise(life, p, as)))
-  const as = guardian?.as ?? 'parent'
-  const carer = people.find((p) => p.id === guardian?.id)
-  const able = people.filter((p) => canRaise(life, p, as))
-  const pickKind = (kind: GuardianKind) => {
-    const still = people.find((p) => p.id === guardian?.id && canRaise(life, p, kind))
-    const id = still?.id ?? people.find((p) => canRaise(life, p, kind))?.id
+  const [as, setAs] = useState<GuardianKind>(guardian?.as ?? 'parent')
+  const [cared, setCared] = useState(!!guardian)
+  const finder = useFinder({ listing, latest: 0, send, group: 'everyone', fits: { as, age } })
+  const able = (finder.shown?.people ?? []).map(({ person }) => person)
+  const carer = known.get(guardian?.id ?? '')
+  const fits = !!carer && canRaise(life, carer, as)
 
-    if (id) set({ guardian: { id, as: kind } })
-  }
+  // Starts with whoever comes first, or keeps the same person when they fit.
+  useEffect(() => {
+    if (!cared || (fits && guardian?.as === as)) return
+
+    const id = fits ? carer.id : able[0]?.id
+
+    if (id) set({ guardian: { id, as } })
+  }, [cared, as, fits, finder.shown])
 
   return (
     <Panel title={`Who’s looking after this ${stageName(age)}?`}>
       <div className="two">
         <Button
-          main={!!guardian}
-          aria-pressed={!!guardian}
-          onClick={() => !guardian && kinds[0] && pickKind(kinds[0][0])}
+          main={cared}
+          aria-pressed={cared}
+          onClick={() => setCared(true)}
         >
           Someone
         </Button>
-        <Button main={!guardian} aria-pressed={!guardian} onClick={() => set({ guardian: null })}>
+        <Button main={!cared} aria-pressed={!cared} onClick={() => (setCared(false), set({ guardian: null }))}>
           Nobody
         </Button>
       </div>
-      {guardian ? (
+      {cared ? (
         <>
-          <Options label="Who are they?" value={as} options={kinds} onPick={pickKind} />
+          <Options label="Who are they?" value={as} options={KINDS} onPick={setAs} />
+          <div ref={finder.top}>
+            <SearchBox finder={finder} />
+          </div>
+          {finder.shown && !able.length && <p className="dim">Nobody in Saltmere fits that right now.</p>}
           <div className="faces" role="group" aria-label="Pick someone">
             {able.map((p) => (
               <button
                 key={p.id}
                 type="button"
-                aria-pressed={p.id === guardian.id}
+                aria-pressed={p.id === guardian?.id}
                 onClick={() => set({ guardian: { id: p.id, as } })}
               >
                 <Face id={p.id} name={p.name} size={58} />
@@ -123,6 +134,7 @@ function Carer({ life, set, people, city }: StepProps) {
               </button>
             ))}
           </div>
+          <Pager finder={finder} />
           {carer && asksFirst(carer) && (
             <AskFirst>
               Your {stageName(age)} will arrive once {carer.name}’s handler says yes.

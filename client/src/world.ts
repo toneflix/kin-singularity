@@ -1,10 +1,14 @@
 import {
   START_CONTENT,
+  WHOLE_CITY,
+  WHO_MAX,
   type CityGlance,
   type ContentSettings,
+  type CrowdView,
   type FellowLife,
   type FromClient,
   type FromServer,
+  type Gaze,
   type HandlerView,
   type HomeView,
   type Methods,
@@ -25,7 +29,10 @@ export interface World {
   name: string
   /** The name of the handler who's signed in. */
   handler: string
-  people: PersonGlance[]
+  /** The people on the map from where this handler is looking. */
+  crowd: CrowdView
+  /** Everyone this handler has come across lately, by id. */
+  known: ReadonlyMap<string, PersonGlance>
   city: CityGlance | null
   events: StoryEvent[]
   person: PersonDetail | null
@@ -59,7 +66,8 @@ const EMPTY: World = {
   problem: '',
   name: '',
   handler: '',
-  people: [],
+  crowd: { people: [], arriving: {}, rest: {} },
+  known: new Map(),
   city: null,
   events: [],
   person: null,
@@ -86,6 +94,32 @@ export interface Note {
   id: number
 }
 
+/** The most people to remember at once. */
+const MOST_KNOWN = 2000
+
+/** How long to gather up people to ask about before asking, in milliseconds. */
+const GATHER = 60
+
+/** Remembers these people as they are now, and forgets whoever was seen longest ago. */
+function meet(known: World['known'], people: PersonGlance[]) {
+  if (!people.length) return known
+
+  const next = new Map(known)
+
+  for (const p of people) {
+    next.delete(p.id)
+    next.set(p.id, p)
+  }
+
+  for (const id of next.keys()) {
+    if (next.size <= MOST_KNOWN) break
+
+    next.delete(id)
+  }
+
+  return next
+}
+
 /** Puts an older page in front of what's already there. */
 function withOlder(now: FellowLife | null, page: FellowLife): FellowLife | null {
   if (!page.before) return page
@@ -99,12 +133,47 @@ export function useWorld(server: string, token: string) {
   const [note, setNote] = useState<Note | null>(null)
   const socket = useRef<WebSocket | null>(null)
   const opened = useRef<string | null>(null)
+  const gaze = useRef<Gaze>(WHOLE_CITY)
+  const asked = useRef({ ids: new Set<string>(), next: [] as string[] })
 
   const send = useCallback((m: FromClient) => {
     if (socket.current?.readyState !== WebSocket.OPEN)
       return setNote({ text: 'You’re offline. Hang on while we reconnect.', bad: true, what: null, id: Date.now() })
     socket.current.send(JSON.stringify(m))
   }, [])
+
+  /** Sends something the handler didn't ask for themselves, so it can be dropped while they're offline. */
+  const mention = useCallback((m: FromClient) => {
+    if (socket.current?.readyState === WebSocket.OPEN) socket.current.send(JSON.stringify(m))
+  }, [])
+
+  /** Says where the handler is looking, or who they're looking for. */
+  const look = useCallback(
+    (some: Partial<Gaze>) => {
+      gaze.current = { ...gaze.current, ...some }
+      mention({ t: 'look', ...gaze.current })
+    },
+    [mention],
+  )
+
+  /** Asks who someone is, once. */
+  const wonder = useCallback(
+    (id: string) => {
+      const { ids, next } = asked.current
+
+      if (ids.has(id)) return
+
+      ids.add(id)
+      if (next.push(id) > 1) return
+
+      setTimeout(() => {
+        const all = next.splice(0)
+
+        for (let i = 0; i < all.length; i += WHO_MAX) mention({ t: 'who', ids: all.slice(i, i + WHO_MAX) })
+      }, GATHER)
+    },
+    [mention],
+  )
 
   const open = useCallback(
     (id: string | null) => {
@@ -155,27 +224,39 @@ export function useWorld(server: string, token: string) {
               name: m.world,
               handler: m.handler,
               content: m.content,
-              people: m.people,
+              crowd: m.crowd,
+              known: meet(w.known, m.crowd.people),
               city: m.city,
               events: m.events,
               requests: m.requests,
               tiesChanged: w.tiesChanged + 1,
               beginning: false,
             }))
+            asked.current.ids.clear()
+            ws.send(JSON.stringify({ t: 'look', ...gaze.current } satisfies FromClient))
             if (opened.current) ws.send(JSON.stringify({ t: 'open', id: opened.current } satisfies FromClient))
 
             return
           case 'pulse':
             return setWorld((w) => ({
               ...w,
-              people: m.people,
+              crowd: m.crowd,
+              known: meet(w.known, m.crowd.people),
               city: m.city,
               events: m.events.length ? [...w.events, ...m.events].slice(-600) : w.events,
             }))
           case 'person':
             return setWorld((w) => (m.person.id === opened.current ? { ...w, person: m.person } : w))
           case 'people':
-            return setWorld((w) => ({ ...w, listing: m.page }))
+            return setWorld((w) => ({
+              ...w,
+              listing: m.page,
+              known: meet(w.known, m.page.people.map((p) => p.person)),
+            }))
+          case 'view':
+            return setWorld((w) => ({ ...w, crowd: m.crowd, known: meet(w.known, m.crowd.people) }))
+          case 'who':
+            return setWorld((w) => ({ ...w, known: meet(w.known, m.people) }))
           case 'watcher':
             return setWorld((w) => ({ ...w, watcher: m }))
           case 'fellows':
@@ -238,5 +319,5 @@ export function useWorld(server: string, token: string) {
     return () => clearTimeout(t)
   }, [note])
 
-  return { world, note, send, open }
+  return { world, note, send, open, look, wonder }
 }

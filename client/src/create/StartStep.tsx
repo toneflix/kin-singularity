@@ -9,10 +9,10 @@ const AREAS = (Object.entries(PLACES) as [PlaceId, (typeof PLACES)[PlaceId]][])
   .filter(([, place]) => place.home)
   .map(([id, place]) => [id, capital(place.name.replace(/^the /, ''))] as const)
 
-export function StartStep({ life, set, people, city }: StepProps) {
+export function StartStep({ life, set, city, ...rest }: StepProps) {
   const words = WORDS[life.pronoun]
   const adult = life.age >= 18
-  const guardian = people.find((p) => p.id === life.guardian?.id)
+  const guardian = rest.known.get(life.guardian?.id ?? '')
   const pickSkill = (skill: Skill) =>
     set({
       skills: life.skills.includes(skill)
@@ -63,7 +63,7 @@ export function StartStep({ life, set, people, city }: StepProps) {
           </div>
         </Panel>
       )}
-      {adult && <Money life={life} set={set} people={people} city={city} />}
+      {adult && <Money life={life} set={set} city={city} {...rest} />}
     </>
   )
 }

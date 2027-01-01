@@ -2,6 +2,7 @@ import {
   FELLOW_SEARCH_MIN,
   FELLOW_WORDS,
   HANDLER_NAME_MAX,
+  WHO_MAX,
   asFellowsSee,
   type FellowLife,
   type FellowList,
@@ -253,7 +254,7 @@ export function FellowPageOf({
   name,
   life,
   changes,
-  people,
+  known,
   latest,
   now,
   names,
@@ -264,7 +265,7 @@ export function FellowPageOf({
   name: string
   life: FellowLife | null
   changes: number
-  people: PersonGlance[]
+  known: ReadonlyMap<string, PersonGlance>
   /** What has happened since this handler signed in. */
   latest: StoryEvent[]
   now: number
@@ -288,6 +289,14 @@ export function FellowPageOf({
     return [...(shown?.events ?? []), ...fresh].reverse()
   }, [shown, latest, theirs])
 
+  const news = events[0]?.id ?? 0
+
+  useEffect(() => {
+    const ids = [...theirs]
+
+    for (let i = 0; i < ids.length; i += WHO_MAX) send({ t: 'who', ids: ids.slice(i, i + WHO_MAX) })
+  }, [send, theirs, news])
+
   if (!shown)
     return (
       <Sheet title={name} onClose={onBack}>
@@ -295,11 +304,11 @@ export function FellowPageOf({
       </Sheet>
     )
 
-  const list = people.filter((p) => theirs.has(p.id)).sort((a, b) => Number(b.alive) - Number(a.alive))
+  const list = [...theirs].flatMap((id) => known.get(id) ?? []).sort((a, b) => Number(b.alive) - Number(a.alive))
 
   return (
     <Sheet title={name} onClose={onBack}>
-      {list.length ? (
+      {theirs.size ? (
         <ul className="list">
           {list.map((p) => (
             <PersonRow key={p.id} p={p} handler={null} onOpen={onOpen} />
