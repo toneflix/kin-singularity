@@ -1,31 +1,14 @@
-import { billingOf, type Plan } from '@singularity/shared'
+import type { Plan } from '@singularity/shared'
 import { useEffect, useState } from 'react'
 import { enter } from '../enter.ts'
-import { PlanGets, PlanPrice, PlanPeriods } from '../Plans.tsx'
+import { PeriodSwitch, PlanCard, usePeriod } from '../Plans.tsx'
 import { SITE } from './pages.ts'
 import { Part } from './parts.tsx'
-
-function PlanCard({ plan }: { plan: Plan }) {
-  const ways = billingOf(plan)
-  const [way, setWay] = useState(ways[0]!)
-
-  return (
-    <li className={`card offer ${plan.highlighted ? 'best' : ''}`}>
-      <div className="row">
-        <h3>{plan.name}</h3>
-        {plan.highlighted && <em className="chip accent">Our pick</em>}
-      </div>
-      {plan.about && <p>{plan.about}</p>}
-      <PlanGets plan={plan} />
-      <PlanPeriods plan={plan} chosen={way.cycles} onChoose={setWay} />
-      <PlanPrice plan={plan} way={way} />
-    </li>
-  )
-}
 
 /** The plans this world sells, straight from its server. */
 function Prices() {
   const [plans, setPlans] = useState<Plan[] | 'lost' | null>(null)
+  const ways = usePeriod(Array.isArray(plans) ? plans : [])
 
   useEffect(() => {
     let over = false
@@ -42,11 +25,14 @@ function Prices() {
   if (plans === 'lost') return <p>We can’t load the prices right now. Try again in a minute.</p>
 
   return (
-    <ul className="offers">
-      {plans.map((plan) => (
-        <PlanCard key={plan.id} plan={plan} />
-      ))}
-    </ul>
+    <>
+      <PeriodSwitch {...ways} />
+      <ul className="offers">
+        {plans.map((plan) => (
+          <PlanCard key={plan.id} plan={plan} period={ways.period} />
+        ))}
+      </ul>
+    </>
   )
 }
 
@@ -70,8 +56,7 @@ export const About = () => (
     </Part>
     <Part title="Plans">
       <p>
-        You can play for free. A paid plan makes room for more characters, and starts as soon as you’ve paid. Characters
-        with full minds have more to say, plan ahead and read people better than those with basic ones.
+        You can play for free. A paid plan makes room for more characters, and starts as soon as you’ve paid.
       </p>
       <Prices />
       <p>
