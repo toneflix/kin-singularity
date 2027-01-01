@@ -8,6 +8,7 @@ The pictures in `client/public/art` are rendered for this game in Blender, in th
   - `eyes-`, `nose-` and `iris-`: only what changes from the base.
   - `hair-`, `hathair-` and `beard`: plain grey, so the page can colour them in. `hathair-` is what still shows under a hat.
   - `top-`, `jacket-`, `scarf`, `cap` and the rest: clothes, also plain grey, with gaps where skin is in front.
+  - `jacket-raincoat` has its hood down. Umbrellas are drawn by `client/src/Umbrella.tsx`, and gloves only show from head to toe.
   - `<build>-…`: the same for a grown-up from head to toe, 285 by 460. `<build>-skin-` and `<build>-arms-` are what the clothes go over. `bodyhair-`, `bodyhathair-`, `bodycap` and `bodyglasses` fit every build.
 - `saltmere-day.webp` and `saltmere-night.webp`: the city, 1800 by 1125. Places on it are listed in `shared/src/places.ts`, so if the picture changes, those positions need to change too.
 
