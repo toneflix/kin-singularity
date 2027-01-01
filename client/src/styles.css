@@ -1790,65 +1790,124 @@ input::placeholder {
   gap: 8px;
   align-items: center;
 }
-.card.mine,
-.card.receipts {
+.card.mine {
   display: grid;
-  gap: 6px;
+  gap: 5px;
+  padding: 18px;
 }
 .mine h2 {
-  font-size: 21px;
+  font-size: 26px;
 }
 .mine .choices {
-  margin-top: 6px;
+  margin-top: 8px;
 }
-.offers,
-.card.offer,
-.minds {
+.usage {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 7px;
+  margin-top: 8px;
+  font-weight: 900;
+}
+.usage meter {
+  appearance: none;
+  flex: 1 0 100%;
+  height: 12px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--panel);
+  overflow: hidden;
+}
+.usage meter::-webkit-meter-inner-element,
+.usage meter::-webkit-meter-bar {
+  height: 100%;
+  border: 0;
+  background: none;
+}
+.usage meter::-webkit-meter-optimum-value {
+  border-radius: 6px;
+  background: var(--pri);
+}
+.usage meter::-moz-meter-bar {
+  border-radius: 6px;
+  background: var(--pri);
+}
+.periods {
+  display: flex;
+  gap: 5px;
+  justify-self: center;
+  align-self: center;
+  background: var(--panel2);
+  border: 3px solid var(--line);
+  border-radius: 20px;
+  padding: 5px;
+}
+.periods button {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0 8px;
+  min-height: 44px;
+  padding: 6px 16px;
+  border: 0;
+  border-radius: 13px;
+  background: none;
+  color: inherit;
+  font-weight: 900;
+}
+.periods [aria-pressed='true'] {
+  background: var(--pri);
+  color: var(--on);
+}
+.periods small {
+  color: inherit;
+}
+.offers {
   display: grid;
-  gap: 12px;
+  gap: 14px;
+}
+.card.offer {
+  display: grid;
+  align-content: start;
+  gap: 16px;
+  padding: 18px;
 }
 .card.best {
   border-color: var(--pri);
 }
+.offer h3 {
+  font-size: 20px;
+  margin: 0;
+}
 .offer .gets {
   display: grid;
-  gap: 6px;
+  gap: 11px;
 }
 .offer .gets li {
   display: flex;
-  gap: 9px;
-  align-items: center;
+  gap: 10px;
+  font-weight: 900;
 }
-.offer .options button {
-  background: var(--panel);
+.offer .gets .icon {
+  flex: none;
+  color: var(--pri);
 }
-.offer .options [aria-pressed='true'] {
-  background: var(--pri);
-  color: var(--on);
-}
-.offer .options button small {
+.offer .gets small {
   display: block;
-  color: inherit;
+  font-weight: 700;
 }
 .price {
   display: flex;
-  flex-wrap: wrap;
   align-items: baseline;
-  gap: 4px 7px;
+  gap: 7px;
 }
-.price strong {
-  font-size: 22px;
-}
-.price .chip {
-  margin-left: auto;
+.price strong,
+.card .price strong {
+  font: 800 34px Unbounded, Nunito, sans-serif;
+  letter-spacing: -0.02em;
 }
 .quote {
   display: grid;
   gap: 10px;
-}
-.minds {
-  gap: 7px;
-}
-.minds h3 {
-  margin: 0;
 }
