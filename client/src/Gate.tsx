@@ -41,7 +41,7 @@ function Night({ children }: { children: ReactNode }) {
       <img src="/art/saltmere-night.webp" alt="" />
       <div className="gate-box">
         <h1>Singularity Never</h1>
-        <p className="tagline">A whole other life, lived by people you look after.</p>
+        <p className="tagline">The singularity is real, it made you a watcher</p>
         {children}
       </div>
     </main>

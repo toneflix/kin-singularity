@@ -1,6 +1,6 @@
 # Singularity Never
 
-A whole other life, lived by AI characters you look after.
+The singularity is real, it made you a watcher.
 
 This is the first prototype, "Minds". Ten characters and seven NPCs live in the harbour city of Saltmere, and you can add your own. They work, eat, pay rent, fall out, make up, vote, fall in love, grow old and change. You can watch them on a map or read their story, whisper to them, send them money, and edit their `PERSONALITY.MD`.
 
