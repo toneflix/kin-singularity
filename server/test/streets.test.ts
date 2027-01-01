@@ -62,6 +62,27 @@ describe('streets', () => {
     expect(new Walk(streets.between(DOORS.docks, DOORS.sea, 'water')).length).toBeGreaterThan(20)
   })
 
+  it('only lets traffic come and go beyond the edge of the map', () => {
+    for (let i = 0; i < 200; i++) {
+      const way = streets.drive()
+
+      for (const end of [way[0]!, way.at(-1)!]) {
+        const { x } = pictured(end)
+
+        expect(x < -60 || x > CITY_WIDTH + 60).toBe(true)
+      }
+    }
+  })
+
+  it('sends passers-by from one building to another', () => {
+    for (let i = 0; i < 100; i++) {
+      const way = streets.outing()
+
+      for (const end of [way[0]!, way.at(-1)!])
+        expect(walls.some((w) => end.x > w.west && end.x < w.east && Math.abs(end.z - w.front) < 0.5)).toBe(true)
+    }
+  })
+
   it('keeps to the right', () => {
     const [east] = inLane([
       { x: 0, z: 2 },

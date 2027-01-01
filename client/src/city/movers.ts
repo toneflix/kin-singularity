@@ -16,6 +16,8 @@ export class Mover {
   age = 0
   /** Goes round and round instead of arriving. */
   endless = false
+  /** Comes from beyond the edge of the map, and leaves the same way. */
+  passing = false
   /** How long it's been standing still to let others by. */
   waited = 0
   at: Point
@@ -48,9 +50,9 @@ export class Mover {
     return { x: (this.ahead.x - this.at.x) / long, z: (this.ahead.z - this.at.z) / long }
   }
 
-  /** Fades in at the start and out at the end. */
+  /** Fades in at the start and out at the end, unless that's out of sight anyway. */
   get shown() {
-    if (this.endless) return 1
+    if (this.endless || this.passing) return 1
 
     return Math.min(1, this.age * 2, ((this.walk.length - this.gone) / this.speed) * 2 + 0.05)
   }

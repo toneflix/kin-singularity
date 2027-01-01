@@ -108,10 +108,6 @@ export class Paths {
     return on
   }
 
-  neighbours(of: number): readonly number[] {
-    return this.joined[of]!
-  }
-
   /** The shortest way from one spot to another, or nothing when there isn't one. */
   route(from: number, to: number): Point[] {
     const far = this.spots.map(() => Infinity)
@@ -159,6 +155,9 @@ const ACROSS = 48
 const DEEP = 36
 const COLUMNS = [-3, -2, -1, 0, 1, 2]
 const ROWS = [0, 1, 2, 3]
+
+/** The square, City Hall and the parks, by column and row. */
+const OPEN = ['0,0', '-1,2', '2,1', '-3,2']
 
 /** The tram's track, along the waterfront. */
 export const TRACK = { z: 6.3, from: -108, to: 104, stop: -32 }
@@ -345,28 +344,40 @@ export class Streets {
     )
   }
 
-  /** A random way to wander, ending where nothing leads on. */
-  wander(ground: Ground, length: number, random = Math.random): Point[] {
-    const paths = this[ground]
-    let at = Math.floor(random() * paths.spots.length)
-    let before = -1
-    let gone = 0
-    const way = [paths.spots[at]!]
+  /** A drive through the city that starts and ends beyond the edge of the picture. */
+  drive(random = Math.random): Point[] {
+    const pick = (from: readonly number[]) => from[Math.floor(random() * from.length)]!
+    const all = this.road.spots.map((_, i) => i)
+    const beyond = all.filter((i) => Math.abs(pictured(this.road.spots[i]!).x - CITY_WIDTH / 2) > CITY_WIDTH / 2 + 100)
+    const within = all.filter((i) => !beyond.includes(i))
 
-    while (gone < length) {
-      const on = paths.neighbours(at).filter((n) => n !== before)
+    for (;;) {
+      const [from, middle, to] = [pick(beyond), pick(within), pick(beyond)]
+      const [there, on] = [this.road.route(from, middle), this.road.route(middle, to)]
+      const way = [...there, ...on.slice(1)]
 
-      if (!on.length) break
-
-      const next = on[Math.floor(random() * on.length)]!
-
-      gone += gap(paths.spots[at]!, paths.spots[next]!)
-      before = at
-      at = next
-      way.push(paths.spots[at]!)
+      if (from !== to && new Set(way).size === way.length) return rounded(inLane(way), 4)
     }
+  }
 
-    return ground === 'road' ? rounded(inLane(way), 4) : rounded(way, 1)
+  /** A walk from one front door to another, sometimes by way of the waterfront or the square. */
+  outing(random = Math.random): Point[] {
+    const pick = <T>(from: readonly T[]) => from[Math.floor(random() * from.length)]!
+    const from = this.doorstep(random)
+    const to = this.doorstep(random)
+    const stop = random() < 0.35 ? DOORS[pick(['square', 'docks', 'pier', 'beach', 'boatyard'] as const)] : null
+
+    if (stop) return [...this.between(from, stop, 'foot'), ...this.between(stop, to, 'foot')]
+
+    return gap(from, to) < 30 ? this.outing(random) : this.between(from, to, 'foot')
+  }
+
+  /** Somewhere along the front of a random building. */
+  private doorstep(random: () => number): Point {
+    const fronts = ROWS.flatMap((j) => COLUMNS.filter((i) => !OPEN.includes(`${i},${j}`)).map((i) => ({ i, j })))
+    const { i, j } = fronts[Math.floor(random() * fronts.length)]!
+
+    return { x: i * ACROSS + (random() - 0.5) * 24, z: -2.6 - j * DEEP }
   }
 }
 

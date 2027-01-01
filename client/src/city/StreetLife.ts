@@ -80,11 +80,12 @@ interface Known {
 /** Everyone and everything on the move: characters on their way, passers-by, traffic, boats and the tram. */
 export class StreetLife {
   readonly travellers = new Map<string, Mover>()
-  passersBy: Mover[] = []
-  traffic: Mover[] = []
+  readonly passersBy: Mover[] = []
+  readonly traffic: Mover[] = []
   boats: Mover[] = []
   crawlers = new Map<string, Mover>()
   tram = 0
+  private started = false
   private readonly streets = new Streets()
   private readonly known = new Map<string, Known>()
   /** Babies being carried, and who has them. */
@@ -141,8 +142,9 @@ export class StreetLife {
 
     const busy = this.business(time, weather)
 
-    this.passersBy = this.refill(this.passersBy, Math.round(26 * busy), () => this.passerBy())
-    this.traffic = this.refill(this.traffic, Math.round(13 * busy), () => this.driver())
+    this.fill(this.passersBy, Math.round(26 * busy), () => this.passerBy())
+    this.fill(this.traffic, Math.round(13 * busy), () => this.driver())
+    this.started = true
     for (const mover of [...this.passersBy, ...this.traffic]) this.advance(mover, seconds)
 
     for (const mover of [...this.boats, ...this.crawlers.values()]) {
@@ -159,12 +161,16 @@ export class StreetLife {
     return hour * (isWet(weather) ? 0.6 : 1)
   }
 
-  private refill(movers: Mover[], most: number, make: () => Mover) {
-    const on = movers.filter((m) => !m.done)
+  /** Replaces whoever has left. The first time, everyone's already out and about. */
+  private fill(movers: Mover[], most: number, make: () => Mover) {
+    for (const mover of movers.filter((m) => m.done)) movers.splice(movers.indexOf(mover), 1)
 
-    if (on.length < most) on.push(make())
+    for (let tries = this.started ? 1 : most; tries && movers.length < most; tries--) {
+      const mover = make()
 
-    return on
+      if (!this.started) mover.step((Math.random() * 0.8 * mover.walk.length) / mover.speed)
+      if (!mover.vehicle || movers.every((o) => gap(o.at, mover.at) > 10)) movers.push(mover)
+    }
   }
 
   private advance(mover: Mover, seconds: number) {
@@ -253,35 +259,15 @@ export class StreetLife {
   }
 
   private passerBy() {
-    const who = stranger()
-    const walk = new Walk(this.streets.wander('foot', 90 + Math.random() * 120))
-    const mover = new Mover(walk, 1.3 + Math.random() * 0.5, who, 'walk')
-
-    mover.step((Math.random() * walk.length * 0.7) / mover.speed)
-    mover.age = 0
-
-    return mover
+    return new Mover(new Walk(this.streets.outing()), 1.3 + Math.random() * 0.5, stranger(), 'walk')
   }
 
   private driver() {
     const vehicle = pick(TRAFFIC)
-    const act = riderAct(vehicle)
-    let mover: Mover
+    const speed = SPEEDS[vehicle.split('-')[0] as Riding['model']] * (0.8 + Math.random() * 0.2)
+    const mover = new Mover(new Walk(this.streets.drive()), speed, this.rider(), riderAct(vehicle) ?? 'sit', vehicle)
 
-    do {
-      const walk = new Walk(this.streets.wander('road', 300))
-
-      mover = new Mover(
-        walk,
-        SPEEDS[vehicle.split('-')[0] as Riding['model']] * (0.8 + Math.random() * 0.2),
-        this.rider(),
-        act ?? 'sit',
-        vehicle,
-      )
-      mover.step((Math.random() * walk.length * 0.5) / mover.speed)
-    } while (this.traffic.some((o) => gap(o.at, mover.at) < 8))
-
-    mover.age = 0
+    mover.passing = true
 
     return mover
   }
