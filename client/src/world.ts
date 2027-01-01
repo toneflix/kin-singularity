@@ -4,6 +4,7 @@ import type {
   FromServer,
   HomeView,
   Methods,
+  NewLife,
   PersonDetail,
   PersonGlance,
   StoryEvent,
@@ -24,6 +25,8 @@ export interface World {
   homes: HomeView[] | null
   /** The character who has just been created. */
   born: string | null
+  /** A character to change, who couldn't arrive the first time. */
+  draft: NewLife | null
   /** The ways this handler can sign in, once they've asked. */
   methods: Methods | null
   /** No more old story to fetch. */
@@ -41,6 +44,7 @@ const EMPTY: World = {
   person: null,
   homes: null,
   born: null,
+  draft: null,
   methods: null,
   beginning: false,
 }
@@ -48,6 +52,8 @@ const EMPTY: World = {
 export interface Note {
   text: string
   bad: boolean
+  /** What it's an answer to. */
+  what: FromClient['t'] | null
   id: number
 }
 
@@ -59,7 +65,7 @@ export function useWorld(server: string, token: string) {
 
   const send = useCallback((m: FromClient) => {
     if (socket.current?.readyState !== WebSocket.OPEN)
-      return setNote({ text: 'You’re offline. Hang on while we reconnect.', bad: true, id: Date.now() })
+      return setNote({ text: 'You’re offline. Hang on while we reconnect.', bad: true, what: null, id: Date.now() })
     socket.current.send(JSON.stringify(m))
   }, [])
 
@@ -139,13 +145,15 @@ export function useWorld(server: string, token: string) {
             })
           case 'methods':
             return setWorld((w) => ({ ...w, methods: m.methods }))
+          case 'draft':
+            return setWorld((w) => ({ ...w, draft: m.life }))
           case 'born':
             setWorld((w) => ({ ...w, born: m.id }))
 
-            return setNote({ text: m.message, bad: false, id: Date.now() })
+            return setNote({ text: m.message, bad: false, what: null, id: Date.now() })
           case 'done':
           case 'sorry':
-            return setNote({ text: m.message, bad: m.t === 'sorry', id: Date.now() })
+            return setNote({ text: m.message, bad: m.t === 'sorry', what: m.t === 'done' ? m.what : null, id: Date.now() })
         }
       }
 

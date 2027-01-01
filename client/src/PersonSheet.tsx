@@ -8,11 +8,14 @@ import {
   WHISPER_MAX,
   pieceName,
   toMarkdown,
+  type AskView,
   type Change,
   type FromClient,
   type PersonDetail,
+  type PersonGlance,
 } from '@singularity/shared'
 import { useState, type FormEvent } from 'react'
+import { AskForm } from './Asks.tsx'
 import { Button, Face, NEEDS, Need, daysAgo, number } from './bits.tsx'
 import { Icon } from './icons.tsx'
 import { Figure } from './Portrait.tsx'
@@ -48,6 +51,9 @@ export function PersonBody({
   funds,
   slots,
   speed,
+  mine,
+  asks,
+  onAsks,
 }: {
   p: PersonDetail
   now: number
@@ -60,7 +66,12 @@ export function PersonBody({
   funds: number
   slots: number
   speed: number
+  /** Your living characters. */
+  mine: PersonGlance[]
+  asks: AskView[]
+  onAsks: () => void
 }) {
+  const theirs = p.kind === 'character' && p.alive && !p.yours && !p.free
   const tabs = !p.yours ? TABS.filter((t) => t.id === 'life' || t.id === 'people') : TABS
   const shown = tabs.some((t) => t.id === tab) ? tab : 'life'
 
@@ -97,6 +108,7 @@ export function PersonBody({
           </button>
         ))}
       </div>
+      {theirs && <AskForm key={p.id} p={p} mine={mine} asks={asks} send={send} onAsks={onAsks} />}
       {shown === 'life' && <Life p={p} send={send} star={star} onStar={onStar} funds={funds} slots={slots} />}
       {shown === 'mind' && <Mind key={p.id} p={p} now={now} send={send} />}
       {shown === 'people' && <Bonds p={p} onOpen={onOpen} />}
