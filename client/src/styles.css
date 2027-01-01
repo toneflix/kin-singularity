@@ -809,6 +809,14 @@ main {
   padding: 0 4px;
   font-size: 14px;
 }
+.tabs button:has(small) {
+  flex: auto;
+  white-space: nowrap;
+}
+.tabs button small {
+  color: inherit;
+  opacity: 0.75;
+}
 .tabs [aria-selected='true'] {
   background: var(--pri);
   color: var(--on);
@@ -1174,6 +1182,12 @@ input::placeholder {
 }
 .person-row span span {
   color: var(--mut);
+}
+.pager {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
 }
 .bar {
   height: 15px;

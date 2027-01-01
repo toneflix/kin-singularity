@@ -2,6 +2,7 @@ import type { Kinship } from './asks.ts'
 import type { Entry, EntryAnswer, Methods, Service } from './accounts.ts'
 import type { ContentSettings } from './content.ts'
 import type { NewLife } from './creation.ts'
+import type { PeoplePage, PeopleQuery } from './people.ts'
 import type { HomeView } from './property.ts'
 import type { VehicleView } from './vehicles.ts'
 import type { CityGlance, PersonDetail, PersonGlance, StoryEvent } from './types.ts'
@@ -19,6 +20,7 @@ export type FromClient =
   | { t: 'disconnect'; service: Service }
   | { t: 'content'; content: ContentSettings }
   | { t: 'open'; id: string | null }
+  | ({ t: 'people' } & PeopleQuery)
   | { t: 'homes' }
   | { t: 'vehicles' }
   /** Buys a vehicle from the showroom for a character. */
@@ -50,6 +52,7 @@ export type FromServer =
     }
   | { t: 'pulse'; people: PersonGlance[]; city: CityGlance; events: StoryEvent[] }
   | { t: 'person'; person: PersonDetail }
+  | { t: 'people'; page: PeoplePage }
   | { t: 'homes'; homes: HomeView[] }
   | { t: 'vehicles'; vehicles: VehicleView[] }
   | { t: 'older'; events: StoryEvent[] }

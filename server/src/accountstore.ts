@@ -45,6 +45,8 @@ export interface AccountStore {
   /** The services someone has connected. */
   servicesOf(id: string): Promise<string[]>
   get(id: string): Promise<Handler | null>
+  /** The names of these handlers, by id. */
+  namesOf(ids: string[]): Promise<Map<string, string>>
   /** Gives an address to someone who doesn't have one, unless it's somebody else's. */
   giveEmail(id: string, email: string): Promise<void>
   setContent(id: string, content: ContentSettings): Promise<void>
@@ -137,6 +139,12 @@ class FileAccounts implements AccountStore {
     return this.handlers.find((h) => h.id === id) ?? null
   }
 
+  async namesOf(ids: string[]) {
+    const wanted = new Set(ids)
+
+    return new Map(this.handlers.filter((h) => wanted.has(h.id)).map((h) => [h.id, h.name]))
+  }
+
   async giveEmail(id: string, email: string) {
     const handler = this.handlers.find((h) => h.id === id)
 
@@ -220,6 +228,7 @@ alter table handlers add column if not exists content jsonb;
 create index if not exists handler_sessions_by_handler on handler_sessions (handler);
 create index if not exists handler_sessions_by_expiry on handler_sessions (expires);`
 
+const NAMES_AT_ONCE = 500
 const COLUMNS = 'id, name, key, email, password, recovery'
 const EVERYTHING = `${COLUMNS}, content`
 
@@ -304,6 +313,21 @@ class PostgresAccounts implements AccountStore {
 
   get(id: string) {
     return this.one('id = $1', [id])
+  }
+
+  async namesOf(ids: string[]) {
+    const names = new Map<string, string>()
+
+    for (let i = 0; i < ids.length; i += NAMES_AT_ONCE) {
+      const { rows } = await this.pool.query<{ id: string; name: string }>(
+        'select id, name from handlers where id = any($1)',
+        [ids.slice(i, i + NAMES_AT_ONCE)],
+      )
+
+      for (const { id, name } of rows) names.set(id, name)
+    }
+
+    return names
   }
 
   async giveEmail(id: string, email: string) {
