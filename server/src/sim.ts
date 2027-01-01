@@ -6,6 +6,8 @@ import { JOBS, SUITS } from './jobs.ts'
 
 import { PersonFactory } from './seed.ts'
 
+import { Spirits } from './spirits.ts'
+
 import { Standing } from './standing.ts'
 
 import { Wardrobe } from './wardrobe.ts'
@@ -82,12 +84,14 @@ export class Simulation {
   readonly fending: Fending
   readonly wardrobe: Wardrobe
   readonly standing: Standing
+  readonly spirits: Spirits
 
   constructor(city: City) {
     this.city = city
     this.fending = new Fending(city, this)
     this.wardrobe = new Wardrobe(city)
     this.standing = new Standing(city, this.wardrobe)
+    this.spirits = new Spirits(city)
 
     for (const p of city.living()) this.wardrobe.settle(p)
     for (const p of city.living()) this.standing.start(p)
@@ -135,6 +139,7 @@ export class Simulation {
     n.company = clamp(n.company + (company ? 2.2 : asleep ? -0.8 : -2.4) * h, 0, 100)
 
     n.calm = clamp(n.calm + this.calmChange(p) * h, 0, 100)
+    this.spirits.live(p, h)
 
     const starving = n.food < 4
 
@@ -463,6 +468,7 @@ export class Simulation {
 
     p.overdueRent = Math.min(due, RENT * 6)
     p.needs.calm = clamp(p.needs.calm - 25, 0, 100)
+    this.spirits.move(p, -10)
     this.city.remember(
       p,
       `I couldn’t pay the rent. I owe ${p.overdueRent} now.`,
@@ -602,6 +608,7 @@ export class Simulation {
         ]),
       )
       o.needs.calm = clamp(o.needs.calm - 40, 0, 100)
+      this.spirits.move(o, -o.relationships[p.id]!.closeness / 3)
       o.nextMoment = this.w.time + 30
     }
 

@@ -128,6 +128,7 @@ export class Views {
       whispersLeft: p.whispers.day === realDay(this.ai.now()) ? WHISPERS_PER_DAY - p.whispers.used : WHISPERS_PER_DAY,
       skills: p.skills ?? [],
       wardrobe: p.wardrobe ?? [],
+      spirits: this.game.simulation.spirits.view(p),
       standing: this.game.simulation.standing.view(p),
       trust: p.trust ? { amount: this.city.balance(trustOf(p.id)), found: p.trust.found } : null,
     }

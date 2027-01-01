@@ -22,6 +22,7 @@ import type { Choice, Decisions, Option } from './moments.ts'
 
 import { howTheyTalk } from './voices.ts'
 
+import { Spirits } from './spirits.ts'
 import { Standing } from './standing.ts'
 import { Wardrobe } from './wardrobe.ts'
 
@@ -154,6 +155,7 @@ export class Mind {
   private readonly city: City
   private readonly wardrobe: Wardrobe
   private readonly standing: Standing
+  private readonly spirits: Spirits
 
   private readonly decisions: Decisions
 
@@ -167,6 +169,7 @@ export class Mind {
     this.decisions = decisions
     this.wardrobe = wardrobe
     this.standing = standing
+    this.spirits = new Spirits(city)
   }
 
   private get w() {
@@ -269,9 +272,10 @@ export class Mind {
         const r = p.relationships[id]
 
         const standing = this.w.people[id] ? this.standing.ofThem(p, this.w.people[id]) : ''
+        const spirits = this.w.people[id] ? this.spirits.ofThem(p, this.w.people[id]) : ''
         const wearing = notices && here.includes(id) ? this.wardrobe.describe(this.w.people[id]!) : ''
 
-        return `${this.city.nameOf(id)}: ${r?.label ?? 'someone you barely know'}${r?.note ? `. ${r.note}` : ''}${r?.because ? `. You haven’t forgotten: ${r.because}` : ''} (closeness ${r?.closeness ?? 0} of 100)${standing ? `, ${standing}` : ''}${wearing ? `, wearing ${wearing}` : ''}`
+        return `${this.city.nameOf(id)}: ${r?.label ?? 'someone you barely know'}${r?.note ? `. ${r.note}` : ''}${r?.because ? `. You haven’t forgotten: ${r.because}` : ''} (closeness ${r?.closeness ?? 0} of 100)${standing ? `, ${standing}` : ''}${spirits ? `, ${spirits}` : ''}${wearing ? `, wearing ${wearing}` : ''}`
       })
 
     const n = p.needs
@@ -283,6 +287,7 @@ export class Mind {
       this.standing.ofYou(p),
       `It's ${weekday(this.w.time)}, ${clockText(this.w.time)}. You're at ${PLACES[p.place].name}: ${p.doing.text.toLowerCase()}.`,
       `You feel ${level(n.food, ['starving', 'a bit hungry', 'fed'])}, ${level(n.rest, ['exhausted', 'tired', 'rested'])}, ${level(n.company, ['lonely', 'a little alone', 'good about people'])}, ${level(n.calm, ['overwhelmed', 'uneasy', 'calm'])}.`,
+      this.spirits.ofYou(p),
       `Money: ${this.city.balance(bankOf(p.id))} in the bank, ${this.city.balance(cashOf(p.id))} in your pocket.${p.overdueRent ? ` You owe ${p.overdueRent} rent.` : ''}`,
       ...this.w.debts
         .filter((d) => d.from === p.id || d.to === p.id)

@@ -2,6 +2,7 @@ import type { PlaceId } from './places.ts'
 import type { Outfit, Owned } from './clothes.ts'
 import type { Look, Skill } from './creation.ts'
 import type { Personality } from './personality.ts'
+import type { SpiritsId } from './spirits.ts'
 import type { StandingView } from './standing.ts'
 
 /** "npc" runs on code alone. "smart_npc" uses AI. "character" belongs to a handler and uses AI. */
@@ -128,6 +129,8 @@ export interface PersonDetail extends PersonGlance {
   whispersLeft: number
   skills: Skill[]
   wardrobe: Owned[]
+  /** How they’ve been feeling lately. Babies don’t have one. */
+  spirits: SpiritsId | null
   /** What the town makes of them. Children aren't judged. */
   standing: StandingView | null
   /** What’s left in a hidden trust fund, and whether anyone has found it. */

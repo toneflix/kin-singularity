@@ -883,6 +883,8 @@ export class Decisions {
           [act.to],
           sore ? `${other!.name} and I bring out the worst in each other.` : undefined,
         )
+        if (sore) for (const x of [p, other!]) this.simulation.spirits.move(x, -6)
+
         this.city.remember(
           other!,
           `${p.name} answered me:${quote || ' with a shrug.'}`,
@@ -898,6 +900,7 @@ export class Decisions {
           ] as const) {
             relate(a, b.id).label = 'ex'
             a.needs.calm = clamp(a.needs.calm - 40, 0, 100)
+            this.simulation.spirits.move(a, -20)
             this.city.remember(a, `${b.name} and I are over.`, 9, [b.id], 'I can be on my own. I’ve done it before.')
           }
 
@@ -1387,6 +1390,8 @@ export class Decisions {
 
       return true
     }
+
+    this.simulation.spirits.move(p, -15)
 
     const fine = Math.min(30, this.city.moneyOf(p.id))
 
