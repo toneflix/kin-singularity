@@ -41,7 +41,10 @@ export function Night({ children }: { children: ReactNode }) {
     <main className="gate">
       <img src="/art/saltmere-night.webp" alt="" />
       <div className="gate-box">
-        <h1>Kin Singularity</h1>
+        <h1>
+          <img src="/logo.svg" alt="" />
+          Kin Singularity
+        </h1>
         <p className="tagline">The singularity is real, it made you a watcher</p>
         {children}
         <SiteLinks />
