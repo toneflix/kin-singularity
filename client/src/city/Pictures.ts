@@ -5,7 +5,7 @@ type Box = [number, number, number, number, number]
 type Sheet = HTMLCanvasElement | HTMLImageElement
 
 export type Body = 'soft' | 'strong' | 'child' | 'baby'
-export type Act = 'stand' | 'walk' | 'run' | 'ride' | 'scoot' | 'sit' | 'carry' | 'crawl'
+export type Act = 'stand' | 'walk' | 'run' | 'ride' | 'scoot' | 'sit' | 'carry' | 'crawl' | 'mount' | 'board'
 
 /** One picture in the stack. Anything with a colour is drawn in plain grey, then coloured in. */
 export interface Layer {
@@ -42,12 +42,18 @@ const ACTS: Record<Act, { sheet: string; from: number; frames: number }> = {
   sit: { sheet: 'ride', from: 7, frames: 1 },
   carry: { sheet: 'carry', from: 0, frames: 6 },
   crawl: { sheet: 'crawl', from: 0, frames: 8 },
+  mount: { sheet: 'on', from: 0, frames: 5 },
+  board: { sheet: 'on', from: 5, frames: 5 },
 }
 
 const boxes = sizes.people as unknown as Record<Body, Record<string, Box>>
 const strides = sizes.strides as unknown as Record<Body, Partial<Record<Act, number>>>
 const vehicles = sizes.vehicles as unknown as Record<string, [number, number, number, number, number]>
+const doors = sizes.doors as unknown as typeof vehicles
 const tram = sizes.tram as unknown as { w: number; h: number; at: [number, number, number][] }
+
+/** The sides that cars are drawn from with a door open. */
+const OPENED = [13, 14, 15, 16, 17, 18, 19, 29, 30, 31, 0, 1, 2, 3]
 
 /** How dark to draw things, from day to night. */
 const SHADES = ['#ffffff', '#d8dae8', '#b8bcd3', '#9ea3c3', '#8b91b5']
@@ -142,6 +148,20 @@ export class Pictures {
     const from: Cut['from'] = [(turn % 8) * w, Math.floor(turn / 8) * h, w, h]
 
     return { ...this.shaded(name + turn, image, from, night), foot: [x, y], metre }
+  }
+
+  /** A car with the door nearest us half open (1) or wide open (2). Only drawn facing roughly east or west. */
+  open(name: string, turn: number, door: number, night: number): Cut | null {
+    const size = doors[name]
+    const image = this.sheet(`${name}-door`)
+    const column = OPENED.indexOf(turn)
+
+    if (!size || !image || column < 0) return null
+
+    const [w, h, x, y, metre] = size
+    const from: Cut['from'] = [(column % 7) * w, (Math.floor(column / 7) + (door - 1) * 2) * h, w, h]
+
+    return { ...this.shaded(`${name}-door${door}${turn}`, image, from, night), foot: [x, y], metre }
   }
 
   /** The tram at the nearest drawn spot, with how far along the track that is and its corner on the city picture. */

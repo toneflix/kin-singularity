@@ -68,7 +68,11 @@ it('has everyone, and everything they wear, from every side of the street', () =
   const worn = (['top', 'bottom', 'jacket', 'hat', 'bag'] as const).flatMap(named)
   const hair = LOOKS.hair.filter((h) => h !== 'none').map((h) => `hair-${h}`)
   const parts = [...worn, ...hair, ...LOOKS.skin.map((s) => `skin-${s}`), 'shoes-trainers', 'shoes-boots', 'scarf']
-  const sheets = { child: ['walk', 'ride'], soft: ['walk', 'ride', 'carry'], strong: ['walk', 'ride', 'carry'] }
+  const sheets = {
+    child: ['walk', 'ride', 'on'],
+    soft: ['walk', 'ride', 'carry', 'on'],
+    strong: ['walk', 'ride', 'carry', 'on'],
+  }
   const grown = Object.entries(sheets).flatMap(([body, all]) =>
     all.flatMap((sheet) => parts.map((part) => `${body}/${sheet}-${part}`)),
   )
@@ -77,9 +81,12 @@ it('has everyone, and everything they wear, from every side of the street', () =
   expect(missing([...grown, ...babies].map((name) => `../street/${name}`))).toEqual([])
 })
 
-it('has every vehicle from every side of the street', () => {
+it('has every vehicle from every side of the street, and every car with its door open', () => {
   const names = Object.entries(VEHICLES).flatMap(([model, { colours }]) =>
-    colours.map((c) => `../street/${model}-${c}`),
+    colours.flatMap((c) => [
+      `../street/${model}-${c}`,
+      ...(/runabout|tourer|taxi/.test(model) ? [`../street/${model}-${c}-door`] : []),
+    ]),
   )
 
   expect(missing([...names, '../street/tram'])).toEqual([])

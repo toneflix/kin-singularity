@@ -1,7 +1,7 @@
 import { TRACK, isWet, pictured, type Point, type Weather } from '@singularity/shared'
 import type { Hiding } from './Hiding.ts'
-import { LARGER, type Mover } from './movers.ts'
-import type { Cut, Pictures } from './Pictures.ts'
+import { LARGER, type Boarding, type Mover, type Parked, type Placed } from './movers.ts'
+import type { Act, Cut, Dressed, Pictures } from './Pictures.ts'
 import type { StreetLife } from './StreetLife.ts'
 
 export interface Look {
@@ -16,7 +16,11 @@ const SHADOW: Point = { x: 0.64, z: -0.68 }
 /** How much of a seated person shows above the side of what they're in, in pixels of their picture. */
 const LAP = 74
 
-const SEAT = { child: 0.76, grown: 1 }
+/** Children ride a smaller bicycle. */
+const SMALL = 0.76
+
+/** Nobody can be seen inside these. */
+const CLOSED = /runabout|taxi/
 
 /** Draws the moving city on top of its picture. */
 export class Painter {
@@ -44,15 +48,13 @@ export class Painter {
     const top = -view.y / view.zoom - 40
     const right = left + pen.canvas.width / scale + 80
     const bottom = top + pen.canvas.height / scale + 80
-    const movers = [
-      ...life.passersBy,
-      ...life.traffic,
-      ...life.boats,
-      ...life.crawlers.values(),
-      ...life.travellers.values(),
+    const all: [Placed, () => void][] = [
+      ...life.movers.map((m): [Placed, () => void] => [m, () => this.mover(m)]),
+      ...life.hailing.map((h): [Placed, () => void] => [h, () => this.person(h, h.who, 'stand', 0)]),
+      ...life.standing.map((p): [Placed, () => void] => [p, () => this.parked(p, life.boarding)]),
     ]
-    const drawn = movers
-      .map((mover) => ({ on: pictured(mover.at), draw: () => this.mover(mover) }))
+    const drawn = all
+      .map(([placed, draw]) => ({ on: pictured(placed.at), draw }))
       .filter(({ on }) => on.x > left && on.x < right && on.y > top && on.y < bottom)
 
     drawn.push({ on: pictured({ x: life.tram, z: TRACK.z }), draw: () => this.tram(life.tram) })
@@ -64,54 +66,105 @@ export class Painter {
   }
 
   private mover(mover: Mover) {
-    const { pen, night } = this
-    const { at, vehicle } = mover
-    const on = pictured(at)
-    const metre = on.metre * LARGER
-    const closed = vehicle && /runabout|taxi/.test(vehicle)
-    const who = closed ? null : mover.who
-    const side = mover.side(who || !vehicle ? 8 : 32)
-    const reach = vehicle ? 5.5 * metre : 2.4 * metre
+    const { vehicle, who } = mover
 
-    this.hiding.cut(pen, [at], [on.x - reach, on.y - reach, on.x + reach, on.y + reach / 2])
-    pen.globalAlpha = Math.max(0, mover.shown)
+    if (!vehicle) {
+      if (!who) return
 
-    const small = who?.body === 'child' ? SEAT.child : SEAT.grown
+      const round = this.pictures.stride(who.body, mover.act) * who.size * LARGER
+      const waiting = mover.waited > 0
 
-    if (vehicle) {
-      const turn = who ? side * 4 - 8 : side - 8
-      const cut = this.pictures.vehicle(vehicle, (turn + 32) % 32, night)
-
-      if (mover.afloat) this.wake(mover, on.metre)
-      else if (night > 0.3 && !vehicle.startsWith('bicycle')) this.headlight(mover, on.metre)
-      if (cut) this.stamp(cut, on.x, on.y, (metre * small) / cut.metre)
+      return this.person(mover, who, waiting ? 'stand' : mover.act, waiting ? 0 : (mover.gone / round) % 1)
     }
 
-    if (!who) return
+    const rider = CLOSED.test(vehicle) ? null : who
+    const on = this.behind(mover, 5.5)
 
-    const size = vehicle ? metre : metre * who.size
-    const round = mover.act === 'ride' ? 4.5 : this.pictures.stride(who.body, mover.act) * who.size * LARGER
-    const waiting = mover.waited > 0 && !vehicle
-    const cut = this.pictures.person(
-      who,
-      waiting ? 'stand' : mover.act,
-      waiting ? 0 : (mover.gone / round) % 1,
-      side,
-      night,
-    )
+    if (mover.afloat) this.wake(mover, on.metre)
+    else if (this.night > 0.3 && !vehicle.startsWith('bicycle')) this.headlight(mover, on.metre)
+
+    this.vehicle(mover, vehicle, rider?.body === 'child')
+    if (rider) this.seated(mover, rider, mover.act, (mover.gone / 4.5) % 1)
+  }
+
+  /** Something parked, with whoever's getting in or out of it. */
+  private parked(parked: Parked, boarding: readonly Boarding[]) {
+    const { vehicle, who } = parked
+    const getting = boarding.find((b) => b.parked === parked)
+
+    this.behind(parked, 5.5)
+    if (getting && !getting.nearer) this.boarding(getting)
+
+    this.vehicle(parked, vehicle, parked.small, parked.door)
+    if (who) this.seated(parked, who, 'sit', 0)
+    if (getting?.nearer) this.boarding(getting)
+  }
+
+  private boarding(getting: Boarding) {
+    const { who, seated, act, parked } = getting
+    const on = pictured(getting.at)
+    const metre = on.metre * LARGER
+    const cut =
+      seated <= 0
+        ? this.pictures.person(who, 'stand', 0, getting.side(8), this.night)
+        : this.pictures.person(who, act, Math.min(0.99, seated), getting.side(8), this.night)
 
     if (!cut) return
 
-    if (mover.act === 'sit') {
-      const [x, y, w] = cut.from
+    // Once they're in, the side of the car or boat hides their legs.
+    if (act === 'board' && seated > 0.6) cut.from = [cut.from[0], cut.from[1], cut.from[2], LAP]
 
-      cut.from = [x, y, w, LAP]
-    }
+    this.pen.globalAlpha = Math.max(0, parked.shown * getting.shown)
+    this.stamp(cut, on.x, on.y, metre / cut.metre)
+  }
 
-    if (!vehicle && !this.wet) this.shadow(cut, at, on.metre, size / cut.metre)
+  /** Keeps to what isn't hidden by something closer, and gives its spot on the picture. */
+  private behind(placed: Placed, reach: number) {
+    const on = pictured(placed.at)
+    const by = reach * on.metre * LARGER
+
+    this.hiding.cut(this.pen, [placed.at], [on.x - by, on.y - by, on.x + by, on.y + by / 2])
+    this.pen.globalAlpha = Math.max(0, placed.shown)
+
+    return on
+  }
+
+  /** Bikes turn with their riders, who are only drawn from eight sides. */
+  private vehicle(placed: Placed, vehicle: string, small: boolean, door = 0) {
+    const on = pictured(placed.at)
+    const turn = ((/bicycle|scooter/.test(vehicle) ? placed.side(8) * 4 - 8 : placed.side(32) - 8) + 32) % 32
+    const open = door ? this.pictures.open(vehicle, turn, door, this.night) : null
+    const cut = open ?? this.pictures.vehicle(vehicle, turn, this.night)
+    const size = small && vehicle.startsWith('bicycle') ? SMALL : 1
+
+    if (cut) this.stamp(cut, on.x, on.y, (on.metre * LARGER * size) / cut.metre)
+  }
+
+  private seated(placed: Placed, who: Dressed, act: Act, phase: number) {
+    const on = pictured(placed.at)
+    const cut = this.pictures.person(who, act, phase, placed.side(8), this.night)
+
+    if (!cut) return
+
+    if (act === 'sit') cut.from = [cut.from[0], cut.from[1], cut.from[2], LAP]
+
+    this.stamp(cut, on.x, on.y, (on.metre * LARGER) / cut.metre)
+  }
+
+  private person(placed: Placed, who: Dressed, act: Act, phase: number) {
+    const on = this.behind(placed, 2.4)
+    const size = on.metre * LARGER * who.size
+    const cut = this.pictures.person(who, act, phase, placed.side(8), this.night)
+
+    if (!cut) return
+
+    if (!this.wet) this.shadow(cut, placed.at, on.metre, size / cut.metre)
     this.stamp(cut, on.x, on.y, size / cut.metre)
-    if (this.wet && who.umbrella && !vehicle)
-      this.umbrella(who.umbrella, on.x, on.y - size * (who.body === 'child' ? 1.15 : 1.62), size)
+    if (this.wet && who.umbrella) {
+      const tall = who.body === 'child' ? 1.15 : 1.62
+
+      this.umbrella(who.umbrella, on.x, on.y - size * tall, size)
+    }
   }
 
   private tram(x: number) {

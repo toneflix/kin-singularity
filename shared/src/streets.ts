@@ -108,8 +108,13 @@ export class Paths {
     return on
   }
 
-  /** The shortest way from one spot to another, or nothing when there isn't one. */
-  route(from: number, to: number): Point[] {
+  /** The next spot along from this one, heading east (1) or west (-1). */
+  along(from: number, way: number) {
+    return this.joined[from]!.find((n) => (this.spots[n]!.x - this.spots[from]!.x) * way > 0.1)
+  }
+
+  /** The shortest way from one spot to another, or nothing when there isn't one. `not` is a spot it can't set off towards. */
+  route(from: number, to: number, not = -1): Point[] {
     const far = this.spots.map(() => Infinity)
     const before = this.spots.map(() => -1)
     const open = new Set([from])
@@ -124,6 +129,8 @@ export class Paths {
       open.delete(next)
 
       for (const other of this.joined[next]!) {
+        if (next === from && other === not) continue
+
         const then = far[next]! + gap(this.spots[next]!, this.spots[other]!)
 
         if (then >= far[other]!) continue
@@ -142,6 +149,14 @@ export class Paths {
 
     return way
   }
+}
+
+const shortest = (ways: readonly Point[][]) =>
+  ways.filter((w) => w.length > 1).reduce((a, b) => (new Walk(b).length < new Walk(a).length ? b : a))
+
+/** Whether a spot is just a point along a straight line. */
+function straight(a: Point | undefined, at: Point, b: Point | undefined) {
+  return !!a && !!b && Math.abs(gap(a, at) + gap(at, b) - gap(a, b)) < 0.001
 }
 
 function nearest(at: Point, a: Point, b: Point): Point {
@@ -258,16 +273,6 @@ function roads() {
   return paths
 }
 
-/** Out from the end of each pier to the open water. */
-function water() {
-  const paths = new Paths()
-  const sea = paths.spot(DOORS.sea.x, DOORS.sea.z)
-
-  for (const x of [-62, -20, 26, 70]) paths.join(paths.spot(x + 7, 46), paths.spot(x + 7, 52), sea)
-
-  return paths
-}
-
 /** Keeps to the right-hand side of the road, as everyone in Saltmere does. */
 export function inLane(way: readonly Point[], off = 1.9): Point[] {
   const right = (a: Point, b: Point): Point => {
@@ -324,23 +329,136 @@ export function rounded(way: readonly Point[], by: number): Point[] {
   return out.filter((at, i) => !i || gap(at, out[i - 1]!) > 0.01)
 }
 
-export type Ground = 'foot' | 'road' | 'water'
+/** Somewhere a vehicle stands, and a point a metre ahead of it. */
+export interface Bay extends Point {
+  heading: Point
+}
+
+export type Parks = 'car' | 'bike' | 'boat'
+
+/** How far apart things park, and how far from the middle of the nearest road. */
+const PARKING: Record<Exclude<Parks, 'boat'>, { apart: number; kerb: number }> = {
+  car: { apart: 8.5, kerb: -2.75 },
+  bike: { apart: 1.7, kerb: -3.5 },
+}
+
+/** Where boats tie up: at the end of each pier, then alongside whatever's there. */
+const MOORINGS: Point[] = [45.7, 48.3].flatMap((z) => [-18.5, 26.7, 70.2].map((x) => ({ x, z })))
+
+/** Where boats wait out on the water. */
+const ANCHORS: Point[] = [
+  { x: 11.5, z: 56 },
+  { x: 20, z: 60 },
+  { x: 2, z: 61 },
+  { x: -8, z: 56 },
+]
 
 /** Finds the way between any two spots in Saltmere. */
 export class Streets {
   readonly foot = footpaths()
   readonly road = roads()
-  readonly water = water()
 
-  between(from: Point, to: Point, ground: Ground): Point[] {
-    const paths = this[ground]
-    const way = paths.route(paths.enter(from), paths.enter(to))
-
-    if (ground === 'road') return rounded(inLane(way), 4)
+  /** The way on foot. */
+  between(from: Point, to: Point): Point[] {
+    const way = this.foot.route(this.foot.enter(from), this.foot.enter(to))
 
     return rounded(
-      ground === 'foot' ? [from, ...way, to].filter((at, i, all) => !i || gap(at, all[i - 1]!) > 0.01) : way,
-      ground === 'foot' ? 1 : 6,
+      [from, ...way, to].filter((at, i, all) => !i || gap(at, all[i - 1]!) > 0.01),
+      1,
+    )
+  }
+
+  /** The free spot closest to a place's door, at the kerb, at the end of a pier or out at sea. */
+  bay(place: PlaceId, parks: Parks, taken: readonly Point[]): Bay {
+    const door = DOORS[place]
+
+    if (parks === 'boat') {
+      const spots = place === 'sea' ? ANCHORS : MOORINGS
+      const free = spots.filter((s) => taken.every((t) => gap(t, s) > 2.4))
+      const inner = free.filter((s) => s.z === free[0]!.z)
+      const near = place !== 'sea' && free.length ? inner : free.length ? free : spots
+      const spot = near.reduce((a, b) => (gap(b, door) < gap(a, door) ? b : a))
+
+      return { ...spot, heading: { x: spot.x > DOORS.sea.x ? -1 : 1, z: 0 } }
+    }
+
+    const { apart, kerb } = PARKING[parks]
+    const z = kerb + 2 - DEEP * Math.max(0, Math.round((-2.3 - door.z) / DEEP))
+    const beside = taken.filter((t) => Math.abs(t.z - z) < 2)
+    const near = (x: number) =>
+      Math.abs(x - door.x) + (beside.every((t) => Math.abs(t.x - x) >= (t.z === z ? apart : 5.5)) ? 0 : 1000)
+    const spots = COLUMNS.flatMap((i) => Array.from({ length: 31 }, (_, n) => i * ACROSS - 15 + n))
+
+    return { x: spots.reduce((a, b) => (near(b) < near(a) ? b : a)), z, heading: { x: 1, z: 0 } }
+  }
+
+  /** Pulls out from one kerb and in at another, without turning round in the road. */
+  ride(from: Bay, to: Point): Point[] {
+    const end = this.road.enter(to)
+    const start = this.road.enter(from)
+    const next = this.road.along(start, from.heading.x)!
+    const way = [this.road.spots[start]!, ...this.road.route(next, end, start)]
+
+    return this.pulling(way, from, to)
+  }
+
+  /** From beyond the edge of the map to a kerb. */
+  arrive(to: Point): Point[] {
+    const end = this.road.enter(to)
+    const ways = this.beyond().map((from) => this.road.route(from, end))
+
+    return this.pulling(shortest(ways), null, to)
+  }
+
+  /** From a kerb to beyond the edge of the map. */
+  leave(from: Bay): Point[] {
+    const start = this.road.enter(from)
+    const next = this.road.along(start, from.heading.x)!
+    const ways = this.beyond().map((to) => [this.road.spots[start]!, ...this.road.route(next, to, start)])
+
+    return this.pulling(shortest(ways), from, null)
+  }
+
+  /** Across the water, turning on the way out and coming alongside at the end. */
+  sail(from: Bay, to: Bay): Point[] {
+    const out = { x: from.x + from.heading.x * 5, z: from.z + from.heading.z * 5 + 1.5 }
+    const side = Math.sign(out.x - to.x) || 1
+
+    return rounded([from, out, { x: to.x + side * 7, z: to.z + 2.5 }, to], 4)
+  }
+
+  private beyond() {
+    return this.road.spots.flatMap((s, i) =>
+      Math.abs(pictured(s).x - CITY_WIDTH / 2) > CITY_WIDTH / 2 + 100 ? [i] : [],
+    )
+  }
+
+  /** Keeps to the lane between one kerb and another. */
+  private pulling(middle: readonly Point[], from: Point | null, to: Point | null) {
+    const way = inLane(middle.filter((at, i) => !straight(middle[i - 1], at, middle[i + 1])))
+    const [first, second] = [way[0]!, way[1]!]
+    const [before, last] = [way.at(-2)!, way.at(-1)!]
+
+    if (from && to && way.length === 2 && gap(first, last) < 20) return [from, to]
+
+    const short = way.length === 2 ? 0.45 : 0.8
+    const level = (at: Point, toward: Point, by: number) => ({
+      x: at.x + Math.sign(toward.x - at.x) * Math.min(by, gap(at, toward) / 5),
+      z: at.z,
+    })
+    const part = (a: Point, b: Point) => {
+      const share = Math.min(10 / (gap(a, b) || 1), short)
+
+      return { x: a.x + (b.x - a.x) * share, z: a.z + (b.z - a.z) * share }
+    }
+
+    return rounded(
+      [
+        ...(from ? [from, level(from, second, 1.5), part(first, second)] : [first]),
+        ...way.slice(1, -1),
+        ...(to ? [part(last, before), level(to, before, 2.5), to] : [last]),
+      ],
+      3.5,
     )
   }
 
@@ -348,7 +466,7 @@ export class Streets {
   drive(random = Math.random): Point[] {
     const pick = (from: readonly number[]) => from[Math.floor(random() * from.length)]!
     const all = this.road.spots.map((_, i) => i)
-    const beyond = all.filter((i) => Math.abs(pictured(this.road.spots[i]!).x - CITY_WIDTH / 2) > CITY_WIDTH / 2 + 100)
+    const beyond = this.beyond()
     const within = all.filter((i) => !beyond.includes(i))
 
     for (;;) {
@@ -367,9 +485,9 @@ export class Streets {
     const to = this.doorstep(random)
     const stop = random() < 0.35 ? DOORS[pick(['square', 'docks', 'pier', 'beach', 'boatyard'] as const)] : null
 
-    if (stop) return [...this.between(from, stop, 'foot'), ...this.between(stop, to, 'foot')]
+    if (stop) return [...this.between(from, stop), ...this.between(stop, to)]
 
-    return gap(from, to) < 30 ? this.outing(random) : this.between(from, to, 'foot')
+    return gap(from, to) < 30 ? this.outing(random) : this.between(from, to)
   }
 
   /** Somewhere along the front of a random building. */

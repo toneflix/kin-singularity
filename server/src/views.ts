@@ -132,7 +132,7 @@ export class Views {
       exposure: p.alive ? this.game.simulation.weather.exposure(p) : null,
       alone: p.alone ? { until: this.game.untilLost(p) } : null,
       single: !Object.values(p.relationships).some((r) => r.label === 'partner' && this.w.people[r.id]?.alive),
-      riding: p.alive && p.doing.what !== 'sleep' ? (p.riding ?? null) : null,
+      riding: p.alive ? (p.riding ?? null) : null,
     }
   }
 
