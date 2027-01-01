@@ -404,7 +404,7 @@ describe('paying', () => {
       key: 'FLWPUBK_TEST-1',
       email: 'kofi@x.test',
       amount: 76.8,
-      about: 'Household for 12 months',
+      about: 'Household for a year',
       currency: 'USD',
       app: 'kin-singularity',
     })
