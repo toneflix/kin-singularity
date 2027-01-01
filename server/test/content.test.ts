@@ -8,8 +8,10 @@ import { openAccountStore } from '../src/accountstore.ts'
 import { readConfig } from '../src/config.ts'
 import { makeGame, play } from './fake.ts'
 
+const EVERYTHING: ContentSettings = { violence: 'graphic', swearing: 'strong', slurs: 'shown', harm: 'warn' }
+
 const seen = (text: string, some: Partial<ContentSettings> = {}) =>
-  new ContentFilter({ ...START_CONTENT, ...some }).read(text)
+  new ContentFilter({ ...EVERYTHING, ...some }).read(text)
 
 const read = (text: string, some?: Partial<ContentSettings>) =>
   seen(text, some)
@@ -19,7 +21,12 @@ const read = (text: string, some?: Partial<ContentSettings>) =>
 const FIGHT = 'They argued. Tomas punches Raj. There’s blood on the floor. Then they went home.'
 
 describe('what a handler sees', () => {
-  it('leaves everything alone at the start, apart from a warning about self-harm and abuse', () => {
+  it('starts out mild', () => {
+    expect(read(`${FIGHT} “Damn it, that’s bullshit, bilger.”`, START_CONTENT)).toBe(
+      'They argued. Tomas punches Raj. (gory details hidden) Then they went home. “Damn it, that’s b*******, (slur).”',
+    )
+  })
+  it('leaves everything alone when it’s all turned up, apart from a warning about self-harm and abuse', () => {
     expect(seen(`${FIGHT} “Fuck off, bilger.”`)).toEqual([{ as: 'plain', text: `${FIGHT} “Fuck off, bilger.”` }])
     expect(read('He sat down. “I want to die.” She stayed.')).toBe('He sat down. “[I want to die.]” She stayed.')
   })

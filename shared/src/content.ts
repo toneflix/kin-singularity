@@ -12,8 +12,8 @@ export type ContentTopic = keyof typeof CONTENT
 
 export type ContentSettings = { [T in ContentTopic]: keyof (typeof CONTENT)[T]['levels'] }
 
-/** Nothing is left out until a handler asks. Self-harm and abuse start behind a tap. */
-export const START_CONTENT: ContentSettings = { violence: 'graphic', swearing: 'strong', slurs: 'shown', harm: 'warn' }
+/** Mild until a handler turns it up. Self-harm and abuse start behind a tap. */
+export const START_CONTENT: ContentSettings = { violence: 'shown', swearing: 'mild', slurs: 'hidden', harm: 'warn' }
 
 export const CONTENT_TOPICS = Object.keys(CONTENT) as ContentTopic[]
 
