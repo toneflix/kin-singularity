@@ -290,6 +290,7 @@ export function Gate({
             </label>
           </>
         )}
+        {has('signin', 'signup') && !socketAddress(place) && <p>To get started, add a world’s address below.</p>}
         {wrong && (
           <p className="problem" role="alert">
             {wrong}
@@ -336,7 +337,7 @@ export function Gate({
           )}
         </div>
         {has('signin', 'signup') && (
-          <details open={!socketAddress('')}>
+          <details>
             <summary>Got an address for another world?</summary>
             <label className="sr" htmlFor="server">
               World address
