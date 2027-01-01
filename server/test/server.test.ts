@@ -100,6 +100,15 @@ describe('accounts', () => {
     expect(await enter(port, signup('Legacy', ok))).toMatchObject({ name: 'Legacy', token: /^.{43}$/, recovery: /-/ })
     await expect(enter(port, signup(' LEGACY ', ok))).rejects.toThrow(/already has that name/)
   })
+  it('asks for an access code only when one is set', async () => {
+    const open = await serve()
+    const closed = await serve({ ACCESS_CODE: 'open sesame' })
+    const ways = async (port: number) => (await connect(port)).ask({ t: 'ways' })
+
+    expect(await ways(open.port)).toMatchObject({ ways: { code: false } })
+    expect(await ways(closed.port)).toMatchObject({ ways: { code: true } })
+    expect(await enter(open.port, signup('Legacy', { code: '' }))).toMatchObject({ name: 'Legacy' })
+  })
   it('signs in with the right password only, and gives up after too many tries', async () => {
     const { port } = await serve()
 

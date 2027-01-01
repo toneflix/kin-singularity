@@ -201,10 +201,8 @@ export function readConfig(env: Env): Config {
       throw new Error('Set PUBLIC_URL to this server’s address, so Google and Kweela know where to send people back.')
   }
 
-  if (env.NODE_ENV === 'production' && config.accessCode.length < 8)
-    throw new Error(
-      'Set ACCESS_CODE to at least 8 characters. Without it, anyone could sign up and use up your AI allowance.',
-    )
+  if (env.NODE_ENV === 'production' && config.accessCode && config.accessCode.length < 8)
+    throw new Error('Make ACCESS_CODE at least 8 characters, or leave it empty to let anyone sign up.')
 
   return config
 }

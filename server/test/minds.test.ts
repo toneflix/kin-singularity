@@ -21,8 +21,11 @@ describe('settings', () => {
     expect(() => readConfig(env)).toThrow(/AI_ALLOW_PAID/)
     expect(readConfig({ ...env, AI_ALLOW_PAID: 'true' }).full.provider).toBe('claude')
   })
+  it('runs in production without an access code', () => {
+    expect(readConfig({ NODE_ENV: 'production' }).accessCode).toBe('')
+  })
   it('explains bad settings', () => {
-    expect(() => readConfig({ NODE_ENV: 'production' })).toThrow(/ACCESS_CODE/)
+    expect(() => readConfig({ NODE_ENV: 'production', ACCESS_CODE: 'short' })).toThrow(/ACCESS_CODE/)
     expect(() => readConfig({ WORLD_SPEED: 'fast' })).toThrow(/WORLD_SPEED/)
     expect(() => readConfig({ AI_BASIC_PROVIDER: 'cloudflare' })).toThrow(/CLOUDFLARE_ACCOUNT_ID/)
   })
