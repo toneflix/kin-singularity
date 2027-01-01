@@ -511,13 +511,13 @@ export class StreetLife {
     for (const [id, { riding }] of this.known) {
       if (this.journeys.has(id)) continue
 
-      const using = riding && parksAs(riding.model)
+      const using = riding && `${riding.model}-${riding.colour}`
 
       for (const parks of ['car', 'bike', 'boat'] as const) {
         const key = this.keyOf(id, parks)
         const parked = this.parked.get(key)
 
-        if (parks !== using && parked && !parked.who && parked.age > LEFT) this.retire(key)
+        if (parked && parked.vehicle !== using && !parked.who && parked.age > LEFT) this.retire(key)
       }
     }
   }
