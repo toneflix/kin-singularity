@@ -15,6 +15,7 @@ import {
 import { useState, type FormEvent } from 'react'
 import { Button, Face, NEEDS, Need, daysAgo, number } from './bits.tsx'
 import { Icon } from './icons.tsx'
+import { Inside } from './Inside.tsx'
 import { Figure } from './Portrait.tsx'
 import { capital, realTime } from './create/words.ts'
 
@@ -97,7 +98,7 @@ export function PersonBody({
           </button>
         ))}
       </div>
-      {shown === 'life' && <Life p={p} send={send} star={star} onStar={onStar} funds={funds} slots={slots} />}
+      {shown === 'life' && <Life p={p} send={send} now={now} star={star} onStar={onStar} funds={funds} slots={slots} />}
       {shown === 'mind' && <Mind key={p.id} p={p} now={now} send={send} />}
       {shown === 'people' && <Bonds p={p} onOpen={onOpen} />}
       {shown === 'memories' && (
@@ -137,6 +138,7 @@ function Alone({ p, now, speed }: { p: PersonDetail; now: number; speed: number 
 
 function Life({
   p,
+  now,
   send,
   star,
   onStar,
@@ -144,6 +146,7 @@ function Life({
   slots,
 }: {
   p: PersonDetail
+  now: number
   send: (m: FromClient) => void
   star: boolean
   onStar: () => void
@@ -208,6 +211,7 @@ function Life({
         </p>
       )}
       {p.alive && <Living p={p} />}
+      {p.yours && p.alive && <Inside p={p} now={now} />}
       {p.standing && <Standing standing={p.standing} />}
       {p.age >= 3 && <Clothes p={p} />}
       {p.trust && (

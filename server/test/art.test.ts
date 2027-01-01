@@ -1,4 +1,4 @@
-import { CLOTHES, LOOKS, garmentOf, type Slot } from '@singularity/shared'
+import { CLOTHES, FURNITURE, LOOKS, SHELLS, furnitureOf, garmentOf, type FurnitureId, type Slot } from '@singularity/shared'
 import { existsSync } from 'node:fs'
 import { expect, it } from 'vitest'
 
@@ -28,6 +28,17 @@ it('has a picture of every garment on every body', () => {
   const heads = LOOKS.face.flatMap((f) => ['glasses', 'cap', 'beanie'].map((x) => `${f}/body${x}`))
 
   expect(missing([...bodies.flatMap((b) => [...worn, ...skin, 'soles'].map((x) => `${b}-${x}`)), ...heads])).toEqual([])
+})
+
+it('has a picture of every room, and of all furniture from every side', () => {
+  const home = new URL('../home/', pictures)
+  const sides = (Object.keys(FURNITURE) as FurnitureId[]).flatMap((kind) =>
+    (furnitureOf(kind).hangs ? [0, 1] : [0, 1, 2, 3]).map((turn) => `${kind}-${turn}`),
+  )
+  const names = [...sides, ...Object.keys(SHELLS).map((room) => `room-${room}`)]
+  const files = names.flatMap((name) => [`${name}.webp`, `${name}-tint.webp`])
+
+  expect(files.filter((file) => !existsSync(new URL(file, home)))).toEqual([])
 })
 
 it('knows the name and price of everything in the shop', () => {
