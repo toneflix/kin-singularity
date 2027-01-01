@@ -18,7 +18,7 @@ The pictures in `client/public/art` are rendered for this game in Blender, in th
 - `vehicles/<model>-<colour>.webp`: every bicycle, car and boat, 240 by 208. Models and colours are listed in `shared/src/vehicles.ts`.
 - `street/`: what moves across the map. `client/src/city/` puts it together:
   - `<body>/<sheet>-<part>.webp`: a person from eight sides, one side in each column and one moment in each row, 60 pixels to a metre. The first column faces the sea and the third faces east. Each part is trimmed to fit, and hair and clothes are plain grey with gaps where something is in front.
-  - The sheets are `walk` (standing once, walking 12 times, running 8 times), `ride` (cycling 6 times, a scooter, a seat), `carry` (walking with a baby, 6 times) and `crawl` (8 times). `bundle` is a wrapped baby.
+  - The sheets are `walk` (standing once, walking 12 times, running 8 times), `ride` (cycling 6 times, a scooter, a seat), `carry` (walking with a baby, 6 times), `on` (getting on a bike, then into a car or boat, 5 times each, and played backwards to get off) and `crawl` (8 times). `bundle` is a wrapped baby.
   - `<model>-<colour>.webp`: a vehicle from 32 sides, starting from the east and turning towards the hills.
   - `tram.webp`: the tram every four metres along its track.
   - `client/src/city/sizes.json` says where each part goes, and `outlines.json` has the edges of everything people can pass behind. Rendering makes both, so don't edit them by hand.
