@@ -1,4 +1,5 @@
 import type { NewLife } from './creation.ts'
+import type { HomeView } from './property.ts'
 import type { CityGlance, PersonDetail, PersonGlance, StoryEvent } from './types.ts'
 
 export const WHISPER_MAX = 140
@@ -8,6 +9,7 @@ export const GIFT_MAX = 5000
 export type FromClient =
   | { t: 'hello'; code: string }
   | { t: 'open'; id: string | null }
+  | { t: 'homes' }
   | { t: 'story'; before: number }
   | { t: 'whisper'; id: string; text: string }
   | { t: 'gift'; id: string; amount: number }
@@ -20,6 +22,7 @@ export type FromServer =
   | { t: 'welcome'; world: string; people: PersonGlance[]; city: CityGlance; events: StoryEvent[] }
   | { t: 'pulse'; people: PersonGlance[]; city: CityGlance; events: StoryEvent[] }
   | { t: 'person'; person: PersonDetail }
+  | { t: 'homes'; homes: HomeView[] }
   | { t: 'older'; events: StoryEvent[] }
   | { t: 'born'; id: string; message: string }
   | { t: 'done'; what: FromClient['t']; message: string }
