@@ -75,7 +75,7 @@ export const About = () => (
       </p>
       <Prices />
       <p>
-        Tax may be added at the checkout. Plans renew until you cancel, and you can have your money back within 14 days.
+        Plans renew until you cancel, and you can have your money back within 14 days.
         Read the <a href={SITE.terms.path}>{SITE.terms.title}</a> and{' '}
         <a href={SITE.refunds.path}>{SITE.refunds.title}</a>.
       </p>

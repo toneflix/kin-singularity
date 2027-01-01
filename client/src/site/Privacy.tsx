@@ -23,7 +23,7 @@ const KEPT = [
   {
     what: 'Your plan and payments',
     details:
-      'Which plan you’re on, when it renews, what you paid and when, and the customer number Paddle gives you. Paddle handles your card details, and we never see them.',
+      'Which plan you’re on, when it renews, what you paid and when, the email address you paid with, and codes from Paystack that let us renew your plan on the same card. Paystack handles your card details, and we never see them.',
     why: 'To give you what you’ve paid for, and because tax and accounting laws ask for it.',
   },
   {
@@ -36,7 +36,7 @@ const KEPT = [
 const SHARED = [
   ['Cloudflare', 'shows you this website and runs the AI model that characters think with.'],
   ['Railway', 'runs the game’s server and database.'],
-  ['Paddle', 'sells our plans, takes payments, handles tax and looks after refunds.'],
+  ['Paystack', 'takes payments, keeps your card for renewals, and sends refunds.'],
   ['Our email provider', 'sends you codes and messages about your account.'],
   ['Google or Kweela', 'signs you in, if you choose to use them.'],
 ]
@@ -83,9 +83,9 @@ export const Privacy = () => (
         ))}
       </ul>
       <p>
-        Paddle is responsible for the details you give it when you pay. See{' '}
-        <Away to="https://www.paddle.com/legal/privacy">Paddle’s privacy policy</Away>. We may also have to share
-        information when the law says so.
+        Paystack handles what you type in at the checkout for us, and explains how in{' '}
+        <Away to="https://paystack.com/terms">its privacy policy</Away>. We may also have to share information when the law
+        says so.
       </p>
       <p>
         Some of these companies work in other countries, including the United States. Where the law asks for it, we rely
@@ -98,7 +98,7 @@ export const Privacy = () => (
     <Part title="What’s stored on your device">
       <p>
         We don’t use cookies for ads or tracking. Your browser’s storage keeps you signed in and remembers your settings
-        and how far you’ve read. Clearing it signs you out. When you open Plans in the game, we load Paddle’s checkout,
+        and how far you’ve read. Clearing it signs you out. When you open Plans in the game, we load Paystack’s checkout,
         which may set cookies it needs to take payments and stop fraud.
       </p>
     </Part>

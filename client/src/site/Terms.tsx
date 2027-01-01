@@ -1,6 +1,6 @@
 import { OPERATOR } from './operator.ts'
 import { SITE } from './pages.ts'
-import { Away, Contact, Part } from './parts.tsx'
+import { Contact, Part } from './parts.tsx'
 
 export const Terms = () => (
   <>
@@ -37,21 +37,19 @@ export const Terms = () => (
       <p>
         You can play for free. Paid plans let you watch over more characters, and can give them better minds. What each
         plan includes and costs is on the <a href={SITE.about.path}>{SITE.about.title}</a> page, and you’ll see the full
-        price, with any tax, before you pay.
+        price before you pay.
       </p>
       <p>
-        Our order process is conducted by our online reseller Paddle.com. Paddle.com is the Merchant of Record for all
-        our orders. Paddle provides all customer service inquiries and handles returns. Paddle’s{' '}
-        <Away to="https://www.paddle.com/legal/checkout-buyer-terms">Buyer Terms</Away> also apply to what you buy.
+        You buy plans from us. Paystack takes the payment, and keeps your card so your plan can renew. Write to us if you
+        need help with a payment.
       </p>
       <ul>
-        <li>Plans renew by themselves, for the same length of time, until you cancel.</li>
+        <li>Plans renew by themselves, on the same card and for the same length of time, until you cancel.</li>
         <li>
-          You can cancel at any time under Plans in the game, or at <Away to="https://paddle.net">paddle.net</Away>.
-          You’ll keep the plan until the end of the time you’ve paid for.
+          You can cancel at any time under Plans in the game. You’ll keep the plan until the end of the time you’ve paid for.
         </li>
-        <li>If a payment doesn’t go through, you’ll keep your plan for a few days while Paddle tries again.</li>
-        <li>If we change the price of a plan you already have, you’ll hear about it before you’re charged the new one.</li>
+        <li>If a payment doesn’t go through, you’ll keep your plan for three days while we try again.</li>
+        <li>If we change the price of a plan you already have, you’ll keep paying the old one until you switch.</li>
         <li>
           Refunds are covered by our <a href={SITE.refunds.path}>{SITE.refunds.title}</a>.
         </li>

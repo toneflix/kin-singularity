@@ -1,4 +1,4 @@
-import { Away, Contact, Part } from './parts.tsx'
+import { Contact, Part } from './parts.tsx'
 
 /** How many days people have to change their mind about a payment. */
 const DAYS = 14
@@ -11,13 +11,11 @@ export const Refunds = () => (
     </p>
     <Part title="How to ask">
       <p>
-        Paddle sells our plans and sends the money back. Go to <Away to="https://paddle.net">paddle.net</Away>, find your
-        payment and choose to request a refund. There’s also a link in the receipt Paddle emailed you. If you get stuck,
-        write to us and we’ll help.
+        Write to us with your handler name and the day you paid. If you can, send the reference on your receipt too.
       </p>
       <p>
-        The money goes back to the way you paid, where possible. It’s usually there within 14 days of Paddle agreeing to
-        the refund.
+        We’ll send the money back through Paystack to the card you paid with. Your bank can take up to 14 days to show
+        it.
       </p>
     </Part>
     <Part title="What happens to your plan">
@@ -35,9 +33,8 @@ export const Refunds = () => (
     </Part>
     <Part title="Your legal rights">
       <p>
-        This is on top of the rights you have where you live, and it doesn’t take any of them away. Paddle’s{' '}
-        <Away to="https://www.paddle.com/legal/refund-policy">Refund Policy</Away> explains those for each country. We or
-        Paddle may turn down a request if there are clear signs of fraud or abuse.
+        This is on top of the rights you have where you live, and it doesn’t take any of them away. We may turn
+        down a request if there are clear signs of fraud or abuse.
       </p>
     </Part>
     <Part title="Contact us">
