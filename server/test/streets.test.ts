@@ -11,6 +11,7 @@ import {
   pictured,
   tramAt,
   type PlaceId,
+  type Point,
 } from '@singularity/shared'
 import { describe, expect, it } from 'vitest'
 
@@ -43,7 +44,7 @@ describe('streets', () => {
       for (const b of onLand) {
         if (a === b) continue
 
-        const walk = new Walk(streets.between(DOORS[a], DOORS[b], 'foot'))
+        const walk = new Walk(streets.between(DOORS[a], DOORS[b]))
 
         expect(gap(walk.at(0), DOORS[a]), `${a} to ${b}`).toBeLessThan(0.1)
         expect(gap(walk.at(walk.length), DOORS[b]), `${a} to ${b}`).toBeLessThan(0.1)
@@ -57,9 +58,59 @@ describe('streets', () => {
       }
   })
 
-  it('leads by road and by water', () => {
-    expect(new Walk(streets.between(DOORS.showroom, DOORS.chapel, 'road')).length).toBeGreaterThan(150)
-    expect(new Walk(streets.between(DOORS.docks, DOORS.sea, 'water')).length).toBeGreaterThan(20)
+  it('parks by every door without anyone overlapping', () => {
+    for (const parks of ['car', 'bike'] as const) {
+      const taken: Point[] = []
+
+      for (const id of onLand) {
+        const bay = streets.bay(id, parks, taken)
+
+        expect(Math.abs(bay.x - DOORS[id].x), id).toBeLessThan(26)
+        for (const other of taken) expect(gap(bay, other), id).toBeGreaterThan(parks === 'car' ? 8 : 1.5)
+
+        taken.push(bay)
+      }
+    }
+  })
+
+  it('drives between any two kerbs without turning round in the road', () => {
+    for (const a of onLand)
+      for (const b of onLand)
+        for (const way of [1, -1]) {
+          const from = { ...streets.bay(a, 'car', []), heading: { x: way, z: 0 } }
+          const to = streets.bay(b, 'car', [from])
+          const drive = new Walk(streets.ride(from, to))
+
+          expect(gap(drive.at(0), from)).toBeLessThan(0.1)
+          expect(gap(drive.at(drive.length), to)).toBeLessThan(0.1)
+          expect((drive.at(1).x - from.x) * way, `${a} to ${b}`).toBeGreaterThan(0)
+
+          for (let m = 2; m < drive.length - 2; m++) {
+            const [back, here, front] = [drive.at(m - 2), drive.at(m), drive.at(m + 2)]
+            const turn = (here.x - back.x) * (front.x - here.x) + (here.z - back.z) * (front.z - here.z)
+
+            expect(turn, `${a} to ${b} at ${m}`).toBeGreaterThan(-0.5)
+          }
+        }
+  })
+
+  it('brings taxis in from beyond the map and sends them back', () => {
+    for (const id of onLand) {
+      const bay = streets.bay(id, 'car', [])
+
+      for (const end of [streets.arrive(bay)[0]!, streets.leave(bay).at(-1)!])
+        expect(Math.abs(pictured(end).x - CITY_WIDTH / 2)).toBeGreaterThan(CITY_WIDTH / 2)
+    }
+  })
+
+  it('sails from the piers to the open water and back', () => {
+    const [pier, sea] = [streets.bay('docks', 'boat', []), streets.bay('sea', 'boat', [])]
+
+    for (const [from, to] of [
+      [pier, sea],
+      [sea, pier],
+    ] as const)
+      for (const { z } of streets.sail(from, to)) expect(z).toBeGreaterThan(44)
   })
 
   it('only lets traffic come and go beyond the edge of the map', () => {
