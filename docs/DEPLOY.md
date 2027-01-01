@@ -81,6 +81,39 @@ The default model is `@cf/google/gemma-4-26b-a4b-it`. Cloudflare's free allowanc
 
 `AI_DAILY_NEURONS` counts this server only. If you run two servers on one Cloudflare account, split the number between them.
 
+## 5. Let people sign up by email
+
+Without this, people sign up with a name and a password, and get a recovery code to write down. With it, they confirm their email address and can reset a forgotten password by themselves.
+
+Pick one service and add its variables on Railway, along with `MAIL_FROM`, such as `Singularity Never <hello@your-domain.com>`. The service has to know you own that address, so follow its steps for adding a sender or a domain first.
+
+| `MAIL_PROVIDER` | Also needs |
+| --- | --- |
+| `resend` | `RESEND_API_KEY` |
+| `sendpulse` | `SENDPULSE_API_KEY`, or `SENDPULSE_CLIENT_ID` and `SENDPULSE_CLIENT_SECRET` |
+| `smtp` | `SMTP_HOST`, `SMTP_USER`, `SMTP_PASSWORD`, and `SMTP_PORT` if it isn’t `587` |
+
+Railway [blocks SMTP](https://docs.railway.com/networking/outbound-networking) unless you’re on its Pro plan. Resend and SendPulse work on every plan.
+
+## 6. Sign in with Google and Kweela
+
+Each one is optional, and its button only shows up once both its variables are set. Do step 3 first, because the server won’t start without `ALLOWED_ORIGINS`.
+
+**Google**
+
+1. In the [Google Cloud console](https://console.cloud.google.com/auth/clients), create a client and choose **Web application**.
+2. Under **Authorised redirect URIs**, add `https://your-server.up.railway.app/auth/google/callback`, using your Railway address.
+3. On Railway, add `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`.
+4. Publish the app under **Audience** when you’re ready. Until then, only the test users you list there can sign in.
+
+**Kweela**
+
+1. In Kweela, open **Settings**, **Developers** and create an app. You need a confirmed email and two-factor authentication, and the Kweela team may have to approve it.
+2. Add the redirect URI `https://your-server.up.railway.app/auth/kweela/callback`. It only asks for `profile:read`.
+3. On Railway, add `KWEELA_CLIENT_ID` and `KWEELA_CLIENT_SECRET`.
+
+If you give the server your own domain, set `PUBLIC_URL` to it and change both redirect URIs to match.
+
 ## All the settings
 
 | Variable | Default | What it does |
@@ -92,6 +125,11 @@ The default model is `@cf/google/gemma-4-26b-a4b-it`. Cloudflare's free allowanc
 | `WORLD_ID` | `saltmere` | Which world in the database to run. A new name starts a new world. |
 | `SMART_NPC_LIMIT` | `0` | How many NPCs may start using AI. |
 | `CHARACTER_LIMIT` | `30` | How many living characters the world has room for, counting the first ten. Each one shares the AI allowance. |
+| `MAIL_PROVIDER`, `MAIL_FROM` | `none` | How emails are sent: `none`, `smtp`, `resend` or `sendpulse`. |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | none | Signing in with Google. |
+| `KWEELA_CLIENT_ID`, `KWEELA_CLIENT_SECRET` | none | Signing in with Kweela. |
+| `KWEELA_API_URL` | `https://staging.kweela.com` | The address in Kweela’s own guide. Change it if theirs does. |
+| `PUBLIC_URL` | your Railway address | Where Google and Kweela send people back to. |
 | `HANDLER_CHARACTER_LIMIT` | `3` | How many living characters one handler can watch over at once. |
 | `AI_FULL_PROVIDER`, `AI_FULL_MODEL` | Cloudflare's free model | Characters. |
 | `AI_REFLECTION_PROVIDER`, `AI_REFLECTION_MODEL` | same as full | Their yearly look back. |
@@ -105,7 +143,7 @@ The default model is `@cf/google/gemma-4-26b-a4b-it`. Cloudflare's free allowanc
 
 - **Updates.** Push to your main branch and both sides rebuild. The old server saves and hands over to the new one, so people see a short "Reconnecting".
 - **Starting again.** Change `WORLD_ID`. The old world stays in the database, and accounts work in both.
-- **Accounts.** They’re in the same database as the world, in `handlers` and `handler_sessions`. Passwords, recovery codes and sign-ins are only stored scrambled, so you can’t look them up for anyone. Someone who loses both their password and their recovery code can’t get back in. People stay signed in for 30 days after their last visit.
+- **Accounts.** They’re in the same database as the world, in `handlers`, `handler_sessions` and `handler_identities`. Passwords, recovery codes and sign-ins are only stored scrambled, so you can’t look them up for anyone. People with an email address can reset their password. Without one, someone who loses both their password and their recovery code can’t get back in. People stay signed in for 30 days after their last visit.
 - **Updating from a version without accounts.** Everyone in the world stays. Characters made before then have nobody watching over them, so sign up and take yours on again.
 - **Backups.** Everything is in Postgres. Switch on backups for the database in Railway. If the server crashes without warning, you lose 15 seconds at most.
 - **Going back.** Pick an earlier deployment in Railway or Cloudflare and redeploy it.
@@ -128,5 +166,7 @@ Put HTTPS in front of it (Caddy is the easiest), because a page on HTTPS can onl
 | "Type in the address of the world" | `VITE_SERVER_URL` was missing when the client was built. Add it and build again. |
 | "We can't reach this world right now" | Open `/health` on the server. If that's fine, check `ALLOWED_ORIGINS` matches the client's address exactly. |
 | `"world":"waiting"` for more than a minute | Another server is still running this world, or the database can't be reached. The log says which. |
+| "We couldn’t send you an email" | The log says why. It’s usually a sender address the service hasn’t confirmed, or SMTP being blocked. |
+| Google or Kweela says the redirect is wrong | The redirect URI there has to match your server’s address exactly. |
 | "AI is off" | The two Cloudflare variables are missing on the server. |
 | "The free allowance is resting" | It's used up, or Cloudflare asked us to slow down. The log says until when. |
