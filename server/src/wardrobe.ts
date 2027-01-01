@@ -49,6 +49,7 @@ const WORKWEAR: Partial<Record<JobId, { jacket?: string; shoes?: string; smart?:
   officer: { smart: true, outside: true },
   teacher: { smart: true },
   clerk: { smart: true },
+  seller: { smart: true },
 }
 
 /** How often each extra goes on, when someone owns one. */

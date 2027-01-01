@@ -26,6 +26,8 @@ import { PersonFactory } from './seed.ts'
 
 import { Spirits } from './spirits.ts'
 
+import { Vehicles } from './vehicles.ts'
+
 import { Standing } from './standing.ts'
 
 import { Wardrobe } from './wardrobe.ts'
@@ -102,6 +104,7 @@ export class Simulation {
   readonly spirits: Spirits
   readonly beach: Beach
   readonly homes: Homes
+  readonly vehicles: Vehicles
 
   constructor(city: City) {
     this.city = city
@@ -110,7 +113,8 @@ export class Simulation {
     this.wardrobe = new Wardrobe(city, this.weather)
     this.spirits = new Spirits(city)
     this.homes = new Homes(city, this.spirits)
-    this.standing = new Standing(city, this.wardrobe, this.homes)
+    this.vehicles = new Vehicles(city, this.weather)
+    this.standing = new Standing(city, this.wardrobe, this.homes, this.vehicles)
     this.beach = new Beach({ city, simulation: this })
 
     for (const p of city.living()) this.wardrobe.settle(p)
@@ -132,6 +136,8 @@ export class Simulation {
   start(p: Person, what: Doing['what'], text: string, place: PlaceId, minutes: number) {
     if (p.place !== place && (p.place === p.home || isOutdoors(place)))
       this.wardrobe.wrapUp(p, what === 'work' ? 'work' : 'free')
+
+    if (p.place !== place) this.vehicles.travel(p, place)
 
     p.doing = { what, text, since: this.w.time, until: this.w.time + minutes }
     p.place = place
@@ -252,7 +258,7 @@ export class Simulation {
     if (!job) return
 
     const hours = (this.w.time - p.doing.since) / HOUR
-    const wage = Math.round((job.wage * hours) / (job.to - job.from))
+    const wage = Math.round(((job.wage * hours) / (job.to - job.from)) * this.vehicles.pace(p))
 
     if (
       wage > 0 &&
@@ -396,6 +402,7 @@ export class Simulation {
 
   private hourly() {
     this.weather.hourly()
+    this.vehicles.hourly()
     if (hourOf(this.w.time) === 12) this.standing.daily()
 
     // Shops restock, pay their own upkeep, and share what's left with whoever runs them.
@@ -429,7 +436,11 @@ export class Simulation {
       if (p.alive) this.oldAge(p)
     }
 
-    if (day % RENT_DAYS === 1 && day > 1) this.homes.rentDay()
+    if (day % RENT_DAYS === 1 && day > 1) {
+      this.homes.rentDay()
+      this.vehicles.weekly()
+    }
+
     if (day % 10 === 0) this.debts()
 
     for (const p of this.city.living())
@@ -601,10 +612,12 @@ export class Simulation {
 
     this.city.transfer(trustOf(p.id), 'city', this.city.balance(trustOf(p.id)), 'a trust fund nobody can claim')
     if (heir) this.city.remember(heir, `${p.name} left me everything they had.`, 8, [p.id])
-    this.homes.died(
-      p,
-      heir ?? close.find((o) => this.city.isAdult(o) && (p.relationships[o.id]?.closeness ?? 0) >= 60) ?? null,
-    )
+
+    const keeper =
+      heir ?? close.find((o) => this.city.isAdult(o) && (p.relationships[o.id]?.closeness ?? 0) >= 60) ?? null
+
+    this.homes.died(p, keeper)
+    this.vehicles.died(p, keeper)
     this.w.debts = this.w.debts.filter((d) => d.from !== p.id && d.to !== p.id)
 
     if (p.job) {

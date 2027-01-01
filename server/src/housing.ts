@@ -61,7 +61,7 @@ export class Housing {
   }
 
   private funds(p: Person) {
-    return this.city.moneyOf(p.id) + this.aims.forHome(p)
+    return this.city.moneyOf(p.id) + this.aims.savedFor(p, 'home')
   }
 
   lines(deal: Deal) {
@@ -312,7 +312,7 @@ export class Housing {
     if (h.asking !== amount || !this.homes.deeds.mayBuy(p, h) || this.funds(p) < amount) return false
     if (living && h.user !== p.id && !this.homes.empty().includes(h)) return false
 
-    if (living) this.aims.release(p)
+    if (living) this.aims.release(p, 'home')
 
     if (!this.homes.buy(p, h)) return false
 

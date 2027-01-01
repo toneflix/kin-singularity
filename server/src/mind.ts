@@ -27,6 +27,7 @@ import { Climate } from './climate.ts'
 import { Homes } from './homes.ts'
 import { Spirits } from './spirits.ts'
 import { Standing } from './standing.ts'
+import { Vehicles } from './vehicles.ts'
 import { Wardrobe } from './wardrobe.ts'
 
 import { type City, awake, bankOf, cashOf, type Person, type StoredMemory, type Trigger } from './world.ts'
@@ -161,6 +162,7 @@ export class Mind {
   private readonly weather: Climate
   private readonly spirits: Spirits
   private readonly homes: Homes
+  private readonly vehicles: Vehicles
 
   private readonly decisions: Decisions
 
@@ -169,7 +171,8 @@ export class Mind {
     decisions: Decisions,
     wardrobe = new Wardrobe(city),
     homes = new Homes(city),
-    standing = new Standing(city, wardrobe, homes),
+    vehicles = new Vehicles(city),
+    standing = new Standing(city, wardrobe, homes, vehicles),
     weather = new Climate(city),
   ) {
     this.city = city
@@ -179,6 +182,7 @@ export class Mind {
     this.standing = standing
     this.spirits = new Spirits(city)
     this.homes = homes
+    this.vehicles = vehicles
   }
 
   private get w() {
@@ -253,7 +257,7 @@ export class Mind {
         }
       case 'invited':
         return {
-          text: `${this.city.nameOf(why.by)} asks you to come along to the beach: “${why.text}”`,
+          text: `${this.city.nameOf(why.by)} asks you to come ${this.decisions.trip(why.activity)}: “${why.text}”`,
           about: [why.by],
         }
       case 'hungry_and_broke':
@@ -315,6 +319,7 @@ export class Mind {
       `You're wearing ${this.wardrobe.describe(p) || 'the same thing as always'}.${notices ? ' You notice what people wear.' : ''}`,
       this.standing.ofYou(p),
       this.homes.describe(p),
+      this.vehicles.describe(p),
       `It's ${weekday(this.w.time)}, ${clockText(this.w.time)}. You're at ${PLACES[p.place].name}: ${p.doing.text.toLowerCase()}.`,
       this.sky(p),
       `You feel ${level(n.food, ['starving', 'a bit hungry', 'fed'])}, ${level(n.rest, ['exhausted', 'tired', 'rested'])}, ${level(n.company, ['lonely', 'a little alone', 'good about people'])}, ${level(n.calm, ['overwhelmed', 'uneasy', 'calm'])}.`,

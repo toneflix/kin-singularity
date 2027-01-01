@@ -1,5 +1,5 @@
 import type { AimGlance } from '@singularity/shared'
-import { DAY, HOMES } from '@singularity/shared'
+import { DAY, HOMES, VEHICLES } from '@singularity/shared'
 import { JOBS } from './jobs.ts'
 import { bankOf, clamp, hasMind, savingsOf, shape, type Aim, type City, type Person } from './world.ts'
 
@@ -8,7 +8,7 @@ type Wanted = Omit<Aim, 'since' | 'doneAt' | 'from'>
 const FIRST: Record<string, Wanted> = {
   ada: { kind: 'save', text: 'A real bakery, with a door and a bell', target: 1200 },
   sami: { kind: 'bond', text: 'Find out who Mei is always writing about', target: 75, to: 'mei' },
-  tomas: { kind: 'save', text: 'A boat of his own', target: 800 },
+  tomas: { kind: 'vehicle', text: 'A boat of his own', target: VEHICLES.motorboat.price, model: 'motorboat' },
   edda: { kind: 'bond', text: 'Find someone who deserves Harbour Row', target: 75, to: 'ada' },
   mei: { kind: 'save', text: 'Enough put by to start again in Orefall', target: 400 },
   raj: { kind: 'mayor', text: 'Become mayor of Saltmere', target: 1 },
@@ -22,6 +22,12 @@ const LATER = [
   { text: 'A room with a view of the water', target: 700 },
   { text: 'A proper party, with a band', target: 500 },
   { text: 'Something to fall back on', target: 900 },
+]
+
+const ON_WHEELS: Wanted[] = [
+  { kind: 'vehicle', text: 'A scooter, and nobody else’s timetable', target: VEHICLES.scooter.price, model: 'scooter' },
+  { kind: 'vehicle', text: 'A car with the windows down', target: VEHICLES.runabout.price, model: 'runabout' },
+  { kind: 'vehicle', text: 'A boat with a silly name', target: VEHICLES.motorboat.price, model: 'motorboat' },
 ]
 
 /** What a first home of their own costs most people. */
@@ -57,18 +63,22 @@ export class Aims {
     return this.city.balance(savingsOf(p.id))
   }
 
-  /** What someone has put by for a home. */
-  forHome(p: Person) {
-    return p.aim?.kind === 'home' ? this.saved(p) : 0
+  /** What someone has put by for a home or a vehicle. */
+  savedFor(p: Person, kind: 'home' | 'vehicle') {
+    return p.aim?.kind === kind ? this.saved(p) : 0
   }
 
-  /** Puts savings for a home back in the bank, ready to spend on one. */
-  release(p: Person) {
-    this.city.transfer(savingsOf(p.id), bankOf(p.id), this.forHome(p), 'savings for a home')
+  /** Puts those savings back in the bank, ready to spend. */
+  release(p: Person, kind: 'home' | 'vehicle') {
+    this.city.transfer(savingsOf(p.id), bankOf(p.id), this.savedFor(p, kind), `savings for a ${kind}`)
   }
 
   private ownsHome(p: Person) {
     return (this.w.homes ?? []).some((h) => h.owner === p.id && h.id === p.address)
+  }
+
+  private owns(p: Person, model: Aim['model']) {
+    return (this.w.vehicles ?? []).some((v) => v.owner === p.id && v.model === model)
   }
 
   progress(p: Person) {
@@ -82,6 +92,8 @@ export class Aims {
         return clamp(this.saved(p) / a.target, 0, 1)
       case 'home':
         return this.ownsHome(p) ? 1 : clamp(this.saved(p) / a.target, 0, 0.99)
+      case 'vehicle':
+        return this.owns(p, a.model) ? 1 : clamp(this.saved(p) / a.target, 0, 0.99)
       case 'mayor':
         return this.w.mayor === p.id ? 1 : 0
       case 'job':
@@ -106,6 +118,7 @@ export class Aims {
         : {
             save: `${this.saved(p)} of ${a.target} handsels put by`,
             home: `${this.saved(p)} of ${a.target} handsels put by`,
+            vehicle: `${this.saved(p)} of ${a.target} handsels put by`,
             mayor: this.w.mayor ? `${this.city.nameOf(this.w.mayor)} has the job for now` : 'Nobody’s mayor yet',
             job: a.job ? `Needs to become ${JOBS[a.job].title}` : '',
             bond: `It depends on how things go with ${name}`,
@@ -118,7 +131,7 @@ export class Aims {
   spare(p: Person) {
     const a = p.aim
 
-    if (!a || (a.kind !== 'save' && a.kind !== 'home') || a.doneAt !== null || p.overdueRent) return 0
+    if (!a || !['save', 'home', 'vehicle'].includes(a.kind) || a.doneAt !== null || p.overdueRent) return 0
 
     return Math.max(
       0,
@@ -179,6 +192,10 @@ export class Aims {
     if (this.city.isAdult(p) && !this.ownsHome(p) && this.city.random() < 0.6)
       return { kind: 'home', text: 'A front door of their own', target: HOME_PRICE }
 
+    const rides = ON_WHEELS.filter((a) => !this.owns(p, a.model))
+
+    if (this.city.isAdult(p) && rides.length && this.city.random() < 0.5) return this.city.pick(rides)
+
     return { kind: 'save', ...this.city.pick(LATER) }
   }
 
@@ -195,7 +212,7 @@ export class Aims {
 
   private finish(p: Person, a: Aim) {
     a.doneAt = this.w.time
-    if (a.kind === 'home') this.release(p)
+    if (a.kind === 'home' || a.kind === 'vehicle') this.release(p, a.kind)
     if (a.kind === 'save') this.city.transfer(savingsOf(p.id), 'city', this.saved(p), a.text.toLowerCase())
     p.needs.calm = clamp(p.needs.calm + 40, 0, 100)
     shape(p, 'bold', 0.04)

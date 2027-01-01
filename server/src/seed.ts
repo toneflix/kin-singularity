@@ -365,6 +365,32 @@ const NPCS: Start[] = [
     cash: 35,
     traits: [0.6, 0.3, 0.7, 0.65, 0.6, 0.1],
   },
+  {
+    id: 'dez',
+    name: 'Dez',
+    surname: 'Darrow',
+    pronoun: 'they',
+    age: 44,
+    tribe: 'Railborn',
+    home: 'hill_flats',
+    job: 'taxi',
+    bank: 380,
+    cash: 50,
+    traits: [0.55, 0.65, 0.6, 0.9, 0.3, 0.3],
+  },
+  {
+    id: 'cleo',
+    name: 'Cleo',
+    surname: 'Marsh',
+    pronoun: 'she',
+    age: 31,
+    tribe: 'Tidekin',
+    home: 'hill_flats',
+    job: 'seller',
+    bank: 420,
+    cash: 70,
+    traits: [0.45, 0.6, 0.5, 0.8, 0.2, 0.55],
+  },
 ]
 
 export const newLines = (texts: string[], locked: boolean, nextId: () => number): Line[] =>
