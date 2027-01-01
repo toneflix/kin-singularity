@@ -53,3 +53,13 @@ function read(): Return | null {
 
 /** How this page was opened, if someone has just come back from signing in somewhere else. */
 export const returned = read()
+
+/** Opens a page of another site in its own tab, or here if the browser won't allow that. */
+export function visit(url: string) {
+  if (!url.startsWith('https://')) return
+
+  const tab = window.open(url, '_blank')
+
+  if (tab) tab.opener = null
+  else location.assign(url)
+}

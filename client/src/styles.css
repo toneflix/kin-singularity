@@ -1684,3 +1684,70 @@ input::placeholder {
   display: block;
   margin: 4px 0;
 }
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.card.mine {
+  display: grid;
+  gap: 6px;
+}
+.mine h2 {
+  font-size: 21px;
+}
+.mine .choices {
+  margin-top: 6px;
+}
+.offers,
+.card.offer,
+.minds {
+  display: grid;
+  gap: 12px;
+}
+.card.best {
+  border-color: var(--pri);
+}
+.offer .gets {
+  display: grid;
+  gap: 6px;
+}
+.offer .gets li {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+}
+.offer .options button {
+  background: var(--panel);
+}
+.offer .options [aria-pressed='true'] {
+  background: var(--pri);
+  color: var(--on);
+}
+.offer .options button small {
+  display: block;
+  color: inherit;
+}
+.price {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 7px;
+}
+.price strong {
+  font-size: 22px;
+}
+.price .chip {
+  margin-left: auto;
+}
+.quote {
+  display: grid;
+  gap: 10px;
+}
+.minds {
+  gap: 7px;
+}
+.minds h3 {
+  margin: 0;
+}

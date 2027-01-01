@@ -26,12 +26,14 @@ import { HomesPage } from './Homes.tsx'
 import { FellowPageOf, FellowsPage, RequestsButton } from './Fellows.tsx'
 import { Icon } from './icons.tsx'
 import { PeoplePage, PlacePage } from './People.tsx'
+import { PlansPage } from './Plans.tsx'
 import { PersonBody, type Tab } from './PersonSheet.tsx'
 import { SignInMethods } from './SignInMethods.tsx'
 import { skyIcon } from './Sky.tsx'
 import { ContentPage } from './ContentPage.tsx'
 import { Shown, Told } from './Told.tsx'
 import { useSettings, type Settings } from './settings.ts'
+import { till } from './till.ts'
 import { THEMES, wear, type ThemeName } from './themes.ts'
 import { VehiclesPage } from './Vehicles.tsx'
 import { Welcome } from './Welcome.tsx'
@@ -48,6 +50,7 @@ type Page =
   | 'theme'
   | 'settings'
   | 'content'
+  | 'plans'
   | 'away'
   | 'create'
   | 'welcome'
@@ -76,7 +79,7 @@ export function App() {
 /** The game itself, for one handler in one world. */
 function Play({ settings, change }: { settings: Settings; change: (s: Partial<Settings>) => void }) {
   const { world, note, send, open, look, wonder, clock } = useWorld(settings.server, settings.token)
-  const [page, setPage] = useState<Page>(null)
+  const [page, setPage] = useState<Page>(till.isWanted ? 'plans' : null)
   const [person, setPerson] = useState<string | null>(null)
   const [tab, setTab] = useState<Tab>('life')
   const [menu, setMenu] = useState(false)
@@ -143,7 +146,7 @@ function Play({ settings, change }: { settings: Settings; change: (s: Partial<Se
     if (world.state !== 'live' || welcomed.current) return
 
     welcomed.current = true
-    if (!world.crowd.people.some((p) => p.yours && p.alive)) setPage((now) => (now === 'settings' ? now : 'welcome'))
+    if (!world.crowd.people.some((p) => p.yours && p.alive)) setPage((now) => (now === 'settings' || now === 'plans' ? now : 'welcome'))
   }, [world.state])
 
   useEffect(() => {
@@ -229,6 +232,7 @@ function Play({ settings, change }: { settings: Settings; change: (s: Partial<Se
 
   const waiting = world.city!.asks.filter((a) => a.incoming).length
   const ask = () => (setPerson(null), setPage('asks'))
+  const plans = () => (setPerson(null), setPage('plans'))
   const fellows = () => (setPerson(null), setPage('fellows'))
   const showPlace = (at: PlaceId) => (setPerson(null), setPlace(at), setPage('place'))
   const showFellow = (name: string) => (setPerson(null), setFellow(name), setPage('fellow'))
@@ -347,6 +351,7 @@ function Play({ settings, change }: { settings: Settings; change: (s: Partial<Se
                 onAsks={ask}
                 watcher={world.watcher?.of === person ? world.watcher.watcher : null}
                 onFellow={showFellow}
+                onPlans={plans}
               />
             ) : (
               <p className="dim">One moment…</p>
@@ -447,6 +452,7 @@ function Play({ settings, change }: { settings: Settings; change: (s: Partial<Se
             send={send}
             problem={note?.bad ? note.id : null}
             start={draft}
+            onPlans={plans}
             onClose={shut}
           />
         )}
@@ -479,6 +485,15 @@ function Play({ settings, change }: { settings: Settings; change: (s: Partial<Se
             onClose={shut}
           />
         )}
+        {page === 'plans' && (
+          <PlansPage
+            world={world}
+            problem={note?.bad ? note.id : null}
+            dark={THEMES[settings.theme].dark}
+            send={send}
+            onClose={shut}
+          />
+        )}
         {page === 'theme' && <Themes now={settings.theme} pick={(theme) => change({ theme })} onClose={shut} />}
         {page === 'content' && (
           <ContentPage content={world.content} pick={(content) => send({ t: 'content', content })} onClose={shut} />
@@ -493,6 +508,7 @@ function Play({ settings, change }: { settings: Settings; change: (s: Partial<Se
             onClose={shut}
             onTheme={() => setPage('theme')}
             onContent={() => setPage('content')}
+            onPlans={plans}
             onSignOut={() => (send({ t: 'signout' }), change({ token: '' }))}
           />
         )}
@@ -742,6 +758,7 @@ function SettingsPage({
   onClose,
   onTheme,
   onContent,
+  onPlans,
   onSignOut,
 }: {
   world: World
@@ -752,6 +769,7 @@ function SettingsPage({
   onClose: () => void
   onTheme: () => void
   onContent: () => void
+  onPlans: () => void
   onSignOut: () => void
 }) {
   const [server, setServer] = useState(settings.server)
@@ -768,6 +786,16 @@ function SettingsPage({
       </div>
       {trouble && <p className="problem">{trouble}</p>}
       <SignInMethods methods={world.methods} server={settings.server} dark={THEMES[settings.theme].dark} send={send} />
+      {world.account && (
+        <div className="card row">
+          <p>
+            You’re on the <strong>{world.account.membership.plan.name}</strong> plan
+          </p>
+          <Button icon="star" onClick={onPlans}>
+            Plans
+          </Button>
+        </div>
+      )}
       <Button icon="brush" className="wide" onClick={onTheme}>
         Change your theme
       </Button>

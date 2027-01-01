@@ -126,6 +126,7 @@ export function Creator({
   send,
   problem,
   start,
+  onPlans,
   onClose,
 }: {
   known: StepProps['known']
@@ -136,6 +137,7 @@ export function Creator({
   problem: number | null
   /** Someone made earlier, to change. */
   start: NewLife | null
+  onPlans: () => void
   onClose: () => void
 }) {
   const [life, setLife] = useState(() => start ?? blank())
@@ -145,7 +147,7 @@ export function Creator({
   const full = !city.room
     ? 'Saltmere is full for now. There’ll be room again when someone’s life ends.'
     : !city.slots
-      ? 'You’re already watching over as many people as you can.'
+      ? 'You’re already watching over as many people as your plan allows.'
       : ''
   const words = WORDS[life.pronoun]
   const { title, next, Body } = STEPS[step]!
@@ -189,7 +191,14 @@ export function Creator({
         {!full ? (
           <Body key={step} life={life} set={set} known={known} listing={listing} send={send} city={city} />
         ) : (
-          <p className="panel">{full}</p>
+          <div className="panel">
+            <p>{full}</p>
+            {city.room > 0 && (
+              <Button main icon="star" className="wide" onClick={onPlans}>
+                See the plans
+              </Button>
+            )}
+          </div>
         )}
       </div>
       <footer>

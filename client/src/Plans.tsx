@@ -1,0 +1,295 @@
+import {
+  billingOf,
+  moneyText,
+  periodWords,
+  type Billing,
+  type FromClient,
+  type Membership,
+  type Plan,
+  type Quote,
+} from '@singularity/shared'
+import { useEffect, useRef, useState } from 'react'
+import { Button, Sheet } from './bits.tsx'
+import { Icon } from './icons.tsx'
+import { till } from './till.ts'
+import type { World } from './world.ts'
+
+/** "1 February 2027". */
+export const dateText = (at: number) =>
+  new Date(at).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })
+
+const charactersText = (n: number) =>
+  n ? `${n} ${n === 1 ? 'character' : 'characters'} at once` : 'As many characters as there’s room for'
+
+/** "a month" or "every 3 months". */
+export function everyText(plan: Pick<Plan, 'interval' | 'every'>, cycles = 1) {
+  const words = periodWords(plan, cycles)
+
+  return /^\d/.test(words) ? `every ${words}` : `a ${words}`
+}
+
+function standing({ from, until, ending, late }: Membership) {
+  if (late) return 'Your last payment didn’t go through. Update your card to keep this plan.'
+  if (!until) return ''
+  if (ending) return `${from === 'given' ? 'A gift, yours' : 'Yours'} until ${dateText(until)}.`
+
+  return `You’ll pay again on ${dateText(until)}.`
+}
+
+/** What someone has now, and how to stop paying for it. */
+function Mine({ mine, send }: { mine: Membership; send: (m: FromClient) => void }) {
+  const [leaving, setLeaving] = useState(false)
+  const text = standing(mine)
+
+  useEffect(() => setLeaving(false), [mine.ending])
+
+  return (
+    <div className="card mine">
+      <span className="dim">You’re on</span>
+      <h2>{mine.plan.name}</h2>
+      {text && <p className={mine.late ? 'owing' : ''}>{text}</p>}
+      {mine.from === 'paid' &&
+        (leaving ? (
+          <>
+            <p>
+              You’ll keep {mine.plan.name} until {mine.until && dateText(mine.until)}. Everyone you watch over stays
+              with you after that, but you can’t add more than your plan allows.
+            </p>
+            <div className="choices">
+              <Button onClick={() => send({ t: 'renew', on: false })}>Cancel it</Button>
+              <Button main onClick={() => setLeaving(false)}>
+                Keep it
+              </Button>
+            </div>
+          </>
+        ) : (
+          <div className="choices">
+            <Button icon="wallet" onClick={() => send({ t: 'receipts' })}>
+              Card and receipts
+            </Button>
+            {mine.ending ? (
+              <Button main onClick={() => send({ t: 'renew', on: true })}>
+                Keep this plan
+              </Button>
+            ) : (
+              <Button onClick={() => setLeaving(true)}>Cancel plan</Button>
+            )}
+          </div>
+        ))}
+    </div>
+  )
+}
+
+function Offer({
+  plan,
+  mine,
+  selling,
+  quote,
+  busy,
+  onPick,
+  onSure,
+  onNever,
+}: {
+  plan: Plan
+  mine: Membership
+  selling: boolean
+  /** What switching to this plan would cost, once it's been asked for. */
+  quote: Quote | null
+  busy: boolean
+  onPick: (cycles: number) => void
+  onSure: () => void
+  onNever: () => void
+}) {
+  const ways = billingOf(plan)
+  const isMine = mine.plan.id === plan.id
+  const [cycles, setCycles] = useState(isMine && ways.some((w) => w.cycles === mine.cycles) ? mine.cycles : 1)
+  const way = ways.find((w) => w.cycles === cycles) ?? ways[0]!
+  const paying = mine.from === 'paid'
+  const has = isMine && (!paying || mine.cycles === way.cycles)
+  const choose = (w: Billing) => (setCycles(w.cycles), onNever())
+
+  return (
+    <li className={`card offer ${plan.highlighted ? 'best' : ''}`}>
+      <div className="row">
+        <h3>{plan.name}</h3>
+        {isMine ? <em className="chip">Yours now</em> : plan.highlighted && <em className="chip accent">Our pick</em>}
+      </div>
+      {plan.about && <p>{plan.about}</p>}
+      <ul className="gets">
+        <li>
+          <Icon name="ppl" size={18} />
+          {charactersText(plan.perks.characters)}
+        </li>
+        <li>
+          <Icon name="bolt" size={18} />
+          {plan.perks.fullMind ? 'Full minds' : 'Basic minds'}
+        </li>
+      </ul>
+      {ways.length > 1 && (
+        <div className="options" role="group" aria-label={`How often to pay for ${plan.name}`}>
+          <div>
+            {ways.map((w) => (
+              <button key={w.cycles} type="button" aria-pressed={w.cycles === way.cycles} onClick={() => choose(w)}>
+                {w.label}
+                {w.discount > 0 && <small> {w.discount}% off</small>}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+      <p className="price">
+        <strong>{moneyText(way.price, plan.currency)}</strong>
+        {plan.price > 0 && ` ${everyText(plan, way.cycles)}`}
+        {way.saved > 0 && <em className="chip accent">Save {moneyText(way.saved, plan.currency)}</em>}
+      </p>
+      {quote ? (
+        <div className="quote">
+          <p>
+            {quote.due > 0 ? (
+              <>
+                You’ll pay <strong>{moneyText(quote.due, quote.currency)}</strong> today. That includes tax, and we’ve
+                taken off what’s left of your current plan.
+              </>
+            ) : (
+              'There’s nothing to pay today, because what’s left of your current plan covers it.'
+            )}
+          </p>
+          <div className="choices">
+            <Button onClick={onNever}>Never mind</Button>
+            <Button main disabled={busy} onClick={onSure}>
+              Switch now
+            </Button>
+          </div>
+        </div>
+      ) : (
+        selling &&
+        plan.price > 0 &&
+        !has &&
+        !(paying && (mine.ending || mine.late)) && (
+          <Button main className="wide" disabled={busy} onClick={() => onPick(way.cycles)}>
+            {paying ? (isMine ? `Pay ${way.label.toLowerCase()} instead` : `Switch to ${plan.name}`) : `Get ${plan.name}`}
+          </Button>
+        )
+      )}
+    </li>
+  )
+}
+
+/** What a handler can subscribe to, and what they have now. */
+export function PlansPage({
+  world: { shop, account, checkout, quote },
+  problem,
+  dark,
+  send,
+  onClose,
+}: {
+  world: World
+  /** The last thing that went wrong, if it was the last thing that happened. */
+  problem: number | null
+  dark: boolean
+  send: (m: FromClient) => void
+  onClose: () => void
+}) {
+  const [wanted, setWanted] = useState<{ plan: string; cycles: number } | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [told, setTold] = useState<'paid' | 'stuck' | null>(null)
+  const old = useRef({ checkout, quote })
+  const key = shop?.checkout ?? null
+  const mine = account?.membership ?? shop?.mine ?? null
+
+  useEffect(() => send({ t: 'plans' }), [send, account])
+  useEffect(() => (setBusy(false), setWanted(null)), [problem, account])
+  useEffect(() => {
+    if (mine?.from === 'paid') setTold((t) => (t === 'paid' ? null : t))
+  }, [mine])
+
+  useEffect(() => {
+    if (!key) return
+
+    till.onEvent = (event) => {
+      setBusy(false)
+      if (event === 'paid') setTold('paid')
+    }
+    till.ready(key, dark).catch(() => setTold('stuck'))
+
+    return () => void (till.onEvent = () => {})
+  }, [key?.token])
+
+  useEffect(() => {
+    if (!checkout || !key || checkout === old.current.checkout) return
+
+    old.current.checkout = checkout
+    till.open(key, dark, checkout.transaction).catch(() => (setBusy(false), setTold('stuck')))
+  }, [checkout])
+
+  useEffect(() => {
+    if (quote !== old.current.quote) setBusy(false)
+  }, [quote])
+
+  const pick = (plan: string, cycles: number) => {
+    setBusy(true)
+    setTold(null)
+
+    if (mine?.from !== 'paid') return send({ t: 'buy', plan, cycles })
+
+    old.current.quote = quote
+    setWanted({ plan, cycles })
+    send({ t: 'switch', plan, cycles, sure: false })
+  }
+  const fresh = wanted && quote !== old.current.quote && quote?.plan === wanted.plan && quote.cycles === wanted.cycles
+
+  return (
+    <Sheet title="Plans" onClose={onClose}>
+      {!shop || !mine ? (
+        <p className="dim">One moment…</p>
+      ) : (
+        <>
+          {told === 'paid' && (
+            <p className="card" role="status">
+              Thank you! Your plan will change as soon as Paddle confirms the payment, usually within a minute.
+            </p>
+          )}
+          {told === 'stuck' && (
+            <p className="problem" role="alert">
+              The checkout didn’t open. Check your connection or ad blocker, then try again.
+            </p>
+          )}
+          <Mine mine={mine} send={send} />
+          {!key ? (
+            <p className="card dim">You can’t buy a plan in this world yet.</p>
+          ) : (
+            key.sandbox && <p className="card dim">Payments are in test mode, so no real money is taken.</p>
+          )}
+          <ul className="offers">
+            {shop.plans.map((plan) => (
+              <Offer
+                key={plan.id}
+                plan={plan}
+                mine={mine}
+                selling={!!key}
+                quote={fresh && wanted.plan === plan.id ? quote : null}
+                busy={busy}
+                onPick={(cycles) => pick(plan.id, cycles)}
+                onSure={() => wanted && (setBusy(true), send({ t: 'switch', ...wanted, sure: true }))}
+                onNever={() => setWanted(null)}
+              />
+            ))}
+          </ul>
+          <div className="card minds">
+            <h3>What’s a full mind?</h3>
+            <p>
+              <strong>Basic</strong> keeps it simple. Sometimes they miss a chance or get people wrong.
+            </p>
+            <p>
+              <strong>Full</strong> has more to say, plans ahead and reads people better.
+            </p>
+            <p className="dim">
+              They live by the same rules either way, and they’ll still remember everything if you change plan.
+            </p>
+          </div>
+          {key && <p className="dim small">Paddle takes the payment and may add tax. Plans renew until you cancel.</p>}
+        </>
+      )}
+    </Sheet>
+  )
+}
