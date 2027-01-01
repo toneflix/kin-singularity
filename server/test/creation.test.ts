@@ -1,4 +1,14 @@
-import { DAY, PLAIN_LOOK, YEAR, abilities, fromMarkdown, sketch, toMarkdown, type NewLife } from '@singularity/shared'
+import {
+  DAY,
+  PLAIN_LOOK,
+  PLAIN_OUTFIT,
+  YEAR,
+  abilities,
+  fromMarkdown,
+  sketch,
+  toMarkdown,
+  type NewLife,
+} from '@singularity/shared'
 import { describe, expect, it } from 'vitest'
 import type { Game } from '../src/game.ts'
 import { CHILDRENS_HOME } from '../src/sim.ts'
@@ -13,6 +23,7 @@ const life = (some: Partial<NewLife> = {}): NewLife => ({
   age: 27,
   tribe: 'Tidekin',
   look: PLAIN_LOOK,
+  outfit: PLAIN_OUTFIT,
   guardian: null,
   ties: [],
   preset: 'dreamer',
@@ -58,6 +69,8 @@ describe('creating a character', () => {
     ['a name with code in it', { name: '<b>' }],
     ['an impossible age', { age: 200 }],
     ['a muscular child', { age: 9, look: { ...PLAIN_LOOK, build: 'muscular' } }],
+    ['no trousers', { outfit: { top: PLAIN_OUTFIT.top, shoes: PLAIN_OUTFIT.shoes } }],
+    ['clothes that don’t exist', { outfit: { ...PLAIN_OUTFIT, hat: { slot: 'hat', kind: '../x', colour: 'red' } } }],
     ['a look that doesn’t exist', { look: { ...PLAIN_LOOK, hair: '../x' as never } }],
     ['money for a child', { age: 9, bank: 5 }],
     ['too much money', { bank: 4000, cash: 4000 }],

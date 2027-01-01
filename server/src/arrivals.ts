@@ -1,8 +1,10 @@
 import {
+  CLOTHES,
   CLUES,
   GUARDIANS,
   LOOKS,
   NAME_MAX,
+  NEEDED,
   OLDEST_START,
   PLACES,
   PRESETS,
@@ -16,11 +18,13 @@ import {
   TRUST_MAX,
   buildsFor,
   fromMarkdown,
+  isPiece,
   type Draft,
   type GuardianKind,
   type Look,
   type NewLife,
   type PlaceId,
+  type Slot,
   type Pronoun,
   type TieKind,
   type Tribe,
@@ -124,6 +128,7 @@ export class Arrivals {
 
     this.checkName(life)
     this.checkBody(life)
+    this.checkClothes(life)
     this.checkMoney(life)
 
     if (life.tribe !== null && !has(TRIBES, life.tribe)) throw new Sorry('Pick one of the four tribes.')
@@ -159,6 +164,18 @@ export class Arrivals {
     if (!options.every(([part, choices]) => choices.includes(life.look[part])))
       throw new Sorry('Something about how they look isn’t right. Pick it again.')
     if (!buildsFor(life.age).includes(life.look.build)) throw new Sorry('Nobody under 18 can have a muscular build.')
+  }
+
+  private checkClothes(life: NewLife) {
+    const { outfit } = life
+
+    if (
+      !outfit ||
+      typeof outfit !== 'object' ||
+      !Object.entries(outfit).every(([slot, piece]) => has(CLOTHES, slot) && isPiece(piece, slot as Slot))
+    )
+      throw new Sorry('Something about what they’re wearing isn’t right. Pick it again.')
+    if (life.age >= 3 && !NEEDED.every((slot) => outfit[slot])) throw new Sorry('Give them a top, bottoms and shoes.')
   }
 
   private checkMoney(life: NewLife) {
@@ -254,6 +271,11 @@ export class Arrivals {
     const look = Object.fromEntries(Object.keys(LOOKS).map((part) => [part, life.look[part as keyof Look]]))
 
     p.look = { ...(look as Look), beard: life.look.beard === true && life.age >= 18 }
+    if (life.age >= 3)
+      this.simulation.wardrobe.start(
+        p,
+        Object.fromEntries(Object.values(life.outfit).map(({ slot, kind, colour }) => [slot, { slot, kind, colour }])),
+      )
     p.skills = life.age >= 13 ? [...new Set(life.skills)] : []
     p.lastReflection = w.time
 

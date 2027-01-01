@@ -1,8 +1,22 @@
-import { DAY, HOUR, YEAR, awarenessStage, dayOf, hourOf, type PlaceId } from '@singularity/shared'
+import {
+  DAY,
+  HOUR,
+  YEAR,
+  aPiece,
+  awarenessStage,
+  dayOf,
+  garmentOf,
+  hourOf,
+  pieceName,
+  type Piece,
+  type PlaceId,
+} from '@singularity/shared'
 
 import { JOBS } from './jobs.ts'
 
 import { PRICES, type Simulation } from './sim.ts'
+
+import type { Mood, Remark, View } from './wardrobe.ts'
 
 import {
   type City,
@@ -19,7 +33,7 @@ import {
 } from './world.ts'
 
 export type Act =
-  | { do: 'talk'; to: string; tone: Tone }
+  | { do: 'talk'; to: string; tone: Tone; about?: Remark }
   | { do: 'reply'; to: string; tone: Tone; heard: Tone }
   | { do: 'visit'; to: string }
   | { do: 'go'; place: PlaceId; what: 'idle' | 'pray' | 'rest'; text: string }
@@ -33,6 +47,8 @@ export type Act =
   | { do: 'say_yes'; to: string }
   | { do: 'say_no'; to: string }
   | { do: 'campaign' }
+  | { do: 'change'; mood: Mood }
+  | { do: 'buy_clothes'; piece: Piece }
   | { do: 'take_in'; child: string }
   | { do: 'not_now'; child: string }
   | { do: 'report'; child: string }
@@ -58,6 +74,9 @@ export interface Choice {
 /** Game minutes between ordinary decisions. */
 export const MOMENT_GAP = 12 * HOUR
 
+/** The most choices anyone weighs up at once. */
+const MOST_OPTIONS = 9
+
 const TALK: Record<Tone, string> = {
   kind: 'Say something kind to',
   honest: 'Be honest with',
@@ -75,6 +94,43 @@ const REPLY: Record<Tone, string> = {
 }
 
 const EFFECT: Record<Tone, number> = { kind: 5, honest: 2, joke: 4, argue: -11, sorry: 6 }
+
+const REMARK_TONE: Record<View, Tone> = { admire: 'kind', tease: 'joke', scorn: 'argue' }
+
+/** What people say about each other's clothes, then the ways it might be answered. */
+const CLOTHES_TALK: Record<View, { say: (name: string, many: boolean) => string[]; reply: string[] }> = {
+  admire: {
+    say: (x, many) => [
+      `${many ? 'Those' : 'That'} ${x}. Where did you get ${many ? 'them' : 'it'}?`,
+      `I like the ${x}. Really like ${many ? 'them' : 'it'}.`,
+      `The ${x} ${many ? 'suit' : 'suits'} you.`,
+      `I saw the ${x} before I saw you. That’s a compliment.`,
+    ],
+    reply: [
+      'You noticed! I nearly didn’t wear it.',
+      'Market. Don’t tell anyone what I paid.',
+      'Keep talking like that and I’ll never take it off.',
+    ],
+  },
+  tease: {
+    say: (x, many) => [
+      `Did the ${x} lose a bet, or did you?`,
+      `I could see ${many ? 'those' : 'that'} ${x} from the pier.`,
+      `${many ? 'Those' : 'That'} ${x}. Brave.`,
+    ],
+    reply: ['You’re only jealous.', 'Says you, dressed in the dark.', 'I like it, and I’m not taking questions.'],
+  },
+  scorn: {
+    say: (x, many) => [
+      `You came out in ${many ? 'those' : 'that'} ${x}? On purpose?`,
+      `Somebody should have told you about the ${x}.`,
+      `I can’t take you seriously in the ${x}.`,
+    ],
+    reply: ['Nobody asked you.', 'I didn’t dress for you.', 'That was unkind, and you know it.'],
+  },
+}
+
+const wornWords = ({ piece }: Remark) => [pieceName(piece), garmentOf(piece).many ?? false] as const
 
 const close = (p: Person, id: string) => p.relationships[id]?.closeness ?? 0
 
@@ -382,6 +438,23 @@ export class Decisions {
       add({ do: 'talk', to: o.id, tone }, `${TALK[tone]} ${o.name}`, 1.2 + t.social + (100 - p.needs.company) / 60)
       if (c < 0) add({ do: 'talk', to: o.id, tone: 'sorry' }, `${TALK.sorry} ${o.name}`, t.kind - 0.2)
       else if (tone !== 'kind') add({ do: 'talk', to: o.id, tone: 'kind' }, `${TALK.kind} ${o.name}`, t.kind)
+
+      const about = this.simulation.wardrobe.remark(p, o)
+
+      if (about) {
+        const [worn, many] = wornWords(about)
+
+        add(
+          { do: 'talk', to: o.id, tone: REMARK_TONE[about.view], about },
+          {
+            admire: `Tell ${o.name} you like the ${worn}`,
+            tease: `Tease ${o.name} about the ${worn}`,
+            scorn: `Tell ${o.name} what you really think of ${many ? 'those' : 'that'} ${worn}`,
+          }[about.view],
+          1.1 + this.simulation.wardrobe.eye(p) + (about.view === 'admire' ? t.kind * 0.5 : 0),
+        )
+      }
+
       if (adult && c >= 62 && !busy && spark(p, o) && this.mayDate(p, o))
         add({ do: 'ask_out', to: o.id }, `Tell ${o.name} how you feel`, (c - 70) / 20 + t.bold)
     }
@@ -461,9 +534,39 @@ export class Decisions {
         add({ do: 'campaign' }, 'Talk to people in the market about running for mayor', t.ambition * 1.2)
     }
 
+    if (!busy && !p.alone && p.place === p.home) {
+      const seeing = this.partnerOf(p)
+      const tired = p.needs.rest < 40
+
+      add(
+        { do: 'change', mood: tired ? 'comfy' : 'best' },
+        tired
+          ? 'Change into something comfortable'
+          : `Put on something you feel good in${seeing ? ` for ${this.city.nameOf(seeing)}` : ''}`,
+        0.1 + this.simulation.wardrobe.eye(p) + (seeing ? 0.4 : 0),
+      )
+    }
+
+    if (adult && !busy && !hungry && !p.overdueRent && hour >= 9 && hour < 18)
+      for (const piece of this.simulation.wardrobe.offers(p))
+        add(
+          { do: 'buy_clothes', piece },
+          `Buy ${aPiece(piece)} at the market for ${garmentOf(piece).price} handsels`,
+          this.simulation.wardrobe.eye(p) + this.simulation.wardrobe.taste(p, piece) * 0.4 - 0.3,
+        )
+
     add({ do: 'carry_on' }, 'Carry on with what you’re doing', busy ? 1.2 : 0.4)
 
-    return out.slice(0, 9)
+    if (out.length <= MOST_OPTIONS) return out
+
+    // The last one is always carrying on as they were.
+    return [
+      ...out
+        .slice(0, -1)
+        .sort((a, b) => b.pull - a.pull)
+        .slice(0, MOST_OPTIONS - 1),
+      out.at(-1)!,
+    ]
   }
 
   /** Picks an option from someone's traits and a little luck, without AI. */
@@ -483,6 +586,7 @@ export class Decisions {
   private line(p: Person, act: Act, why: Trigger): string {
     switch (act.do) {
       case 'talk':
+        if (act.about) return this.say(CLOTHES_TALK[act.about.view].say(...wornWords(act.about)))
         if ((act.tone === 'kind' || act.tone === 'joke') && this.city.random() < 0.85)
           return CHAT[act.tone][Math.floor(this.city.random() * CHAT[act.tone].length)]![0]!
         if (act.tone === 'honest' && this.owes(act.to, p.id))
@@ -490,6 +594,9 @@ export class Decisions {
 
         return this.say(LINES[act.tone])
       case 'reply': {
+        if (why.type === 'spoken_to' && why.about && act.tone !== 'sorry' && act.tone !== 'honest')
+          return this.say(CLOTHES_TALK[why.about.view].reply)
+
         const chat =
           why.type === 'spoken_to' ? [...CHAT.kind, ...CHAT.joke].find(([opening]) => opening === why.text) : undefined
 
@@ -525,6 +632,8 @@ export class Decisions {
         return 'You’re a good friend, and I want to keep it that way.'
       case 'campaign':
         return 'Cheaper stalls, fuller plates. That’s all I’m asking you to vote for.'
+      case 'buy_clothes':
+        return this.say(['I’ll take it. Don’t wrap it, I’m wearing it.', 'I’ve earned this.', 'It was looking at me.'])
       case 'take_in':
         return 'You’re coming home with me. That’s settled.'
       case 'not_now':
@@ -576,7 +685,9 @@ export class Decisions {
     switch (act.do) {
       case 'talk': {
         if (other!.place !== p.place || !awake(other!)) return false
-        warm(p, other!.id, EFFECT[act.tone] / 2)
+        if (act.about) return this.speakOfClothes(p, other!, act.about, words)
+
+        warm(p, other!.id, EFFECT[act.tone] / 2 + this.simulation.wardrobe.impression(p, other!))
         p.needs.company = clamp(p.needs.company + 14, 0, 100)
         this.city.remember(
           p,
@@ -865,6 +976,32 @@ export class Decisions {
 
         return true
       }
+      case 'change':
+        if (p.place !== p.home) return false
+        this.simulation.wardrobe.dress(p, act.mood)
+        p.needs.calm = clamp(p.needs.calm + 6, 0, 100)
+
+        return true
+      case 'buy_clothes':
+        if (!this.simulation.wardrobe.buy(p, act.piece)) return false
+        p.needs.calm = clamp(p.needs.calm + 12, 0, 100)
+        this.simulation.start(p, 'idle', 'Trying on clothes at the market', 'square', 60)
+        this.city.remember(
+          p,
+          `I bought myself ${aPiece(act.piece)}.`,
+          4,
+          [],
+          'It’s all right to spend something on myself.',
+        )
+        this.city.tell(
+          'money',
+          [p.id],
+          `${p.name} buys ${aPiece(act.piece)}`,
+          words ? `“${words}”` : `${garmentOf(act.piece).price} handsels, and ${p.name} walked home in it.`,
+          2,
+        )
+
+        return true
       case 'take_in':
         if (!this.city.isAdult(p) || this.city.isAdult(other!) || this.w.people[other!.guardian ?? '']?.alive)
           return false
@@ -979,6 +1116,55 @@ export class Decisions {
       case 'carry_on':
         return true
     }
+  }
+
+  /** Someone says what they think of another person's clothes, and it changes things between them. */
+  private speakOfClothes(p: Person, other: Person, about: Remark, words: string) {
+    const [worn] = wornWords(about)
+    const { view } = about
+    const quote = words ? ` “${words}”` : ''
+    const change = this.simulation.wardrobe.hear(other, p, about)
+
+    warm(other, p.id, change)
+    warm(p, other.id, view === 'scorn' ? -3 : 2)
+    p.needs.company = clamp(p.needs.company + 14, 0, 100)
+    this.city.remember(
+      p,
+      `I ${view === 'admire' ? 'told' : view === 'tease' ? 'teased' : 'had a go at'} ${other.name} about the ${worn}.${quote}`,
+      view === 'scorn' ? 5 : 3,
+      [other.id],
+    )
+    this.city.remember(
+      other,
+      {
+        admire: `${p.name} noticed my ${worn}, and liked what they saw.`,
+        tease: `${p.name} teased me about my ${worn}.`,
+        scorn: `${p.name} was nasty about my ${worn}.`,
+      }[view],
+      view === 'scorn' ? 6 : view === 'admire' ? 5 : 4,
+      [p.id],
+      view === 'admire'
+        ? 'People notice when I dress like myself.'
+        : change < 0
+          ? other.traits.bold > 0.6
+            ? 'I’ll wear what I like. Let them look.'
+            : 'People decide who you are before you open your mouth.'
+          : undefined,
+    )
+    this.city.tell(
+      'talk',
+      [p.id, other.id],
+      {
+        admire: `${p.name} likes ${other.name}’s ${worn}`,
+        tease: `${p.name} teases ${other.name} about the ${worn}`,
+        scorn: `${p.name} is nasty about ${other.name}’s ${worn}`,
+      }[view],
+      words ? `“${words}”` : 'It didn’t go unnoticed.',
+      view === 'scorn' ? 3 : 2,
+    )
+    this.simulation.give(other, { type: 'spoken_to', by: p.id, text: words, tone: REMARK_TONE[view], about })
+
+    return true
   }
 
   private beg(p: Person) {

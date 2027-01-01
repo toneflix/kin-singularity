@@ -46,7 +46,7 @@ export class Game {
     this.city = city
     this.simulation = new Simulation(city)
     this.decisions = new Decisions(city, this.simulation)
-    this.mind = new Mind(city)
+    this.mind = new Mind(city, this.simulation.wardrobe)
     this.arrivals = new Arrivals(city, this.simulation, this.decisions, cfg.characterLimit)
     this.cfg = cfg
     this.ai = ai
