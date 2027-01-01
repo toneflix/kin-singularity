@@ -392,7 +392,7 @@ export function PlansPage({
           {selling ? (
             <p className="dim small">
               {shop.checkout === 'sandbox' && 'Payments are in test mode, so no real money is taken. '}
-              Plans renew on the same card until you cancel. Paystack takes the payment. See our{' '}
+              Plans renew on the same card until you cancel. Flutterwave takes the payment. See our{' '}
               <PageLink to="terms" /> and <PageLink to="refunds" />.
             </p>
           ) : (

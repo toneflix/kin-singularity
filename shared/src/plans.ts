@@ -10,7 +10,7 @@ export type PlanPerks = { [K in PerkName]: (typeof PERKS)[K]['type'] extends 'li
 export const INTERVALS = ['day', 'week', 'month', 'year'] as const
 export type Interval = (typeof INTERVALS)[number]
 
-/** What Paystack can charge in, and the least it takes for one payment, in the smallest unit. */
+/** What people can pay in, and the least they can pay at once, in the smallest unit. */
 export const CURRENCIES = {
   USD: 200,
   NGN: 5000,
@@ -170,10 +170,18 @@ export interface Membership {
 
 /** A checkout that's ready to open. */
 export interface Checkout {
-  /** Paystack's code for it. */
-  code: string
   /** Our own id for the payment. */
   reference: string
+  /** Flutterwave's public key. */
+  key: string
+  /** In the currency's main unit, such as dollars. */
+  amount: number
+  currency: string
+  email: string
+  /** What it's for, in words. */
+  about: string
+  /** What the payment relay knows us by. */
+  app: string
 }
 
 export interface Shop {

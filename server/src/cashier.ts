@@ -6,6 +6,7 @@ import {
   endOf,
   periodOf,
   periodWords,
+  unitsIn,
   type Bundle,
   type Checkout,
   type Currency,
@@ -14,10 +15,10 @@ import {
   type Shop,
 } from '@singularity/shared'
 import { randomUUID } from 'node:crypto'
+import { FlutterwaveError, type Bill, type Charge, type Flutterwave, type Signatures } from './flutterwave.ts'
 import { Guard } from './guard.ts'
 import type { Memberships } from './memberships.ts'
 import type { Courier } from './parcels.ts'
-import { PaystackError, type Bill, type Charge, type Paystack, type Signatures } from './paystack.ts'
 import type { Plans } from './plans.ts'
 import type { Deal, Payment, PaymentKind, PlanStore, Subscription } from './planstore.ts'
 import { Sorry } from './sorry.ts'
@@ -31,6 +32,8 @@ const LEASE = 10 * MINUTE
 /** How often to ask after payments that never finished, and for how long. */
 const LOOK_EVERY = 10 * MINUTE
 const LOOK_FOR = DAY
+/** How far back to look for refunds each time. */
+const REFUNDS_FOR = 3 * DAY
 const AT_ONCE = 50
 const TRIES = 10
 const LOOKS = 30
@@ -67,6 +70,9 @@ function creditOf({ ends, closed, deal }: PaidSubscription, now: number) {
 const isStale = (s: PaidSubscription, { kind, plan, cycles, price }: Payment) =>
   kind === 'card' ? s.plan !== plan || s.cycles !== cycles || s.deal.price !== price : s.closed
 
+/** Whether someone pays for it in a checkout, where they can try again after a card fails. */
+const isCheckout = ({ kind }: Payment) => kind === 'start' || kind === 'card' || kind === 'shop'
+
 const closed = (s: PaidSubscription, now: number): PaidSubscription => ({
   ...s,
   ending: true,
@@ -81,12 +87,12 @@ export interface Present extends Bundle {
   person: string
 }
 
-/** Sells plans and things from the shop through Paystack, renews the plans, and keeps track of who has paid. */
+/** Sells plans and things from the shop through Flutterwave, renews the plans, and keeps track of who has paid. */
 export class Cashier {
   private readonly plans: Plans
   private readonly memberships: Memberships
   private readonly store: PlanStore
-  private readonly paystack: Paystack | null
+  private readonly flutterwave: Flutterwave | null
   private readonly courier: Courier | null
   private readonly guard = new Guard()
   /** The last thing that's happening for each handler, so that two never overlap. */
@@ -94,16 +100,16 @@ export class Cashier {
   private collecting = false
   private looked = 0
 
-  constructor(plans: Plans, memberships: Memberships, store: PlanStore, paystack: Paystack | null, courier: Courier | null = null) {
+  constructor(plans: Plans, memberships: Memberships, store: PlanStore, flutterwave: Flutterwave | null, courier: Courier | null = null) {
     this.plans = plans
     this.memberships = memberships
     this.store = store
-    this.paystack = paystack
+    this.flutterwave = flutterwave
     this.courier = courier
   }
 
   get mode() {
-    return !this.paystack ? 'off' : this.paystack.sandbox ? 'sandbox' : 'live'
+    return !this.flutterwave ? 'off' : this.flutterwave.sandbox ? 'sandbox' : 'live'
   }
 
   shop(handler: string): Omit<Shop, 'email'> {
@@ -121,7 +127,7 @@ export class Cashier {
 
       if (await this.store.paying(handler)) throw new Sorry('You’re already paying for a plan. You can switch instead.')
 
-      return this.checkout(this.payment('start', handler, order, `kin-${randomUUID()}`), email)
+      return this.checkout(this.payment('start', handler, order, `kin-${randomUUID()}`, email))
     })
   }
 
@@ -130,27 +136,26 @@ export class Cashier {
     return this.inTurn(handler, () => {
       const now = Date.now()
 
-      return this.checkout(
-        {
-          id: `kin-${randomUUID()}`,
-          kind: 'shop',
-          subscription: '',
-          handler,
-          plan: '',
-          cycles: 1,
-          interval: 'day',
-          frequency: 1,
-          price,
-          renews: 0,
-          priceCurrency: BUNDLE_CURRENCY,
-          state: 'started',
-          amount: price,
-          currency: BUNDLE_CURRENCY,
-          at: now,
-          order: { bundle, person, delivered: false },
-        },
+      return this.checkout({
+        id: `kin-${randomUUID()}`,
+        kind: 'shop',
+        subscription: '',
+        handler,
+        plan: '',
+        cycles: 1,
+        interval: 'day',
+        frequency: 1,
+        price,
+        renews: 0,
+        priceCurrency: BUNDLE_CURRENCY,
+        state: 'started',
+        amount: price,
+        currency: BUNDLE_CURRENCY,
+        at: now,
         email,
-      )
+        receipt: '',
+        order: { bundle, person, delivered: false },
+      })
     })
   }
 
@@ -159,7 +164,7 @@ export class Cashier {
     return this.inTurn(handler, async () => {
       const paying = await this.settled(handler)
 
-      return this.checkout(this.renewal('card', paying, `kin-${randomUUID()}`), paying.deal.email)
+      return this.checkout(this.renewal('card', paying, `kin-${randomUUID()}`))
     })
   }
 
@@ -187,7 +192,7 @@ export class Cashier {
         return done
       }
 
-      const payment = this.payment('switch', handler, { ...order, price: due }, `kin-${randomUUID()}`, {
+      const payment = this.payment('switch', handler, { ...order, price: due }, `kin-${randomUUID()}`, paying.deal.email, {
         subscription: paying.id,
         renews: order.price,
       })
@@ -215,25 +220,25 @@ export class Cashier {
     })
   }
 
-  /** Takes in a message from Paystack. Returns the handler it was about, if it was about one of ours. */
+  /** Takes in a message from Flutterwave. Returns the handler it was about, if it was about one of ours. */
   async hear(signatures: Signatures, body: string): Promise<string | null> {
-    if (!this.paystack?.isGenuine(signatures, body)) throw new Sorry('That didn’t come from Paystack.')
+    if (!this.flutterwave?.isGenuine(signatures, body)) throw new Sorry('That didn’t come from Flutterwave.')
 
-    const reference = this.paystack.read(body)
+    const reference = this.flutterwave.read(body)
 
     return reference ? this.look(reference) : null
   }
 
-  /** Asks Paystack what has become of a payment, and acts on it. Returns whose it was. */
+  /** Asks Flutterwave what has become of a payment, and acts on it. Returns whose it was. */
   async look(reference: string, by?: string): Promise<string | null> {
     const { handler, state } = (await this.store.payment(reference)) ?? {}
 
-    if (!this.paystack || !handler) return null
+    if (!this.flutterwave || !handler) return null
     if (by && (by !== handler || state === 'paid' || !this.guard.take(`look ${by}`, LOOKS))) return null
 
     return this.inTurn(handler, async () => {
       const payment = (await this.store.payment(reference))!
-      const charge = payment.state === 'refunded' ? null : await this.paystack!.find(reference)
+      const charge = payment.state === 'refunded' ? null : await this.flutterwave!.find(reference)
 
       if (charge) await this.settle(payment, charge)
 
@@ -241,7 +246,7 @@ export class Cashier {
     })
   }
 
-  /** Renews the plans that are due, gets orders from the shop to people, and asks after payments that never finished. Returns everyone it changed something for. */
+  /** Renews the plans that are due, gets orders from the shop to people, and asks after refunds and payments that never finished. Returns everyone it changed something for. */
   async collect(): Promise<string[]> {
     if (this.collecting) return []
 
@@ -259,7 +264,7 @@ export class Cashier {
       for (const payment of await this.store.undelivered(AT_ONCE))
         await this.attempt(() => this.inTurn(payment.handler, () => this.follow(payment)))
 
-      if (this.paystack && now - this.looked >= LOOK_EVERY) {
+      if (this.flutterwave && now - this.looked >= LOOK_EVERY) {
         this.looked = now
 
         for (const { id } of await this.store.unfinished(now - LOOK_FOR, now - LEASE, AT_ONCE))
@@ -268,6 +273,8 @@ export class Cashier {
 
             if (handler && (await this.store.payment(id))?.state !== 'started') changed.add(handler)
           })
+
+        await this.attempt(() => this.takeRefunds(now, changed))
       }
     } finally {
       this.collecting = false
@@ -288,12 +295,12 @@ export class Cashier {
       return true
     }
 
-    if (!this.paystack) return false
+    if (!this.flutterwave) return false
 
-    const paid = await this.paystack.find(s.deal.last)
+    const last = (await this.store.payment(s.deal.last))!
 
-    if (paid?.state === 'refunded') {
-      await this.takeBack((await this.store.payment(s.deal.last))!)
+    if (await this.flutterwave.isRefunded(last.receipt, last.amount, last.currency)) {
+      await this.takeBack(last)
 
       return true
     }
@@ -314,21 +321,21 @@ export class Cashier {
     return true
   }
 
-  /** Charges the card someone paid with before. Asks Paystack first when it might have been charged already. */
+  /** Charges the card someone paid with before. Asks Flutterwave first when it might have been charged already. */
   private async collectFor(payment: Payment, deal: Deal, isNew: boolean): Promise<'paid' | 'failed' | 'waiting'> {
-    const paystack = this.paystack!
+    const flutterwave = this.flutterwave!
 
     if (isNew) await this.store.pay(payment)
 
-    let charge = isNew ? null : await paystack.find(payment.id)
+    let charge = isNew ? null : await flutterwave.find(payment.id)
 
     try {
-      charge ??= await paystack.charge(this.bill(payment, deal.email), deal.card)
+      charge ??= await flutterwave.charge(this.bill(payment), deal.card)
     } catch (e) {
       console.error(e)
-      if (!(e instanceof PaystackError && e.isRefusal)) return 'waiting'
+      if (!(e instanceof FlutterwaveError && e.isRefusal)) return 'waiting'
 
-      charge = await paystack.find(payment.id)
+      charge = await flutterwave.find(payment.id)
     }
 
     if (charge?.state === 'waiting') return 'waiting'
@@ -344,20 +351,20 @@ export class Cashier {
     return 'failed'
   }
 
-  /** Acts on what Paystack says about a payment. Doing it twice changes nothing. */
+  /** Acts on what Flutterwave says about a payment. Doing it twice changes nothing. */
   private async settle(payment: Payment, charge: Charge) {
-    if (charge.state === 'refunded') return this.takeBack(payment)
     if (payment.state === 'paid') return
-    if (charge.state === 'failed') return this.store.pay({ ...payment, state: 'failed', at: charge.at })
+    if (charge.state === 'failed' && !isCheckout(payment))
+      return this.store.pay({ ...payment, state: 'failed', at: charge.at })
     if (charge.state !== 'paid') return
 
     if (charge.amount !== payment.price || charge.currency !== payment.priceCurrency)
-      return console.error(`Paystack payment ${payment.id} isn’t what we asked for, so it was ignored.`)
+      return console.error(`Flutterwave payment ${payment.id} isn’t what we asked for, so it was ignored.`)
 
-    const { at, currency, amount } = charge
+    const { at, currency, amount, receipt } = charge
 
     if (payment.order) {
-      const paid: Payment = { ...payment, state: 'paid', amount, currency, at }
+      const paid: Payment = { ...payment, state: 'paid', amount, currency, at, receipt }
 
       await this.store.pay(paid)
 
@@ -368,15 +375,15 @@ export class Cashier {
     const old = payment.subscription ? ((await this.store.subscription(payment.subscription)) as PaidSubscription) : null
 
     if ((other && other.id !== (old?.id ?? payment.id)) || (old && isStale(old, payment))) {
-      await this.paystack!.refund(payment.id)
+      await this.flutterwave!.refund(payment.id)
 
-      return this.store.pay({ ...payment, state: 'refunded', amount, currency, at })
+      return this.store.pay({ ...payment, state: 'refunded', amount, currency, at, receipt })
     }
 
     if (!old) await this.keep(this.started(payment, charge))
     else if (old.deal.last !== payment.id) await this.keep(this.extended(old, payment, charge))
 
-    await this.store.pay({ ...payment, state: 'paid', amount, currency, at })
+    await this.store.pay({ ...payment, state: 'paid', amount, currency, at, receipt })
   }
 
   /** Makes sure an order from the shop has arrived for good. */
@@ -392,7 +399,7 @@ export class Cashier {
 
     if (!this.courier || this.courier.deliver(payment.id, person, bundle)) return
 
-    await this.paystack!.refund(payment.id)
+    await this.flutterwave!.refund(payment.id)
     await this.store.pay({ ...payment, state: 'refunded' })
   }
 
@@ -409,8 +416,22 @@ export class Cashier {
     if (s?.deal.last === payment.id && !s.closed) await this.keep(closed(s, Date.now()))
   }
 
-  private started(payment: Payment, { at, email, customer, card }: Charge) {
-    const { interval, frequency, priceCurrency: currency, renews } = payment
+  /** Acts on refunds made in Flutterwave's dashboard, which carry its reference and not ours. */
+  private async takeRefunds(now: number, changed: Set<string>) {
+    const refunds = new Map((await this.flutterwave!.refundsSince(now - REFUNDS_FOR)).map((r) => [r.receipt, r.amount]))
+
+    if (!refunds.size) return
+
+    for (const { id, handler, receipt, amount, currency } of await this.store.paidWith([...refunds.keys()])) {
+      if (refunds.get(receipt)! * unitsIn(currency) < amount) continue
+
+      await this.inTurn(handler, async () => this.takeBack((await this.store.payment(id))!))
+      changed.add(handler)
+    }
+  }
+
+  private started(payment: Payment, { at, customer, card }: Charge) {
+    const { email, interval, frequency, priceCurrency: currency, renews } = payment
 
     return timed({
       id: payment.id,
@@ -442,11 +463,11 @@ export class Cashier {
   }
 
   /** A subscription after another payment for it: more time, another card, or another plan. */
-  private extended(s: PaidSubscription, payment: Payment, { at, email, card }: Charge) {
-    const { interval, frequency, renews, kind } = payment
+  private extended(s: PaidSubscription, payment: Payment, { at, card }: Charge) {
+    const { email, interval, frequency, renews, kind } = payment
     const since = kind === 'switch' || s.closed ? at : s.ends
     const credit = kind === 'switch' ? 0 : creditOf(s, at)
-    const fresh = kind === 'card' ? { email, card: card ?? '' } : {}
+    const fresh = kind === 'card' ? { email, card: card ?? '' } : card ? { card } : {}
 
     return timed({
       ...s,
@@ -491,15 +512,15 @@ export class Cashier {
       : { due: 0, until: Math.round(now + ((until - now) * credit) / price), credit }
   }
 
-  private async checkout(payment: Payment, email: string): Promise<Checkout> {
-    const code = await this.try(payment.handler, () => this.paystack!.begin(this.bill(payment, email)))
+  private async checkout(payment: Payment): Promise<Checkout> {
+    return this.try(payment.handler, async () => {
+      await this.store.pay(payment)
 
-    await this.store.pay(payment)
-
-    return { code, reference: payment.id }
+      return this.flutterwave!.checkoutFor(this.bill(payment))
+    })
   }
 
-  private bill({ id, price, priceCurrency, plan, interval, frequency, order }: Payment, email: string): Bill {
+  private bill({ id, price, priceCurrency, plan, interval, frequency, order, email }: Payment): Bill {
     const name = this.plans.find(plan)?.name ?? plan
     const set = order && (bundleOf(order.bundle)?.name ?? order.bundle)
 
@@ -508,7 +529,7 @@ export class Cashier {
       email,
       amount: price,
       currency: priceCurrency,
-      about: set ?? `${name}, ${periodWords({ interval, every: frequency })}`,
+      about: set ?? `${name} for ${frequency === 1 ? `a ${interval}` : periodWords({ interval, every: frequency })}`,
     }
   }
 
@@ -517,6 +538,7 @@ export class Cashier {
     handler: string,
     { plan, cycles, price }: Order,
     id: string,
+    email: string,
     more: Partial<Payment> = {},
   ): Payment {
     return {
@@ -534,13 +556,15 @@ export class Cashier {
       amount: price,
       currency: plan.currency,
       at: Date.now(),
+      email,
+      receipt: '',
       ...more,
     }
   }
 
   /** One more period at the price they already pay, even if the plan's own price has changed. */
   private renewal(kind: PaymentKind, { id: subscription, handler, plan, cycles, deal }: PaidSubscription, id: string): Payment {
-    const { interval, frequency, price, currency } = deal
+    const { interval, frequency, price, currency, email } = deal
 
     return {
       id,
@@ -558,6 +582,8 @@ export class Cashier {
       amount: price,
       currency,
       at: Date.now(),
+      email,
+      receipt: '',
     }
   }
 
@@ -576,11 +602,11 @@ export class Cashier {
 
     if (!open) return paying
 
-    const charge = await this.try(handler, () => this.paystack!.find(open.id))
+    const charge = await this.try(handler, () => this.flutterwave!.find(open.id))
 
     if (charge?.state === 'waiting') throw new Sorry('Your bank hasn’t answered about your last payment yet. Try again soon.')
 
-    if (charge && charge.state !== 'left') await this.settle(open, charge)
+    if (charge) await this.settle(open, charge)
     else await this.store.pay({ ...open, state: 'failed' })
 
     return this.paying(handler)
@@ -613,7 +639,7 @@ export class Cashier {
   }
 
   private async try<T>(handler: string, work: () => Promise<T>): Promise<T> {
-    if (!this.paystack) throw new Sorry('This world doesn’t take payments yet.')
+    if (!this.flutterwave) throw new Sorry('This world doesn’t take payments yet.')
     if (!this.guard.take(handler, TRIES)) throw new Sorry('That’s a lot of changes. Wait ten minutes and try again.')
 
     try {

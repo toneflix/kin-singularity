@@ -68,7 +68,7 @@ export type FromClient =
   | { t: 'renew'; on: boolean }
   /** Pays for the next period with another card, and uses that one from then on. */
   | { t: 'card' }
-  /** Says that a checkout went through, so that the server asks Paystack about it. */
+  /** Says that a checkout went through, so that the server asks Flutterwave about it. */
   | { t: 'paid'; reference: string }
   | { t: 'admin'; ask: AdminAsk }
 

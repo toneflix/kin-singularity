@@ -40,11 +40,12 @@ export const Terms = () => (
         price before you pay.
       </p>
       <p>
-        You buy plans and things from the shop from us. Paystack takes the payment, and keeps your card so your plan can renew. Write to us if you
-        need help with a payment.
+        You buy plans and things from the shop from us. Flutterwave takes the payment, and keeps your card so your plan
+        can renew. Write to us if you need help with a payment.
       </p>
       <ul>
         <li>Plans renew by themselves, on the same card and for the same length of time, until you cancel.</li>
+        <li>We can only keep a card for a year, so we’ll ask you to enter it again after that.</li>
         <li>
           You can cancel at any time under Plans in the game. You’ll keep the plan until the end of the time you’ve paid for.
         </li>

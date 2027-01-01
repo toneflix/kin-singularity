@@ -20,7 +20,7 @@ export interface Deal {
   since: number
   /** What the period they're in cost them. */
   worth: number
-  /** Paystack only charges a card again for the address that first paid with it. */
+  /** Flutterwave only charges a card again for the address that first paid with it. */
   email: string
   /** What lets us charge their card. Never shown to anyone. */
   card: string
@@ -38,7 +38,7 @@ export interface Subscription {
   plan: string
   from: 'paid' | 'given'
   cycles: number
-  /** Paystack's code for the person paying. */
+  /** Flutterwave's code for the person paying. */
   customer: string
   /** When what they've paid for ends. */
   ends: number
@@ -71,7 +71,7 @@ export interface Order {
 }
 
 export interface Payment extends Money {
-  /** What Paystack calls its reference. */
+  /** What Flutterwave calls its `tx_ref`. */
   id: string
   kind: PaymentKind
   /** What it adds to, or empty for a new one. */
@@ -90,6 +90,10 @@ export interface Payment extends Money {
   priceCurrency: string
   state: PaymentState
   at: number
+  /** Where the receipt goes. */
+  email: string
+  /** Flutterwave's own reference once it's paid, or empty. */
+  receipt: string
   order?: Order | null
 }
 
@@ -114,12 +118,14 @@ export interface PlanStore {
   /** Ends whatever this handler was given. */
   endGifts(handler: string, now: number): Promise<void>
   payment(id: string): Promise<Payment | null>
-  /** Adds a payment, or changes the state and amount of one that's there. A refund is never undone. */
+  /** Adds a payment, or changes the state, amount and receipt of one that's there. A refund is never undone. */
   pay(payment: Payment): Promise<void>
   /** A charge to a saved card for this subscription that hasn't been settled. */
   unsettled(subscription: string): Promise<Payment | null>
   /** Payments that were started between two times and never settled, newest first. */
   unfinished(from: number, to: number, limit: number): Promise<Pick<Payment, 'id'>[]>
+  /** The paid ones among these, by Flutterwave's own references. */
+  paidWith(receipts: string[]): Promise<Payment[]>
   /** Paid orders from the shop that may still be on their way, oldest first. */
   undelivered(limit: number): Promise<Payment[]>
   /** Remembers that an order has arrived. */
@@ -255,7 +261,7 @@ export class FilePlans implements PlanStore {
 
     if (!old) this.saved.payments.push({ ...payment })
     else if (old.state !== 'refunded')
-      Object.assign(old, { state: payment.state, amount: payment.amount, currency: payment.currency, at: payment.at })
+      Object.assign(old, { state: payment.state, amount: payment.amount, currency: payment.currency, at: payment.at, receipt: payment.receipt })
 
     await this.write()
   }
@@ -273,6 +279,10 @@ export class FilePlans implements PlanStore {
       .filter((p) => p.state === 'started' && p.at >= from && p.at <= to)
       .sort((a, b) => b.at - a.at)
       .slice(0, limit)
+  }
+
+  async paidWith(receipts: string[]) {
+    return this.saved.payments.filter((p) => p.state === 'paid' && p.receipt && receipts.includes(p.receipt))
   }
 
   async undelivered(limit: number) {
@@ -315,8 +325,9 @@ create table if not exists plans (id text primary key, body jsonb not null);
 create table if not exists handler_subscriptions (id text primary key, handler text not null references handlers (id) on delete cascade, plan text not null references plans (id), origin text not null, cycles int not null, customer text not null, ends bigint not null, ending boolean not null, late bigint, until bigint not null, closed boolean not null, at bigint not null);
 create table if not exists handler_payments (id text primary key, handler text not null references handlers (id) on delete cascade, plan text not null references plans (id), cycles int not null, interval text not null, frequency int not null, price bigint not null, price_currency text not null, state text not null, amount bigint not null, currency text not null, at bigint not null);
 alter table handler_subscriptions add column if not exists next bigint, add column if not exists deal jsonb;
-alter table handler_payments add column if not exists kind text not null default 'start', add column if not exists subscription text not null default '', add column if not exists renews bigint not null default 0, add column if not exists shop_order jsonb, alter column plan drop not null;
+alter table handler_payments add column if not exists kind text not null default 'start', add column if not exists subscription text not null default '', add column if not exists renews bigint not null default 0, add column if not exists shop_order jsonb, add column if not exists email text not null default '', add column if not exists receipt text not null default '', alter column plan drop not null;
 create index if not exists handler_payments_undelivered on handler_payments (at) where state = 'paid' and not (shop_order->>'delivered')::boolean;
+create index if not exists handler_payments_by_receipt on handler_payments (receipt) where receipt <> '';
 create index if not exists handler_subscriptions_due on handler_subscriptions (next) where not closed;
 create index if not exists handler_payments_unsettled on handler_payments (at) where state = 'started';
 create index if not exists handler_payments_open on handler_payments (subscription) where state = 'started';
@@ -326,7 +337,7 @@ create index if not exists handler_payments_by_time on handler_payments (at desc
 
 const SUBSCRIPTION =
   'id, handler, plan, origin as "from", cycles, customer, ends::float8 as ends, ending, late::float8 as late, until::float8 as until, closed, at::float8 as at, next::float8 as next, deal'
-const PAYMENT = 'p.id, p.kind, p.subscription, p.renews::float8 as renews, p.handler, coalesce(p.plan, \'\') as plan, p.shop_order as "order", p.cycles, p.interval, p.frequency, p.price::float8 as price, p.price_currency as "priceCurrency", p.state, p.amount::float8 as amount, p.currency, p.at::float8 as at'
+const PAYMENT = 'p.id, p.kind, p.subscription, p.renews::float8 as renews, p.handler, coalesce(p.plan, \'\') as plan, p.shop_order as "order", p.cycles, p.interval, p.frequency, p.price::float8 as price, p.price_currency as "priceCurrency", p.state, p.amount::float8 as amount, p.currency, p.at::float8 as at, p.email, p.receipt'
 
 /** Shares the accounts' connections. */
 export class PostgresPlans implements PlanStore {
@@ -431,10 +442,10 @@ export class PostgresPlans implements PlanStore {
 
   async pay(p: Payment) {
     await this.pool.query(
-      `insert into handler_payments as old (id, handler, plan, cycles, interval, frequency, price, price_currency, state, amount, currency, at, kind, subscription, renews, shop_order)
-      values ($1, $2, nullif($3, ''), $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
-      on conflict (id) do update set state = $9, amount = $10, currency = $11, at = $12 where old.state <> 'refunded'`,
-      [p.id, p.handler, p.plan, p.cycles, p.interval, p.frequency, p.price, p.priceCurrency, p.state, p.amount, p.currency, p.at, p.kind, p.subscription, p.renews, p.order ?? null],
+      `insert into handler_payments as old (id, handler, plan, cycles, interval, frequency, price, price_currency, state, amount, currency, at, kind, subscription, renews, shop_order, email, receipt)
+      values ($1, $2, nullif($3, ''), $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
+      on conflict (id) do update set state = $9, amount = $10, currency = $11, at = $12, receipt = $18 where old.state <> 'refunded'`,
+      [p.id, p.handler, p.plan, p.cycles, p.interval, p.frequency, p.price, p.priceCurrency, p.state, p.amount, p.currency, p.at, p.kind, p.subscription, p.renews, p.order ?? null, p.email, p.receipt],
     )
   }
 
@@ -449,6 +460,15 @@ export class PostgresPlans implements PlanStore {
     const { rows } = await this.pool.query<Pick<Payment, 'id'>>(
       `select id from handler_payments where state = 'started' and at between $1 and $2 order by at desc limit $3`,
       [from, to, limit],
+    )
+
+    return rows
+  }
+
+  async paidWith(receipts: string[]) {
+    const { rows } = await this.pool.query<Payment>(
+      `select ${PAYMENT} from handler_payments p where receipt <> '' and receipt = any($1) and state = 'paid'`,
+      [receipts],
     )
 
     return rows
