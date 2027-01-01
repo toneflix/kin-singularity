@@ -33,7 +33,7 @@ export function StartStep({ life, set, people, city }: StepProps) {
   return (
     <>
       <div className="meet">
-        <Portrait look={life.look} age={life.age} />
+        <Portrait look={life.look} age={life.age} wearing={life.outfit} />
         <h2>
           {life.name} {life.surname}
         </h2>

@@ -1,32 +1,12 @@
-import { HOUR, clockText, dayOf, weekday, type Look, type NeedName, type StoryEvent } from '@singularity/shared'
+import { HOUR, clockText, dayOf, weekday, type NeedName, type PersonGlance, type StoryEvent } from '@singularity/shared'
 import { createContext, useContext, type ReactNode } from 'react'
 import { Icon, type IconName } from './icons.tsx'
 import { Portrait } from './Portrait.tsx'
 
-const DRAWN = new Set([
-  'ada',
-  'sami',
-  'tomas',
-  'edda',
-  'mei',
-  'raj',
-  'iris',
-  'kofi',
-  'nia',
-  'joss',
-  'lena',
-  'pell',
-  'bram',
-  'vera',
-  'ivo',
-  'sol',
-  'otis',
-])
+/** What everyone looks like right now, by id. */
+export const Looks = createContext(new Map<string, Pick<PersonGlance, 'look' | 'age' | 'wearing'>>())
 
-/** What everyone without a picture of their own looks like, by id. */
-export const Looks = createContext(new Map<string, { look: Look; age: number }>())
-
-/** A drawn picture, a portrait from someone's look, or their initial. */
+/** Someone's portrait, or their initial. */
 export function Face({
   id,
   name,
@@ -40,22 +20,10 @@ export function Face({
 }) {
   const made = useContext(Looks).get(id)
 
-  if (DRAWN.has(id))
-    return (
-      <img
-        className={`face ${className}`}
-        src={`/art/faces/${id}.webp`}
-        alt=""
-        width={size}
-        height={size}
-        draggable={false}
-      />
-    )
-
   if (made)
     return (
       <i className={`face ${className}`} style={{ width: size, height: size }}>
-        <Portrait look={made.look} age={made.age} />
+        <Portrait look={made.look} age={made.age} wearing={made.wearing} />
       </i>
     )
 
