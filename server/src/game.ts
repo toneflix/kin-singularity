@@ -25,6 +25,7 @@ const IMPORTANCE: Record<Trigger['type'], Importance> = {
   free: 1,
   spoken_to: 2,
   hungry_and_broke: 2,
+  invited: 2,
   whisper: 3,
   asked_for_loan: 3,
   asked_out: 3,

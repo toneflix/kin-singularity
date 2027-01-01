@@ -1,5 +1,7 @@
 import { DAY, HOUR, YEAR, abilities, dayOf, hourOf, type PlaceId } from '@singularity/shared'
 
+import { Beach } from './beach.ts'
+
 import { Fending } from './fending.ts'
 
 import { Homes } from './homes.ts'
@@ -7,6 +9,8 @@ import { Homes } from './homes.ts'
 import { JOBS, SUITS } from './jobs.ts'
 
 import { PersonFactory } from './seed.ts'
+
+import { Spirits } from './spirits.ts'
 
 import { Standing } from './standing.ts'
 
@@ -78,14 +82,18 @@ export class Simulation {
   readonly fending: Fending
   readonly wardrobe: Wardrobe
   readonly standing: Standing
+  readonly spirits: Spirits
+  readonly beach: Beach
   readonly homes: Homes
 
   constructor(city: City) {
     this.city = city
     this.fending = new Fending(city, this)
     this.wardrobe = new Wardrobe(city)
-    this.homes = new Homes(city)
+    this.spirits = new Spirits(city)
+    this.homes = new Homes(city, this.spirits)
     this.standing = new Standing(city, this.wardrobe, this.homes)
+    this.beach = new Beach({ city, simulation: this })
 
     for (const p of city.living()) this.wardrobe.settle(p)
     for (const p of city.living()) this.standing.start(p)
@@ -133,6 +141,8 @@ export class Simulation {
     n.company = clamp(n.company + (company ? 2.2 : asleep ? -0.8 : -2.4) * h, 0, 100)
 
     n.calm = clamp(n.calm + this.calmChange(p) * h, 0, 100)
+    this.spirits.live(p, h)
+    if (p.doing.what === 'play') this.beach.live(p, h)
 
     const starving = n.food < 4
 
@@ -153,6 +163,8 @@ export class Simulation {
   private calmChange(p: Person) {
     if (p.doing.what === 'sleep') return 0.6 + this.homes.comfortOf(p) * 0.2
 
+    if (p.doing.what === 'play' && p.needs.food >= 20) return this.beach.calm(p)
+
     const broke = this.city.moneyOf(p.id) < 20 && this.city.isAdult(p)
 
     if (broke || p.overdueRent) return -2.5
@@ -166,6 +178,7 @@ export class Simulation {
   private next(p: Person) {
     if (this.city.ageOf(p) < 3) return this.fending.babyDay(p)
     if (p.doing.what === 'work') this.finishShift(p)
+    if (p.doing.what === 'play') this.beach.finish(p)
 
     const hour = hourOf(this.w.time)
     const job = p.job ? JOBS[p.job] : null
@@ -327,10 +340,13 @@ export class Simulation {
       pull: () => 1.6 + (100 - p.needs.rest) / 30,
     }
 
-    const list = [...LEISURE.filter((l) => adult || (l.place !== 'bar' && l.place !== 'chapel')), home]
+    const beach = { place: 'beach' as const, text: 'Strolling along the beach', pull: () => this.beach.pull(p) }
+    const list = [...LEISURE.filter((l) => adult || (l.place !== 'bar' && l.place !== 'chapel')), beach, home]
     const total = list.reduce((a, l) => a + l.pull(p), 0)
     let roll = this.city.random() * total
     const to = list.find((l) => (roll -= l.pull(p)) <= 0) ?? home
+
+    if (to === beach && this.beach.wander(p)) return
 
     this.start(
       p,
@@ -530,6 +546,7 @@ export class Simulation {
         ]),
       )
       o.needs.calm = clamp(o.needs.calm - 40, 0, 100)
+      this.spirits.move(o, -o.relationships[p.id]!.closeness / 3)
       o.nextMoment = this.w.time + 30
     }
 

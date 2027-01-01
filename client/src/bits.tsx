@@ -145,6 +145,7 @@ const EVENT_ICON: Record<StoryEvent['kind'], IconName> = {
   change: 'bolt',
   news: 'star',
   love: 'love',
+  fun: 'beach',
 }
 
 export function EventRow({

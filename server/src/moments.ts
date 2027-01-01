@@ -24,6 +24,7 @@ import { ownLines, rememberedLines } from './voices.ts'
 import type { Mood, Remark, View } from './wardrobe.ts'
 
 import {
+  type ActivityId,
   type City,
   type DilemmaTrigger,
   awake,
@@ -44,6 +45,10 @@ export type Act =
   | { do: 'reply'; to: string; tone: Tone; heard: Tone }
   | { do: 'visit'; to: string }
   | { do: 'go'; place: PlaceId; what: 'idle' | 'pray' | 'rest'; text: string }
+  | { do: 'play'; activity: ActivityId }
+  | { do: 'invite'; to: string; activity: ActivityId }
+  | { do: 'come_along'; to: string; activity: ActivityId }
+  | { do: 'stay_behind'; to: string }
   | { do: 'ask_loan'; to: string; amount: number }
   | { do: 'lend'; to: string; amount: number }
   | { do: 'refuse'; to: string; amount: number }
@@ -338,6 +343,41 @@ export class Decisions {
     return this.simulation.running()
   }
 
+  /** Grown-ups only take children to the beach if they're family or look after them. */
+  private mayGoTogether(a: Person, b: Person) {
+    if (this.city.isAdult(a) === this.city.isAdult(b)) return true
+
+    return a.guardian === b.id || b.guardian === a.id || FAMILY.includes(a.relationships[b.id]?.label ?? '')
+  }
+
+  /** Going to the beach alone, or asking someone along. */
+  private beachOptions(p: Person, people: Person[], add: (act: Act, label: string, pull: number) => void) {
+    const { beach, spirits } = this.simulation
+    const low = spirits.isLow(p)
+    const there = p.place === 'beach' ? '' : 'go to the beach and '
+    const tired = p.played && this.w.time - p.played.at < 6 * HOUR ? 1.5 : 0
+
+    for (const { id, pull } of beach.ideas(p).slice(0, 2)) {
+      const plan = `${there}${beach.plan(id)}`
+
+      add({ do: 'play', activity: id }, `${plan[0]!.toUpperCase()}${plan.slice(1)}`, pull - tired + (low ? 0.8 : 0))
+    }
+
+    const friend = people
+      .filter((o) => close(p, o.id) >= 15 && !['work', 'school', 'heal'].includes(o.doing.what))
+      .filter((o) => this.mayGoTogether(p, o))
+      .sort((a, b) => Number(spirits.isLow(b)) - Number(spirits.isLow(a)) || close(p, b.id) - close(p, a.id))[0]
+
+    const idea = friend && beach.ideas(p, friend)[0]
+
+    if (!friend || !idea) return
+    add(
+      { do: 'invite', to: friend.id, activity: idea.id },
+      `Ask ${friend.name} to come to the beach ${beach.asking(idea.id)}`,
+      p.traits.social + idea.pull * 0.5 - tired + (low ? 0.5 : 0) + (spirits.isLow(friend) ? p.traits.kind * 1.5 : 0),
+    )
+  }
+
   /** What someone's secrets and savings let them do in a free moment. */
   private privateOptions(p: Person, people: Person[], add: (act: Act, label: string, pull: number) => void) {
     const t = p.traits
@@ -456,6 +496,24 @@ export class Decisions {
         { do: 'refuse', to: by, amount },
         `Tell ${this.city.nameOf(by)} no`,
         1.3 - t.kind * 0.6 + this.owes(by, p.id) / 80,
+      )
+
+      return out
+    }
+
+    if (why.type === 'invited') {
+      const by = this.w.people[why.by]
+
+      if (by?.alive && this.simulation.beach.ideas(p, by).some((i) => i.id === why.activity))
+        add(
+          { do: 'come_along', to: why.by, activity: why.activity },
+          `Go to the beach with ${by.name}`,
+          0.8 + t.social + close(p, why.by) / 40,
+        )
+      add(
+        { do: 'stay_behind', to: why.by },
+        `Tell ${this.city.nameOf(why.by)} you’d rather not today`,
+        this.simulation.spirits.isLow(p) ? 1 : 0.4,
       )
 
       return out
@@ -615,6 +673,7 @@ export class Decisions {
           0.8 + (o.id === wanted ? 0.5 : 0) + (100 - p.needs.company) / 50,
         )
 
+      this.beachOptions(p, people, add)
       add(
         { do: 'go', place: 'pier', what: 'idle', text: 'Thinking things over on the pier' },
         'Walk to the pier and think',
@@ -735,6 +794,20 @@ export class Decisions {
 
         return this.say(REPLIES[act.tone])
       }
+      case 'invite':
+        return this.say([
+          `Come to the beach with me. We could go ${this.simulation.beach.asking(act.activity).replace(/^and /, 'and just ')}.`,
+          'Leave all that. The sea’s right there.',
+          'You, me, the beach. I’m not taking no for an answer. All right, I might.',
+        ])
+      case 'come_along':
+        return this.say(['Go on, then.', 'I’ll get my towel.', 'I thought you’d never ask.', 'Yes. I need this.'])
+      case 'stay_behind':
+        return this.say([
+          'Not today. Ask me again, though.',
+          'I can’t face sand today.',
+          'You go. Tell me about it after.',
+        ])
       case 'ask_loan':
         return `I hate asking. Could you lend me ${act.amount}? I’ll pay you back.`
       case 'lend':
@@ -894,6 +967,8 @@ export class Decisions {
           [act.to],
           sore ? `${other!.name} and I bring out the worst in each other.` : undefined,
         )
+        if (sore) for (const x of [p, other!]) this.simulation.spirits.move(x, -6)
+
         this.city.remember(
           other!,
           `${p.name} answered me:${quote || ' with a shrug.'}`,
@@ -909,6 +984,7 @@ export class Decisions {
           ] as const) {
             relate(a, b.id).label = 'ex'
             a.needs.calm = clamp(a.needs.calm - 40, 0, 100)
+            this.simulation.spirits.move(a, -20)
             this.city.remember(a, `${b.name} and I are over.`, 9, [b.id], 'I can be on my own. I’ve done it before.')
           }
 
@@ -947,6 +1023,38 @@ export class Decisions {
           this.aware(p, 1.5)
           if (words) this.city.tell('faith', [p.id], `${p.name} talks to the Unseen Hand`, `“${words}”`, 2)
         }
+
+        return true
+      case 'play':
+        return this.simulation.beach.start(p, act.activity)
+      case 'invite':
+        if (other!.place !== p.place || !awake(other!) || !this.mayGoTogether(p, other!)) return false
+        warm(p, act.to, 1)
+        p.needs.company = clamp(p.needs.company + 6, 0, 100)
+        this.simulation.give(other!, { type: 'invited', by: p.id, activity: act.activity, text: words })
+
+        return true
+      case 'come_along': {
+        const busy = ['sleep', 'work', 'school', 'heal']
+
+        if (busy.includes(other!.doing.what) || busy.includes(p.doing.what) || !this.mayGoTogether(p, other!))
+          return false
+        if (!this.simulation.beach.start(other!, act.activity, p)) return false
+        if (this.simulation.spirits.isLow(p)) this.secrets.sting(p, other!, 6, 'stood_by')
+        else warm(p, act.to, 2)
+
+        this.city.tell(
+          'fun',
+          [other!.id, p.id],
+          `${other!.name} gets ${p.name} to the beach`,
+          words ? `“${words}”` : 'It didn’t take much.',
+          2,
+        )
+
+        return true
+      }
+      case 'stay_behind':
+        this.city.remember(other!, `I asked ${p.name} to the beach, but they weren’t up to it.`, 3, [p.id])
 
         return true
       case 'ask_loan':
@@ -1398,6 +1506,8 @@ export class Decisions {
 
       return true
     }
+
+    this.simulation.spirits.move(p, -15)
 
     const fine = Math.min(30, this.city.moneyOf(p.id))
 

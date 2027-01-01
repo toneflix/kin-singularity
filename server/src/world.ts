@@ -13,6 +13,7 @@ import type {
   PlaceId,
   Relationship,
   Skill,
+  SpiritsId,
   StandingId,
   StoryEvent,
   Tribe,
@@ -47,11 +48,18 @@ export type JobId =
   | 'courier'
   | 'helper'
 
+export type ActivityId = 'waves' | 'swim' | 'surf' | 'volleyball' | 'sandcastle' | 'bonfire'
+
 export interface Doing {
-  what: 'sleep' | 'work' | 'eat' | 'school' | 'idle' | 'visit' | 'pray' | 'rest' | 'heal' | 'travel'
+  what: 'sleep' | 'work' | 'eat' | 'school' | 'idle' | 'visit' | 'pray' | 'rest' | 'heal' | 'travel' | 'play'
   text: string
   since: number
   until: number
+  activity?: ActivityId
+  /** Who they're doing it with. */
+  with?: string[]
+  /** It's their first outing of the day. */
+  fresh?: boolean
 }
 
 export interface StoredMemory extends Memory {
@@ -67,6 +75,7 @@ export type Trigger =
   | { type: 'spoken_to'; by: string; text: string; tone: Tone; about?: Remark }
   | { type: 'asked_for_loan'; by: string; amount: number; text: string }
   | { type: 'asked_out'; by: string; text: string }
+  | { type: 'invited'; by: string; activity: ActivityId; text: string }
   | { type: 'hungry_and_broke' }
   | { type: 'orphan'; child: string }
   | { type: 'foundling'; child: string; asked: boolean }
@@ -174,6 +183,8 @@ export interface Person {
   /** How well dressed the town has seen them lately, from 0 to 1. */
   polish?: number
   standing?: { score: number; id: StandingId }
+  spirits?: { score: number; id: SpiritsId }
+  played?: { activity: ActivityId; at: number }
   /** The last thing they commented on, for each person. */
   remarked?: Record<string, string>
   /** Set while someone under 18 has nobody. */

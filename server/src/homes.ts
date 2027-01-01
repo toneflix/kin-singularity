@@ -12,6 +12,7 @@ import {
 
 import { Deeds } from './property.ts'
 
+import { Spirits } from './spirits.ts'
 import { clamp, warm, type City, type Person } from './world.ts'
 
 /** What people keep back for food on rent day. */
@@ -79,10 +80,12 @@ const LANDLORD = { she: 'landlady', he: 'landlord', they: 'landlord' }
 /** Everywhere people live: who lives there, who pays, and what happens when they can't. */
 export class Homes {
   private readonly city: City
+  private readonly spirits: Spirits
   readonly deeds: Deeds<Home>
 
-  constructor(city: City) {
+  constructor(city: City, spirits = new Spirits(city)) {
     this.city = city
+    this.spirits = spirits
     this.deeds = new Deeds(
       city,
       () => this.all(),
@@ -361,6 +364,7 @@ export class Homes {
 
     p.overdueRent = Math.min(due, week * 6)
     p.needs.calm = clamp(p.needs.calm - 25, 0, 100)
+    this.spirits.move(p, -10)
     this.fallBehind(p, landlord)
 
     if (h && !landlord && p.overdueRent >= week * CITY_PATIENCE && this.household(p).length === 1) this.evict(p, h)
@@ -413,6 +417,7 @@ export class Homes {
 
     this.lodge(p)
     p.needs.calm = clamp(p.needs.calm - 30, 0, 100)
+    this.spirits.move(p, -15)
 
     const everyone = this.household(p).filter((o) => this.city.ageOf(o) >= 3)
 
