@@ -1,6 +1,6 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import type { Duplex } from 'node:stream'
-import { FELLOW_WORDS, WHOLE_CITY, WHO_MAX, type Entry, type FromClient, type FromServer, type Gaze } from '@singularity/shared'
+import { FELLOW_WORDS, PEEK_MAX, WHOLE_CITY, WHO_MAX, type Entry, type FromClient, type FromServer, type Gaze } from '@singularity/shared'
 import { WebSocketServer, type RawData, type WebSocket } from 'ws'
 import type { Accounts } from './accounts.ts'
 import type { Handler } from './accountstore.ts'
@@ -49,6 +49,8 @@ interface Viewer {
   open: string | null
   /** Where they're looking on the map. */
   look: Gaze
+  /** The homes they're looking inside. */
+  peek: string[]
   lastEvent: number
   tokens: number
   alive: boolean
@@ -167,6 +169,7 @@ export class GameServer {
       fellows: new Set(),
       open: null,
       look: WHOLE_CITY,
+      peek: [],
       lastEvent: 0,
       tokens: BURST,
       alive: true,
@@ -309,6 +312,10 @@ export class GameServer {
       }
       case 'homes':
         return this.send(v, { t: 'homes', homes: this.running!.views.homes() })
+      case 'peek':
+        v.peek = Array.isArray(m.homes) ? [...new Set(m.homes.slice(0, PEEK_MAX).map(text))] : []
+
+        return this.sendIndoors(v)
       case 'vehicles':
         return this.send(v, { t: 'vehicles', vehicles: this.running!.views.vehicles() })
       case 'treat':
@@ -458,6 +465,11 @@ export class GameServer {
     if (p && v.handler) this.send(v, { t: 'person', person: views.detail(p, v.handler, v.fellows) })
   }
 
+  private sendIndoors(v: Viewer) {
+    if (v.peek.length && v.handler)
+      this.send(v, { t: 'indoors', homes: this.running!.views.indoors(v.handler, v.peek) })
+  }
+
   /** Tells everyone watching what has changed in the last second. */
   private pulse() {
     if (!this.running || !this.viewers.size) return
@@ -474,6 +486,7 @@ export class GameServer {
       v.lastEvent = events.at(-1)?.id ?? v.lastEvent
       this.send(v, { t: 'pulse', ...views.seenBy(v.handler, now, v.look, v.open), events: views.story(events, v.handler, v.fellows) })
       this.sendOpen(v)
+      this.sendIndoors(v)
     }
   }
 

@@ -13,6 +13,7 @@ import type {
   Personality,
   PlaceId,
   Privacy,
+  Pursuit,
   Relationship,
   Skill,
   Sky,
@@ -61,7 +62,7 @@ export type JobId =
 export type ActivityId = 'waves' | 'swim' | 'surf' | 'volleyball' | 'sandcastle' | 'bonfire' | 'sail'
 
 export interface Doing {
-  what: 'sleep' | 'work' | 'eat' | 'school' | 'idle' | 'visit' | 'pray' | 'rest' | 'heal' | 'travel' | 'play'
+  what: Pursuit
   text: string
   since: number
   until: number

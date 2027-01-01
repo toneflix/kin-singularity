@@ -3,12 +3,14 @@ import {
   HOMES,
   PLACES,
   SHARED_ROOM,
+  STREETS,
+  homeId,
   thingName,
   type Home,
-  type HomeModelId,
   type HomeView,
   type LivingView,
   type PlaceId,
+  type StreetId,
 } from '@singularity/shared'
 
 import { Belongings } from './belongings.ts'
@@ -26,54 +28,6 @@ const CITY_PATIENCE = 5
 
 /** Where the shared rooms are. */
 const LODGINGS: PlaceId = 'mill_street'
-
-const STREETS: Partial<Record<PlaceId, { name: string; homes: HomeModelId[]; kept: number[] }>> = {
-  harbour_row: {
-    name: 'Harbour Row',
-    homes: ['house', 'flat', 'flat', 'flat', 'flat', 'family', 'studio', 'flat'],
-    kept: [],
-  },
-  mill_street: {
-    name: 'Mill Street',
-    homes: [
-      'flat',
-      'flat',
-      'flat',
-      'flat',
-      'flat',
-      'flat',
-      'studio',
-      'studio',
-      'studio',
-      'studio',
-      'family',
-      'family',
-      'flat',
-      'flat',
-    ],
-    kept: [7, 8],
-  },
-  hill_flats: {
-    name: 'Hill Flats',
-    homes: [
-      'family',
-      'flat',
-      'flat',
-      'flat',
-      'flat',
-      'flat',
-      'studio',
-      'studio',
-      'studio',
-      'studio',
-      'family',
-      'family',
-      'flat',
-      'house',
-    ],
-    kept: [7, 8],
-  },
-}
 
 /** The landlady who was here before the city kept records. */
 const FIRST_LANDLADY = { id: 'edda', place: 'harbour_row' }
@@ -111,16 +65,19 @@ export class Homes {
   private found() {
     const edda = this.w.people[FIRST_LANDLADY.id]?.alive
 
-    this.w.homes = Object.entries(STREETS).flatMap(([place, street]) =>
-      street.homes.map((model, i): Home => {
+    this.w.homes = (Object.keys(STREETS) as StreetId[]).flatMap((place) => {
+      const street = STREETS[place]
+      const keeps: readonly number[] = street.kept
+
+      return street.homes.map((model, i): Home => {
         const hers = edda && place === FIRST_LANDLADY.place
-        const kept = street.kept.includes(i + 1)
+        const kept = keeps.includes(i + 1)
 
         return {
-          id: `${place}-${i + 1}`,
+          id: homeId(place, i + 1),
           kind: 'home',
           name: `${i + 1} ${street.name}`,
-          place: place as PlaceId,
+          place,
           model,
           owner: hers ? FIRST_LANDLADY.id : CITY_OWNER,
           user: null,
@@ -129,8 +86,8 @@ export class Homes {
           kept,
           since: this.w.time,
         }
-      }),
-    )
+      })
+    })
 
     const people = this.city.living()
 
@@ -504,15 +461,18 @@ export class Homes {
             .map((o) => o.name)
         : [],
       inside: h
-        ? this.residents(h)
-            .filter((o) => o.place === o.home)
-            .map((o) => ({ id: o.id, name: o.name, asleep: o.doing.what === 'sleep' }))
+        ? this.inside(h).map((o) => ({ id: o.id, name: o.name, asleep: o.doing.what === 'sleep' }))
         : [],
       lets: this.deeds
         .ownedBy(p.id)
         .filter((x) => x !== h)
         .map((x) => ({ id: x.id, name: x.name, rent: x.rent, tenant: x.user && this.city.nameOf(x.user) })),
     }
+  }
+
+  /** Whoever's in, out of everyone who lives there. */
+  inside(h: Home) {
+    return this.residents(h).filter((o) => o.place === o.home)
   }
 
   view(h: Home): HomeView {

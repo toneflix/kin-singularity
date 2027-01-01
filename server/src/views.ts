@@ -11,6 +11,7 @@ import {
   type CityGlance,
   type CrowdView,
   type HomeView,
+  type IndoorsView,
   type Gaze,
   type NeedName,
   type Personality,
@@ -145,7 +146,9 @@ export class Views {
   }
 
   glance(p: Person, handler: string): PersonGlance {
-    return { ...this.person(p), yours: p.handler === handler }
+    const yours = p.handler === handler
+
+    return { ...this.person(p), yours, address: (yours && p.address) || null }
   }
 
   /** Their job, or what they do instead. */
@@ -172,7 +175,7 @@ export class Views {
     return sightOf(Object.values(this.w.people), handler, fellows)
   }
 
-  private person(p: Person): Omit<PersonGlance, 'yours'> {
+  private person(p: Person): Omit<PersonGlance, 'yours' | 'address'> {
     const low =
       (Object.entries(p.needs) as [NeedName, number][]).filter(([, v]) => v < 25).sort((a, b) => a[1] - b[1])[0]?.[0] ??
       null
@@ -222,6 +225,7 @@ export class Views {
     return {
       ...this.person(p),
       yours,
+      address: (yours && p.address) || null,
       surname: p.surname,
       tribe: p.tribe,
       health: Math.round(p.health),
@@ -294,6 +298,24 @@ export class Views {
     const { homes } = this.game.simulation
 
     return homes.all().map((h) => homes.view(h))
+  }
+
+  /** Inside some homes, leaving out any where none of this handler's characters live. */
+  indoors(handler: string, ids: readonly string[]): IndoorsView[] {
+    const { homes } = this.game.simulation
+
+    return ids.flatMap((id) => {
+      const home = homes.deeds.find(id)
+      const own = home && homes.residents(home).find((p) => p.handler === handler)
+
+      if (!own) return []
+
+      return {
+        id,
+        people: homes.inside(home).map((p) => ({ ...this.glance(p, handler), what: p.doing.what })),
+        things: homes.things.view(own).filter((t) => t.spot),
+      }
+    })
   }
 
   vehicles(): VehicleView[] {
