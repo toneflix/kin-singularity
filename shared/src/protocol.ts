@@ -1,3 +1,4 @@
+import type { Entry, EntryAnswer, Methods, Service } from './accounts.ts'
 import type { NewLife } from './creation.ts'
 import type { HomeView } from './property.ts'
 import type { CityGlance, PersonDetail, PersonGlance, StoryEvent } from './types.ts'
@@ -7,7 +8,12 @@ export const WHISPERS_PER_DAY = 3
 export const GIFT_MAX = 5000
 
 export type FromClient =
-  | { t: 'hello'; code: string }
+  | Entry
+  | { t: 'hello'; token: string }
+  | { t: 'signout' }
+  | { t: 'methods' }
+  | { t: 'connect'; ticket: string; key: string }
+  | { t: 'disconnect'; service: Service }
   | { t: 'open'; id: string | null }
   | { t: 'homes' }
   | { t: 'story'; before: number }
@@ -15,11 +21,13 @@ export type FromClient =
   | { t: 'gift'; id: string; amount: number }
   | { t: 'personality'; id: string; markdown: string }
   | { t: 'undo'; id: string; change: number }
+  | { t: 'claim'; id: string }
   | { t: 'create'; life: NewLife }
 
 export type FromServer =
-  | { t: 'denied'; reason: string }
-  | { t: 'welcome'; world: string; people: PersonGlance[]; city: CityGlance; events: StoryEvent[] }
+  | EntryAnswer
+  | { t: 'methods'; methods: Methods }
+  | { t: 'welcome'; world: string; handler: string; people: PersonGlance[]; city: CityGlance; events: StoryEvent[] }
   | { t: 'pulse'; people: PersonGlance[]; city: CityGlance; events: StoryEvent[] }
   | { t: 'person'; person: PersonDetail }
   | { t: 'homes'; homes: HomeView[] }

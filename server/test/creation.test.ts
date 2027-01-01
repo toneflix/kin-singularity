@@ -13,8 +13,8 @@ import { describe, expect, it } from 'vitest'
 import type { Game } from '../src/game.ts'
 import { CHILDRENS_HOME } from '../src/sim.ts'
 import { Sorry } from '../src/sorry.ts'
-import { bankOf, cashOf, trustOf } from '../src/world.ts'
-import { makeGame, play } from './fake.ts'
+import { bankOf, cashOf, purseOf, trustOf } from '../src/world.ts'
+import { ME, makeMine, play } from './fake.ts'
 
 const life = (some: Partial<NewLife> = {}): NewLife => ({
   name: 'Zuri',
@@ -36,12 +36,12 @@ const life = (some: Partial<NewLife> = {}): NewLife => ({
   ...some,
 })
 
-const make = (g: Game, some: Partial<NewLife> = {}) => g.w.people[g.create(life(some)).id]!
+const make = (g: Game, some: Partial<NewLife> = {}) => g.w.people[g.create(ME, life(some)).id]!
 
 describe('creating a character', () => {
   it('brings an adult in on the train, with money from the handler', () => {
-    const g = makeGame()
-    const purse = g.city.balance('handler')
+    const g = makeMine([])
+    const purse = g.city.balance(purseOf(ME))
     const p = make(g, { bank: 400, cash: 60, ties: [{ id: 'ada', as: 'sibling' }], skills: ['caring'] })
 
     expect(p).toMatchObject({ kind: 'character', place: 'station', tribe: 'Tidekin', skills: ['caring'] })
@@ -49,11 +49,11 @@ describe('creating a character', () => {
     expect(p.alone).toBeFalsy()
     expect(p.relationships.ada!.label).toBe('sister')
     expect(g.w.people.ada!.relationships[p.id]!.label).toBe('sister')
-    expect([bankOf(p.id), cashOf(p.id), 'handler'].map((a) => g.city.balance(a))).toEqual([400, 60, purse - 460])
+    expect([bankOf(p.id), cashOf(p.id), purseOf(ME)].map((a) => g.city.balance(a))).toEqual([400, 60, purse - 460])
     expect(g.city.totalSupply()).toBe(g.w.supply)
   })
   it('keeps the PERSONALITY.MD the handler wrote', () => {
-    const g = makeGame()
+    const g = makeMine([])
     const markdown = '# Zuri\n\n## Core\n- I never lie.\n\n## Goals\n- Own a boat. (locked)\n'
     const { sections } = make(g, { markdown }).personality!
 
@@ -95,18 +95,18 @@ describe('creating a character', () => {
     ['a home that isn’t one', { home: 'clinic' }],
     ['an empty personality', { markdown: '' }],
   ])('refuses %s, and changes nothing', (_, some) => {
-    const g = makeGame()
+    const g = makeMine([])
     const before = JSON.stringify([Object.keys(g.w.people), g.w.accounts])
 
-    expect(() => g.create(life(some))).toThrow(Sorry)
+    expect(() => g.create(ME, life(some))).toThrow(Sorry)
     expect(JSON.stringify([Object.keys(g.w.people), g.w.accounts])).toBe(before)
   })
   it('stops when the city is full', () => {
-    const g = makeGame({ CHARACTER_LIMIT: '11' })
+    const g = makeMine([], { CHARACTER_LIMIT: '11' })
 
     make(g)
     expect(g.arrivals.room()).toBe(0)
-    expect(() => g.create(life({ name: 'Mira' }))).toThrow(/full/)
+    expect(() => g.create(ME, life({ name: 'Mira' }))).toThrow(/full/)
   })
   it('lets build, height and age decide what a body can do', () => {
     const lift = (build: 'slim' | 'muscular', age: number) => abilities({ build, height: 'average' }, age).lift
@@ -121,7 +121,7 @@ describe('under 18', () => {
   const orphaned = (g: Game, age: number, some: Partial<NewLife> = {}) => make(g, { age, ...some })
 
   it('gives a baby with family a home, food and no decisions to make', async () => {
-    const g = makeGame()
+    const g = makeMine([])
     const p = make(g, { age: 0, guardian: { id: 'ada', as: 'parent' } })
 
     await play(g, 6)
@@ -130,7 +130,7 @@ describe('under 18', () => {
     expect(p.relationships.ada!.label).toBe('mum')
   })
   it('lets a baby die after three days if nobody stops', async () => {
-    const g = makeGame()
+    const g = makeMine([])
     const p = orphaned(g, 0, { trust: { amount: 500, clue: 'letter', story: '' } })
 
     for (const o of g.city.living()) if (o !== p) p.alone!.asked.push(o.id)
@@ -145,7 +145,7 @@ describe('under 18', () => {
   it('usually ends with someone stopping, but not always', async () => {
     const ends = await Promise.all(
       Array.from({ length: 80 }, async (_, i) => {
-        const g = makeGame({}, {}, i + 1)
+        const g = makeMine([], {}, {}, i + 1)
         const p = orphaned(g, 0)
 
         await play(g, 3.1)
@@ -160,14 +160,14 @@ describe('under 18', () => {
     expect(saved).toBeLessThan(80)
   })
   it('doesn’t let a handler reach a baby', () => {
-    const g = makeGame()
+    const g = makeMine([])
     const p = orphaned(g, 1)
 
-    expect(() => g.whisper(p.id, 'hello')).toThrow(/too little/)
-    expect(() => g.gift(p.id, 10)).toThrow(/too young/)
+    expect(() => g.whisper(ME, p.id, 'hello')).toThrow(/too little/)
+    expect(() => g.gift(ME, p.id, 10)).toThrow(/too young/)
   })
   it('leaves a child to find help, and stops counting once they have it', async () => {
-    const g = makeGame({}, {}, 4)
+    const g = makeMine([], {}, {}, 4)
     const p = orphaned(g, 8)
 
     expect(p).toMatchObject({ home: 'station', alone: { asked: [] } })
@@ -176,7 +176,7 @@ describe('under 18', () => {
     expect(p.alone).toBeFalsy()
   })
   it('lets a teenager work after school and pay for a room', async () => {
-    const g = makeGame({}, {}, 2)
+    const g = makeMine([], {}, {}, 2)
     const p = orphaned(g, 14)
 
     for (const o of g.city.living()) p.alone!.asked.push(o.id)
@@ -186,7 +186,7 @@ describe('under 18', () => {
     if (p.alone) expect(p.job).toBe('helper')
   })
   it('opens a trust fund at 18, whether or not anyone found it', async () => {
-    const g = makeGame()
+    const g = makeMine([])
     const p = make(g, {
       age: 0,
       guardian: { id: 'edda', as: 'grandparent' },
@@ -203,7 +203,7 @@ describe('under 18', () => {
 
 describe('a life worth following', () => {
   it('gives newcomers something to want, and leaves babies out of trouble', async () => {
-    const g = makeGame({}, {}, 9)
+    const g = makeMine([], {}, {}, 9)
     const grown = make(g, { name: 'Wren', age: 30, guardian: null })
     const baby = make(g, { name: 'Pip', age: 0, guardian: { id: 'ada', as: 'guardian' }, skills: [] })
 

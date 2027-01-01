@@ -125,7 +125,12 @@ export function Creator({
   const [step, setStep] = useState(0)
   const [sent, setSent] = useState(false)
   const scroll = useRef<HTMLDivElement>(null)
-  const living = people.filter((p) => p.alive)
+  const living = people.filter((p) => p.alive && (p.yours || p.free || p.kind !== 'character'))
+  const full = !city.room
+    ? 'Saltmere is full for now. There’ll be room again when someone’s life ends.'
+    : !city.slots
+      ? 'You’re already watching over as many people as you can.'
+      : ''
   const words = WORDS[life.pronoun]
   const { title, next, Body } = STEPS[step]!
   const last = step === STEPS.length - 1
@@ -164,14 +169,14 @@ export function Creator({
         </div>
       </header>
       <div className="steps" ref={scroll}>
-        {city.room ? (
+        {!full ? (
           <Body key={step} life={life} set={set} people={living} city={city} />
         ) : (
-          <p className="panel">Saltmere is full for now. There’ll be room again when someone’s life ends.</p>
+          <p className="panel">{full}</p>
         )}
       </div>
       <footer>
-        <Button main className="wide big" onClick={go} disabled={sent || !city.room || (step >= 2 && !named)}>
+        <Button main className="wide big" onClick={go} disabled={sent || !!full || (step >= 2 && !named)}>
           {last ? (sent ? 'One moment…' : `Bring ${life.name.trim()} to life`) : `Next: ${next(words)}`}
         </Button>
       </footer>

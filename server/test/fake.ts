@@ -15,6 +15,19 @@ export function makeGame(
   return new Game(newCity('test', seed), cfg, new AiGateway(cfg, extra))
 }
 
+/** The handler in the tests. */
+export const ME = 'me'
+
+/** A game where the handler has their purse and watches over some of the first ten. */
+export function makeMine(ids: string[], ...rest: Parameters<typeof makeGame>) {
+  const g = makeGame(...rest)
+
+  g.greet(ME)
+  for (const id of ids) g.claim(ME, id)
+
+  return g
+}
+
 export async function play(game: Game, days: number) {
   for (let i = 0; i < days * 48; i++) {
     game.advance(30)

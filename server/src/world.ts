@@ -137,6 +137,8 @@ export interface Person {
   pronoun: 'she' | 'he' | 'they'
   kind: Kind
   tribe: Tribe
+  /** The id of the handler watching over them, if anyone is. */
+  handler?: string
   born: number
   /** When they came to the city. */
   arrived: number
@@ -251,6 +253,8 @@ export const awake = (p: Person) => p.alive && p.doing.what !== 'sleep'
 export const bankOf = (id: string) => `bank:${id}`
 
 export const cashOf = (id: string) => `cash:${id}`
+
+export const purseOf = (handler: string) => `purse:${handler}`
 
 export const savingsOf = (id: string) => `savings:${id}`
 

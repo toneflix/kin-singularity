@@ -10,11 +10,12 @@ export interface Settings {
   star: string
   /** Only set when someone types in a different world's address. */
   server: string
-  code: string
+  /** Keeps this device signed in. */
+  token: string
 }
 
 const KEY = 'singularity-never'
-const START: Settings = { theme: 'sky', hints: true, bubbles: true, overlay: true, star: 'ada', server: '', code: '' }
+const START: Settings = { theme: 'sky', hints: true, bubbles: true, overlay: true, star: '', server: '', token: '' }
 
 function read(): Settings {
   try {
