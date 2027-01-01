@@ -49,6 +49,7 @@ npx tsx server/src/week.ts 30 --all --seed=7   # 30 days, every event, a differe
 - **A baby can have a hidden trust fund.** Whoever takes them in may find out about it. It opens when they turn 18.
 - **Everyone has a wardrobe.** You pick what someone arrives in. After that they get dressed from what they own, suit it to work or someone special, and buy new things with their own money.
 - **People notice clothes, if they're the type.** Outgoing, ambitious or bold people pay attention. Whether they pay a compliment, tease or turn nasty depends on their taste and how kind they are. It changes how close two people are, and how often someone wears that thing again.
+- **Everyone has a standing in town,** from looked down on to looked up to. Being liked counts most, then work, money and how well someone dresses. It moves slowly, and it shapes votes, loans, who gets picked for a job, and first impressions with people who care about status. Children under 13 aren't judged.
 
 ## Checks
 

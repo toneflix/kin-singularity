@@ -6,6 +6,8 @@ import { JOBS, SUITS } from './jobs.ts'
 
 import { PersonFactory } from './seed.ts'
 
+import { Standing } from './standing.ts'
+
 import { Wardrobe } from './wardrobe.ts'
 
 import {
@@ -79,13 +81,16 @@ export class Simulation {
   private readonly city: City
   readonly fending: Fending
   readonly wardrobe: Wardrobe
+  readonly standing: Standing
 
   constructor(city: City) {
     this.city = city
     this.fending = new Fending(city, this)
     this.wardrobe = new Wardrobe(city)
+    this.standing = new Standing(city, this.wardrobe)
 
     for (const p of city.living()) this.wardrobe.settle(p)
+    for (const p of city.living()) this.standing.start(p)
   }
 
   private get w() {
@@ -341,6 +346,8 @@ export class Simulation {
   }
 
   private hourly() {
+    if (hourOf(this.w.time) === 12) this.standing.daily()
+
     // Shops restock, pay their own upkeep, and share what's left with whoever runs them.
     if (hourOf(this.w.time) !== 21) return
 
@@ -691,7 +698,10 @@ export class Simulation {
       else if (!p.job && p.alone && this.city.ageOf(p) >= 13 && this.city.random() < 0.5) this.hire(p, 'helper')
 
     for (const v of [...this.w.vacancies]) {
-      const seekers = this.city.living().filter((p) => this.city.isAdult(p) && !p.job && this.city.ageOf(p) < 67)
+      const seekers = this.city
+        .living()
+        .filter((p) => this.city.isAdult(p) && !p.job && this.city.ageOf(p) < 67)
+        .sort((a, b) => this.standing.score(b) - this.standing.score(a))
       const seeker = seekers.find((p) => p.skills?.some((s) => SUITS[s].includes(v.job))) ?? seekers[0]
 
       if (seeker) {
@@ -780,7 +790,8 @@ export class Simulation {
             v === c
               ? 200
               : (v.relationships[c.id]?.closeness ?? 0) +
-                c.traits.social * 25 -
+                c.traits.social * 25 +
+                (this.standing.score(c) - 50) * 0.4 -
                 this.shame(c) +
                 this.city.random() * 30,
         }))

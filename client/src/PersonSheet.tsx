@@ -2,6 +2,7 @@ import {
   COLOURS,
   GIFT_MAX,
   SLOTS,
+  STANDINGS,
   WHISPER_MAX,
   pieceName,
   toMarkdown,
@@ -189,6 +190,7 @@ function Life({
           <span className="chip">{p.alone && p.age < 13 ? 'Nowhere to sleep' : `Lives in ${p.home}`}</span>
         </p>
       )}
+      {p.standing && <Standing standing={p.standing} />}
       {p.age >= 3 && <Clothes p={p} />}
       {p.trust && (
         <p className="card">
@@ -207,6 +209,33 @@ function Life({
         <p className="card dim">{p.name} is an NPC. They follow simple rules and don’t use any AI.</p>
       )}
     </>
+  )
+}
+
+function Standing({ standing }: { standing: NonNullable<PersonDetail['standing']> }) {
+  const step = STANDINGS.findIndex((s) => s.id === standing.id)
+
+  return (
+    <div className="card standing">
+      <span>Standing in town</span>
+      <strong>{STANDINGS[step]!.name}</strong>
+      <div className="rungs" aria-hidden="true">
+        {STANDINGS.map((s, i) => (
+          <i key={s.id} className={i <= step ? 'on' : ''} />
+        ))}
+      </div>
+      {standing.reasons.length > 0 && (
+        <ul>
+          {standing.reasons.map((r) => (
+            <li key={r.text} className={r.good ? 'good' : 'bad'}>
+              <span aria-hidden="true">{r.good ? '▲' : '▼'}</span>
+              <span className="sr">{r.good ? 'Helps: ' : 'Hurts: '}</span>
+              {r.text}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   )
 }
 

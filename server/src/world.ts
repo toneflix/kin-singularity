@@ -12,6 +12,7 @@ import type {
   PlaceId,
   Relationship,
   Skill,
+  StandingId,
   StoryEvent,
   Tribe,
 } from '@singularity/shared'
@@ -163,6 +164,9 @@ export interface Person {
   wearing?: Outfit
   wardrobe?: Owned[]
   lastShopped?: number
+  /** How well dressed the town has seen them lately, from 0 to 1. */
+  polish?: number
+  standing?: { score: number; id: StandingId }
   /** The last thing they commented on, for each person. */
   remarked?: Record<string, string>
   /** Set while someone under 18 has nobody. */

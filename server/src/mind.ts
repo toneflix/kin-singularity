@@ -22,6 +22,7 @@ import type { Choice, Decisions, Option } from './moments.ts'
 
 import { howTheyTalk } from './voices.ts'
 
+import { Standing } from './standing.ts'
 import { Wardrobe } from './wardrobe.ts'
 
 import { type City, awake, bankOf, cashOf, type Person, type StoredMemory, type Trigger } from './world.ts'
@@ -152,13 +153,20 @@ function addChange(p: Person, c: Change) {
 export class Mind {
   private readonly city: City
   private readonly wardrobe: Wardrobe
+  private readonly standing: Standing
 
   private readonly decisions: Decisions
 
-  constructor(city: City, decisions: Decisions, wardrobe = new Wardrobe(city)) {
+  constructor(
+    city: City,
+    decisions: Decisions,
+    wardrobe = new Wardrobe(city),
+    standing = new Standing(city, wardrobe),
+  ) {
     this.city = city
     this.decisions = decisions
     this.wardrobe = wardrobe
+    this.standing = standing
   }
 
   private get w() {
@@ -260,9 +268,10 @@ export class Mind {
       .map((id) => {
         const r = p.relationships[id]
 
+        const standing = this.w.people[id] ? this.standing.ofThem(p, this.w.people[id]) : ''
         const wearing = notices && here.includes(id) ? this.wardrobe.describe(this.w.people[id]!) : ''
 
-        return `${this.city.nameOf(id)}: ${r?.label ?? 'someone you barely know'}${r?.note ? `. ${r.note}` : ''}${r?.because ? `. You haven’t forgotten: ${r.because}` : ''} (closeness ${r?.closeness ?? 0} of 100)${wearing ? `, wearing ${wearing}` : ''}`
+        return `${this.city.nameOf(id)}: ${r?.label ?? 'someone you barely know'}${r?.note ? `. ${r.note}` : ''}${r?.because ? `. You haven’t forgotten: ${r.because}` : ''} (closeness ${r?.closeness ?? 0} of 100)${standing ? `, ${standing}` : ''}${wearing ? `, wearing ${wearing}` : ''}`
       })
 
     const n = p.needs
@@ -271,6 +280,7 @@ export class Mind {
       `You are ${p.name} ${p.surname}, ${this.city.ageOf(p)}, ${p.tribe}${p.job ? `, ${JOBS[p.job].title}` : ''}.`,
       ...this.inside(p),
       `You're wearing ${this.wardrobe.describe(p) || 'the same thing as always'}.${notices ? ' You notice what people wear.' : ''}`,
+      this.standing.ofYou(p),
       `It's ${weekday(this.w.time)}, ${clockText(this.w.time)}. You're at ${PLACES[p.place].name}: ${p.doing.text.toLowerCase()}.`,
       `You feel ${level(n.food, ['starving', 'a bit hungry', 'fed'])}, ${level(n.rest, ['exhausted', 'tired', 'rested'])}, ${level(n.company, ['lonely', 'a little alone', 'good about people'])}, ${level(n.calm, ['overwhelmed', 'uneasy', 'calm'])}.`,
       `Money: ${this.city.balance(bankOf(p.id))} in the bank, ${this.city.balance(cashOf(p.id))} in your pocket.${p.overdueRent ? ` You owe ${p.overdueRent} rent.` : ''}`,
