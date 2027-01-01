@@ -610,7 +610,7 @@ function SettingsPage({
         </Button>
       </div>
       {trouble && <p className="problem">{trouble}</p>}
-      <SignInMethods methods={world.methods} server={settings.server} send={send} />
+      <SignInMethods methods={world.methods} server={settings.server} dark={THEMES[settings.theme].dark} send={send} />
       <Button icon="brush" className="wide" onClick={onTheme}>
         Change your theme
       </Button>

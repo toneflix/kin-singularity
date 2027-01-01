@@ -1,9 +1,11 @@
 import type { Service } from '@singularity/shared'
 
-/** The logo on a "Continue with" button, for services that have one we can draw. */
-export function ServiceMark({ service }: { service: Service }) {
-  if (service !== 'google') return null
+/** A service's logo. On a dark background, `onDark` picks the version that shows up there. */
+export function ServiceMark({ service, onDark = false }: { service: Service; onDark?: boolean }) {
+  return service === 'google' ? <GoogleMark /> : <KweelaMark onDark={onDark} />
+}
 
+function GoogleMark() {
   return (
     <svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true">
       <path
@@ -21,6 +23,30 @@ export function ServiceMark({ service }: { service: Service }) {
       <path
         fill="#34A853"
         d="M24 48c6.480 0 11.930-2.130 15.890-5.810l-7.730-6c-2.150 1.450-4.920 2.300-8.160 2.300-6.260 0-11.570-4.220-13.470-9.910l-7.980 6.190C6.510 42.620 14.620 48 24 48z"
+      />
+    </svg>
+  )
+}
+
+function KweelaMark({ onDark }: { onDark: boolean }) {
+  const [disc, letter] = onDark ? ['#fff', '#1d293d'] : ['#1d293d', '#fff']
+
+  return (
+    <svg width="20" height="20" viewBox="14 14 485 485" aria-hidden="true">
+      <g transform="translate(-.427 1.501)">
+        <path
+          fill={disc}
+          d="M 256.43561,13.643985 C 122.98275,13.643335 14.79736,121.82784 14.79693,255.28071 c -6.4e-4,133.45362 108.18506,241.63931 241.63868,241.63866 65.87606,2e-5 128.8964,-26.89562 174.47266,-74.46093 L 320.04498,273.46235 V 427.20063 H 254.90241 V 83.245545 h 65.14257 V 230.4682 L 426.09772,83.245545 h 0.0215 C 380.90263,38.647395 319.94573,13.643825 256.43561,13.643985 Z M 464.32623,132.11468 c 0,0 -10.58319,-17.86357 0,0 z m 0,0 -86.43359,118.93946 91.03711,119.26758 c 19.1262,-35.32825 29.14247,-74.86768 29.14258,-115.04101 2e-5,-43.33873 -11.65576,-85.87982 -33.7461,-123.16603 z m 4.60352,238.20704 c -10.28592,19.0006 0,0 0,0 z"
+        />
+        <path
+          fill={letter}
+          d="M 254.90318,83.248487 V 427.2016 h 65.14258 V 273.46527 l 110.86328,148.99415 a 241.63751,241.63751 0 0 0 38.02149,-52.13477 L 377.89342,251.05707 464.32701,132.11761 A 241.63751,241.63751 0 0 0 426.11998,83.248487 h -0.0215 L 320.04576,230.47113 V 83.248487 Z"
+        />
+      </g>
+      <path
+        fill="#a78bfa"
+        transform="translate(-621.689 .2)"
+        d="m 1087.5924,223.22655 26.1738,84.93164 c 3.6876,-16.8786 5.5683,-34.16654 5.5684,-51.57422 0,-11.19789 -0.7792,-22.34292 -2.3145,-33.35742 z"
       />
     </svg>
   )

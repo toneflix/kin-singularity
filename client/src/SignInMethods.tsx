@@ -9,10 +9,13 @@ import { ServiceMark } from './ServiceMark.tsx'
 export function SignInMethods({
   methods,
   server,
+  dark,
   send,
 }: {
   methods: Methods | null
   server: string
+  /** Whether the theme's cards are dark. */
+  dark: boolean
   send: (m: FromClient) => void
 }) {
   const [problem, setProblem] = useState('')
@@ -58,7 +61,7 @@ export function SignInMethods({
       </div>
       {shown.map((s) => (
         <div key={s}>
-          <ServiceMark service={s} />
+          <ServiceMark service={s} onDark={dark} />
           <span>
             <strong>{SERVICES[s]}</strong>
             <small>
