@@ -10,6 +10,7 @@ import {
   type Weather,
 } from '@singularity/shared'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Told } from './Told.tsx'
 import { Face } from './bits.tsx'
 import { Icon } from './icons.tsx'
 import { Sky } from './Sky.tsx'
@@ -200,7 +201,7 @@ export function CityMap({
                   left: `${((here.indexOf(speaking) % columns) - (Math.min(here.length, columns) - 1) / 2) * 52}px`,
                 }}
               >
-                {speaking.bubble!.text}
+                <Told text={speaking.bubble!.text} still />
               </div>
             )}
           </div>

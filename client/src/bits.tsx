@@ -2,6 +2,7 @@ import { HOUR, clockText, dayOf, weekday, type NeedName, type PersonGlance, type
 import { createContext, useContext, type ReactNode } from 'react'
 import { Icon, type IconName } from './icons.tsx'
 import { Portrait } from './Portrait.tsx'
+import { Told } from './Told.tsx'
 
 /** What everyone looks like right now, by id. */
 export const Looks = createContext(new Map<string, Pick<PersonGlance, 'look' | 'age' | 'wearing'>>())
@@ -174,8 +175,14 @@ export function EventRow({
       )}
       <div>
         <strong>{event.title}</strong>
-        <p>{event.text}</p>
-        {event.because && <p className="because">{event.because}</p>}
+        <p>
+          <Told text={event.text} />
+        </p>
+        {event.because && (
+          <p className="because">
+            <Told text={event.because} />
+          </p>
+        )}
         <small>{when(now, event.at)}</small>
       </div>
     </li>

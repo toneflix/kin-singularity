@@ -230,7 +230,7 @@ export class GameServer {
   }
 
   private hello(v: Viewer, handler: Handler, token: string) {
-    const { game, views } = this.running!
+    const { game, views, accounts } = this.running!
     const events = game.w.events.slice(-RECENT_EVENTS)
 
     game.greet(handler.id)
@@ -241,6 +241,7 @@ export class GameServer {
       t: 'welcome',
       world: 'Saltmere',
       handler: handler.name,
+      content: accounts.contentOf(handler),
       ...views.seenBy(handler.id, views.snapshot()),
       events,
     })
@@ -282,6 +283,13 @@ export class GameServer {
         this.done(v, m.t, await accounts.disconnect(handler, m.service))
 
         return this.sendMethods(v, handler)
+      case 'content': {
+        const content = await accounts.setContent(handler, m.content)
+
+        for (const x of this.viewers) if (x.handler === handler) this.send(x, { t: 'content', content })
+
+        return
+      }
       case 'signout':
         await accounts.signOut(v.token)
 
