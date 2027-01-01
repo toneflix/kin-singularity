@@ -1104,6 +1104,18 @@ input::placeholder {
   height: 24px;
   accent-color: var(--pri);
 }
+.services {
+  display: grid;
+  gap: 8px;
+}
+.services > span {
+  text-align: center;
+  font-weight: 900;
+}
+.services .button {
+  background: #fff;
+  color: #1f1f1f;
+}
 .ways {
   display: grid;
   gap: 4px;

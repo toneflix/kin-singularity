@@ -1,10 +1,13 @@
-import type { Entry, FromClient, FromServer, Pass } from '@singularity/shared'
+import type { Entry, EntryAnswer, FromClient, FromServer } from '@singularity/shared'
 import { socketAddress } from './settings.ts'
 
 const PATIENCE = 20_000
+const ANSWERS: FromServer['t'][] = ['ways', 'pass', 'sent', 'go', 'newcomer']
 
-/** Signs up, in or back in, over a connection of its own. Fails with something a person can read. */
-export function enter(server: string, entry: Entry): Promise<Pass> {
+export type Answer = Exclude<EntryAnswer, { t: 'denied' }>
+
+/** Asks a world one thing at the door, over a connection of its own. Fails with something a person can read. */
+export function enter(server: string, entry: Entry): Promise<Answer> {
   const address = socketAddress(server)
 
   if (!address)
@@ -28,7 +31,7 @@ export function enter(server: string, entry: Entry): Promise<Pass> {
       const m = JSON.parse(String(e.data)) as FromServer
 
       clearTimeout(late)
-      if (m.t === 'pass') done(m.pass)
+      if (ANSWERS.includes(m.t)) done(m as Answer)
       else fail(new Error(m.t === 'denied' ? m.reason : 'This world speaks a different version of the game.'))
       ws.close()
     }

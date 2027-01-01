@@ -1,16 +1,38 @@
-import { HANDLER_NAME_MAX, HANDLER_NAME_MIN, PASSWORD_MAX, PASSWORD_MIN, type Pass } from '@singularity/shared'
-import { useState, type FormEvent, type ReactNode } from 'react'
+import {
+  CODE_LENGTH,
+  HANDLER_NAME_MAX,
+  HANDLER_NAME_MIN,
+  PASSWORD_MAX,
+  PASSWORD_MIN,
+  SERVICES,
+  type Entry,
+  type Pass,
+  type Service,
+  type Ways,
+} from '@singularity/shared'
+import { useEffect, useState, type FormEvent, type InputHTMLAttributes, type ReactNode } from 'react'
+import { leaveFor, returned } from './away.ts'
 import { Button } from './bits.tsx'
-import { enter } from './enter.ts'
+import { enter, type Answer } from './enter.ts'
+import { ServiceMark } from './ServiceMark.tsx'
 import { socketAddress, type Settings } from './settings.ts'
 
-type Way = 'signin' | 'signup' | 'recover'
+type Step = 'signin' | 'signup' | 'confirm' | 'forgot' | 'reset' | 'recover' | 'join'
 
-const WAYS = {
+const STEPS = {
   signin: { title: 'Sign in', go: 'Step inside' },
   signup: { title: 'Create an account', go: 'Create my account' },
+  confirm: { title: 'Check your email', go: 'Finish signing up' },
+  forgot: { title: 'Get back in', go: 'Email me a code' },
+  reset: { title: 'Check your email', go: 'Set my new password' },
   recover: { title: 'Get back in', go: 'Set my new password' },
-} as const satisfies Record<Way, unknown>
+  join: { title: 'Nearly there', go: 'Create my account' },
+} as const satisfies Record<Step, unknown>
+
+/** Before a world has said how it lets people in. */
+const UNKNOWN: Ways = { email: false, code: true, services: [] }
+
+const EMPTY = { name: '', email: '', password: '', code: '', recovery: '', digits: '', adult: false }
 
 /** The night view of the city that everything before the game sits on. */
 function Night({ children }: { children: ReactNode }) {
@@ -37,6 +59,21 @@ export function Waiting({ lost, onLeave }: { lost: boolean; onLeave: () => void 
   )
 }
 
+function Field({
+  id,
+  label,
+  help,
+  ...rest
+}: { id: string; label: string; help?: string } & InputHTMLAttributes<HTMLInputElement>) {
+  return (
+    <>
+      <label htmlFor={id}>{label}</label>
+      <input id={id} aria-describedby={help && `${id}-help`} autoCapitalize="none" required {...rest} />
+      {help && <small id={`${id}-help`}>{help}</small>}
+    </>
+  )
+}
+
 /** Where handlers sign up, sign in, or find their way back. */
 export function Gate({
   problem = '',
@@ -47,47 +84,112 @@ export function Gate({
   settings: Settings
   change: (s: Partial<Settings>) => void
 }) {
-  const [way, setWay] = useState<Way>('signin')
-  const [name, setName] = useState('')
-  const [password, setPassword] = useState('')
-  const [code, setCode] = useState('')
-  const [adult, setAdult] = useState(false)
-  const [server, setServer] = useState(settings.server)
-  const [wrong, setWrong] = useState(problem)
+  const [step, setStep] = useState<Step>('signin')
+  const [typed, setTyped] = useState(EMPTY)
+  const [server, setServer] = useState(returned?.server ?? settings.server)
+  const [ways, setWays] = useState<Ways | null>(null)
+  const [wrong, setWrong] = useState(problem || returned?.problem || '')
   const [busy, setBusy] = useState(false)
   const [pass, setPass] = useState<Pass | null>(null)
+  /** What to hand back with an emailed code, or after signing in somewhere else. */
+  const [ticket, setTicket] = useState('')
+  const [service, setService] = useState<Service>('google')
 
-  const stepIn = ({ token }: Pass) => change({ server: server.trim(), token })
+  const { email, code: needsCode, services } = ways ?? UNKNOWN
+  const place = server.trim()
+  const text = (key: Exclude<keyof typeof EMPTY, 'adult'>) => ({
+    value: typed[key],
+    onChange: (e: { target: HTMLInputElement }) => setTyped((old) => ({ ...old, [key]: e.target.value })),
+  })
 
-  const turn = (to: Way) => {
-    setWay(to)
+  const stepIn = ({ token }: Pass) => change({ server: place, token })
+
+  const turn = (to: Step) => {
+    setStep(to)
     setWrong('')
-    setPassword('')
-    setCode('')
+    setTyped((old) => ({ ...EMPTY, name: old.name, email: old.email }))
   }
 
-  const go = async (e: FormEvent) => {
-    e.preventDefault()
+  const follow = (answer: Answer) => {
+    switch (answer.t) {
+      case 'ways':
+        return setWays(answer.ways)
+      case 'pass':
+        return answer.pass.recovery ? setPass(answer.pass) : stepIn(answer.pass)
+      case 'sent':
+        setTicket(answer.ticket)
+
+        return setStep(step === 'forgot' ? 'reset' : 'confirm')
+      case 'go':
+        return leaveFor(answer.url, { server: place, key: answer.key })
+      case 'newcomer':
+        setService(answer.service)
+        setTyped((old) => ({ ...old, name: answer.name }))
+
+        return setStep('join')
+    }
+  }
+
+  const ask = async (entry: Entry) => {
     setBusy(true)
     setWrong('')
 
     try {
-      const entered = await enter(
-        server.trim(),
-        way === 'signup'
-          ? { t: way, name, password, code, adult }
-          : way === 'recover'
-            ? { t: way, name, password, recovery: code }
-            : { t: way, name, password },
-      )
-
-      if (entered.recovery) setPass(entered)
-      else stepIn(entered)
+      follow(await enter(place, entry))
     } catch (e) {
       setWrong((e as Error).message)
     } finally {
       setBusy(false)
     }
+  }
+
+  // Waits for a pause in the typing, then asks that world how it lets people in.
+  useEffect(() => {
+    let over = false
+
+    setWays(null)
+    if (!socketAddress(place)) return
+
+    const pause = setTimeout(
+      () =>
+        enter(place, { t: 'ways' }).then(
+          (a) => !over && a.t === 'ways' && setWays(a.ways),
+          () => {},
+        ),
+      place === settings.server ? 0 : 600,
+    )
+
+    return () => {
+      over = true
+      clearTimeout(pause)
+    }
+  }, [place])
+
+  useEffect(() => {
+    if (!returned?.ticket) return
+
+    const { ticket, key } = returned
+
+    returned.ticket = null
+    setTicket(ticket)
+    void ask({ t: 'arrive', ticket, key })
+  }, [])
+
+  const go = (e: FormEvent) => {
+    e.preventDefault()
+
+    const { name, password, code, digits, recovery, adult } = typed
+    const entries: Record<Step, Entry> = {
+      signin: { t: 'signin', name, password },
+      signup: { t: 'signup', name, email: typed.email, password, code, adult },
+      confirm: { t: 'confirm', ticket, digits },
+      forgot: { t: 'forgot', email: typed.email },
+      reset: { t: 'reset', ticket, digits, password },
+      recover: { t: 'recover', name, recovery, password },
+      join: { t: 'join', ticket, key: returned?.key ?? '', name, code, adult },
+    }
+
+    void ask(entries[step])
   }
 
   if (pass)
@@ -97,106 +199,158 @@ export function Gate({
       </Night>
     )
 
+  const has = (...steps: Step[]) => steps.includes(step)
+  const newcomer = has('signup', 'join')
+
   return (
     <Night>
       <form className="card" onSubmit={go}>
-        <h2>{WAYS[way].title}</h2>
-        <label htmlFor="name">Your handler name</label>
-        <input
-          id="name"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          minLength={way === 'signup' ? HANDLER_NAME_MIN : undefined}
-          maxLength={HANDLER_NAME_MAX}
-          autoComplete="username"
-          autoCapitalize="none"
-          required
-          autoFocus
-        />
-        {way === 'recover' && (
-          <>
-            <label htmlFor="code">Your recovery code</label>
-            <input
-              id="code"
-              value={code}
-              onChange={(e) => setCode(e.target.value)}
-              placeholder="ABCD-EFGH-JKMN-PQRS-TVWX"
-              autoComplete="off"
-              autoCapitalize="characters"
-              required
-            />
-          </>
+        <h2>{STEPS[step].title}</h2>
+        {step === 'confirm' && (
+          <p>
+            We’ve sent a code to <strong>{typed.email.trim()}</strong>. It can take a minute, and it might be in your
+            spam folder.
+          </p>
         )}
-        <label htmlFor="password">{way === 'recover' ? 'Your new password' : 'Your password'}</label>
-        <input
-          key={way}
-          id="password"
-          type="password"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          minLength={way === 'signin' ? undefined : PASSWORD_MIN}
-          maxLength={PASSWORD_MAX}
-          autoComplete={way === 'signin' ? 'current-password' : 'new-password'}
-          aria-describedby={way === 'signin' ? undefined : 'password-help'}
-          required
-        />
-        {way !== 'signin' && (
-          <small id="password-help">At least {PASSWORD_MIN} characters. A few words together work well.</small>
+        {step === 'reset' && (
+          <p>
+            If <strong>{typed.email.trim()}</strong> has an account, a code is on its way. It might be in your spam
+            folder.
+          </p>
         )}
-        {way === 'signup' && (
+        {step === 'join' && <p>You’re signed in with {SERVICES[service]}. Just pick the name you’ll go by here.</p>}
+        {has('signup', 'forgot') && (email || step === 'forgot') && (
+          <Field id="email" label="Your email" type="email" autoComplete="email" {...text('email')} />
+        )}
+        {has('signin', 'signup', 'recover', 'join') && (
+          <Field
+            id="name"
+            label={step === 'signin' && email ? 'Your email or handler name' : 'Your handler name'}
+            minLength={newcomer ? HANDLER_NAME_MIN : undefined}
+            maxLength={newcomer ? HANDLER_NAME_MAX : undefined}
+            autoComplete={newcomer && email ? 'nickname' : 'username'}
+            {...text('name')}
+          />
+        )}
+        {has('confirm', 'reset') && (
+          <Field
+            id="digits"
+            label="The code from the email"
+            inputMode="numeric"
+            placeholder="1234 5678"
+            maxLength={CODE_LENGTH + 4}
+            autoComplete="one-time-code"
+            autoFocus
+            {...text('digits')}
+          />
+        )}
+        {step === 'recover' && (
+          <Field
+            id="recovery"
+            label="Your recovery code"
+            placeholder="ABCD-EFGH-JKMN-PQRS-TVWX"
+            autoComplete="off"
+            {...text('recovery')}
+          />
+        )}
+        {has('signin', 'signup', 'reset', 'recover') && (
+          <Field
+            key={step}
+            id="password"
+            type="password"
+            label={has('reset', 'recover') ? 'Your new password' : 'Your password'}
+            help={
+              step === 'signin' ? undefined : `At least ${PASSWORD_MIN} characters. A few words together work well.`
+            }
+            minLength={step === 'signin' ? undefined : PASSWORD_MIN}
+            maxLength={PASSWORD_MAX}
+            autoComplete={step === 'signin' ? 'current-password' : 'new-password'}
+            {...text('password')}
+          />
+        )}
+        {newcomer && (
           <>
-            <label htmlFor="code">Access code</label>
-            <input
-              id="code"
-              value={code}
-              onChange={(e) => setCode(e.target.value)}
-              autoComplete="off"
-              autoCapitalize="none"
-              aria-describedby="code-help"
-            />
-            <small id="code-help">Whoever runs this world can give you one. Leave it empty if they haven’t.</small>
+            {needsCode && (
+              <Field
+                id="code"
+                label="Access code"
+                help="Whoever runs this world can give you one."
+                autoComplete="off"
+                {...text('code')}
+              />
+            )}
             <label className="check">
-              <input type="checkbox" checked={adult} onChange={(e) => setAdult(e.target.checked)} required />
+              <input
+                type="checkbox"
+                checked={typed.adult}
+                onChange={(e) => setTyped((old) => ({ ...old, adult: e.target.checked }))}
+                required
+              />
               I’m 18 or older
             </label>
           </>
         )}
-        <details open={!socketAddress('')}>
-          <summary>Got an address for another world?</summary>
-          <label className="sr" htmlFor="server">
-            World address
-          </label>
-          <input
-            id="server"
-            value={server}
-            onChange={(e) => setServer(e.target.value)}
-            placeholder="play.example.com"
-            autoCapitalize="none"
-            autoComplete="off"
-          />
-        </details>
         {wrong && (
           <p className="problem" role="alert">
             {wrong}
           </p>
         )}
-        <Button main type="submit" className="wide" disabled={busy}>
-          {busy ? 'One moment…' : WAYS[way].go}
+        <Button main type="submit" className="wide" disabled={busy || !ways}>
+          {busy ? 'One moment…' : STEPS[step].go}
         </Button>
+        {has('signin', 'signup') && services.length > 0 && (
+          <div className="services">
+            <span>or</span>
+            {services.map((s) => (
+              <Button key={s} disabled={busy} onClick={() => ask({ t: 'leave', service: s })}>
+                <ServiceMark service={s} />
+                Continue with {SERVICES[s]}
+              </Button>
+            ))}
+          </div>
+        )}
         <div className="ways">
-          {way === 'signin' ? (
+          {step === 'signin' ? (
             <>
               <Button onClick={() => turn('signup')}>Create an account</Button>
-              <button type="button" className="link" onClick={() => turn('recover')}>
+              <button type="button" className="link" onClick={() => turn(email ? 'forgot' : 'recover')}>
                 I’ve forgotten my password
               </button>
             </>
           ) : (
-            <button type="button" className="link" onClick={() => turn('signin')}>
-              I already have an account
-            </button>
+            <>
+              {step === 'forgot' && (
+                <button type="button" className="link" onClick={() => turn('recover')}>
+                  I have a recovery code
+                </button>
+              )}
+              {has('confirm', 'reset') && (
+                <button type="button" className="link" onClick={() => turn(step === 'confirm' ? 'signup' : 'forgot')}>
+                  I didn’t get a code
+                </button>
+              )}
+              <button type="button" className="link" onClick={() => turn('signin')}>
+                {newcomer ? 'I already have an account' : 'Back to signing in'}
+              </button>
+            </>
           )}
         </div>
+        {has('signin', 'signup') && (
+          <details open={!socketAddress('')}>
+            <summary>Got an address for another world?</summary>
+            <label className="sr" htmlFor="server">
+              World address
+            </label>
+            <input
+              id="server"
+              value={server}
+              onChange={(e) => setServer(e.target.value)}
+              placeholder="play.example.com"
+              autoCapitalize="none"
+              autoComplete="off"
+            />
+          </details>
+        )}
       </form>
     </Night>
   )
