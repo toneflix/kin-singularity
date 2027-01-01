@@ -466,4 +466,13 @@ export class City {
 
     return event
   }
+
+  /** Tells a part of the story that other handlers' pages leave out. */
+  confide(...told: Parameters<City['tell']>) {
+    const event = this.tell(...told)
+
+    event.private = true
+
+    return event
+  }
 }

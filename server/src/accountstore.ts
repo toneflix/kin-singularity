@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import type { ContentSettings } from '@singularity/shared'
 import pg from 'pg'
 import type { Config } from './config.ts'
+import { FELLOW_TABLES, FileFellows, PostgresFellows, type FellowStore, type SavedTie } from './fellowstore.ts'
 
 export interface Handler {
   id: string
@@ -34,6 +35,7 @@ export interface Session {
 export type Taken = 'name' | 'email' | 'identity'
 
 export interface AccountStore {
+  readonly fellows: FellowStore
   open(): Promise<void>
   find(key: string): Promise<Handler | null>
   findByEmail(email: string): Promise<Handler | null>
@@ -65,6 +67,7 @@ interface Saved {
   handlers: Handler[]
   sessions: Session[]
   identities: (Identity & { handler: string })[]
+  ties?: SavedTie[]
 }
 
 /** For trying the game on your own computer. */
@@ -75,6 +78,10 @@ class FileAccounts implements AccountStore {
   private sessions: Session[] = []
   private identities: (Identity & { handler: string })[] = []
   private writing: Promise<void> = Promise.resolve()
+  readonly fellows = new FileFellows(
+    () => this.handlers,
+    () => this.write(),
+  )
 
   constructor(cfg: Config) {
     this.dir = cfg.dataDir
@@ -90,6 +97,7 @@ class FileAccounts implements AccountStore {
       this.handlers = saved.handlers
       this.sessions = saved.sessions
       this.identities = saved.identities ?? []
+      this.fellows.ties = saved.ties ?? []
     } catch (e) {
       if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e
     }
@@ -210,7 +218,12 @@ class FileAccounts implements AccountStore {
     this.writing = this.writing
       .catch(() => {})
       .then(async () => {
-        const state = JSON.stringify({ handlers: this.handlers, sessions: this.sessions, identities: this.identities })
+        const state = JSON.stringify({
+          handlers: this.handlers,
+          sessions: this.sessions,
+          identities: this.identities,
+          ties: this.fellows.ties,
+        } satisfies Saved)
 
         await writeFile(`${this.file}.new`, state, { mode: 0o600 })
         await rename(`${this.file}.new`, this.file)
@@ -241,14 +254,17 @@ const TAKEN: Record<string, Taken> = {
 /** Has its own connections, so signing in never gets caught up in saving the world. */
 class PostgresAccounts implements AccountStore {
   private readonly pool: pg.Pool
+  readonly fellows: FellowStore
 
   constructor(cfg: Config) {
     this.pool = new pg.Pool({ connectionString: cfg.databaseUrl, max: 3 })
+    this.fellows = new PostgresFellows(this.pool)
     this.pool.on('error', (e) => console.error('Lost an accounts connection:', e.message))
   }
 
   async open() {
     await this.pool.query(TABLES)
+    await this.pool.query(FELLOW_TABLES)
   }
 
   find(key: string) {

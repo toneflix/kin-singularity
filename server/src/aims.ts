@@ -217,7 +217,7 @@ export class Aims {
     p.needs.calm = clamp(p.needs.calm + 40, 0, 100)
     shape(p, 'bold', 0.04)
     this.city.remember(p, `I did it. ${a.text}.`, 10, a.to ? [a.to] : [], `I said I would, and I did. ${a.text}.`)
-    this.city.tell(
+    this.city.confide(
       'change',
       [p.id, ...(a.to ? [a.to] : [])],
       `${p.name} did it`,

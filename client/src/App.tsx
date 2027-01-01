@@ -20,6 +20,7 @@ import { Creator } from './create/Creator.tsx'
 import { capital } from './create/words.ts'
 import { Gate, Waiting } from './Gate.tsx'
 import { HomesPage } from './Homes.tsx'
+import { FellowPageOf, FellowsPage, RequestsButton } from './Fellows.tsx'
 import { Icon } from './icons.tsx'
 import { PeoplePage } from './People.tsx'
 import { PersonBody, type Tab } from './PersonSheet.tsx'
@@ -47,6 +48,8 @@ type Page =
   | 'create'
   | 'welcome'
   | 'asks'
+  | 'fellows'
+  | 'fellow'
   | null
 
 const SEEN = 'singularity-never-seen'
@@ -155,6 +158,7 @@ function Play({ settings, change }: { settings: Settings; change: (s: Partial<Se
     setTab('life')
   }, [world.born])
 
+  const [fellow, setFellow] = useState('')
   const [draft, setDraft] = useState<NewLife | null>(null)
 
   // Shows a handler their question once it's been asked.
@@ -210,6 +214,8 @@ function Play({ settings, change }: { settings: Settings; change: (s: Partial<Se
 
   const waiting = world.city!.asks.filter((a) => a.incoming).length
   const ask = () => (setPerson(null), setPage('asks'))
+  const fellows = () => (setPerson(null), setPage('fellows'))
+  const showFellow = (name: string) => (setPerson(null), setFellow(name), setPage('fellow'))
   const shut = () => (setPage(null), setPerson(null))
   const opened = person && world.person?.id === person ? world.person : null
 
@@ -240,11 +246,14 @@ function Play({ settings, change }: { settings: Settings; change: (s: Partial<Se
                 Find someone to watch over
               </Button>
             )}
-            {waiting > 0 && (
-              <Button main icon="talk" className="asked" onClick={ask}>
-                {waiting === 1 ? 'A question for you' : `${waiting} questions for you`}
-              </Button>
-            )}
+            <div className="asked">
+              {waiting > 0 && (
+                <Button main icon="talk" onClick={ask}>
+                  {waiting === 1 ? 'A question for you' : `${waiting} questions for you`}
+                </Button>
+              )}
+              {world.requests > 0 && <RequestsButton requests={world.requests} onClick={fellows} />}
+            </div>
             <div className="corner">
               {star && (
                 <div className="cash">
@@ -301,6 +310,8 @@ function Play({ settings, change }: { settings: Settings; change: (s: Partial<Se
                 mine={mine.filter((p) => p.alive)}
                 asks={world.city!.asks}
                 onAsks={ask}
+                watcher={world.watcher?.of === person ? world.watcher.watcher : null}
+                onFellow={showFellow}
               />
             ) : (
               <p className="dim">One moment…</p>
@@ -340,6 +351,34 @@ function Play({ settings, change }: { settings: Settings; change: (s: Partial<Se
             onClose={shut}
             onCreate={() => setPage('create')}
             onAsks={ask}
+            requests={world.requests}
+            onFellows={fellows}
+          />
+        )}
+        {page === 'fellows' && (
+          <FellowsPage
+            pages={world.fellows}
+            changes={world.tiesChanged}
+            names={names}
+            send={send}
+            onOpen={show}
+            onFellow={showFellow}
+            onClose={shut}
+          />
+        )}
+        {page === 'fellow' && (
+          <FellowPageOf
+            key={fellow}
+            name={fellow}
+            life={world.fellow}
+            changes={world.tiesChanged}
+            people={world.people}
+            latest={world.events}
+            now={now}
+            names={names}
+            send={send}
+            onOpen={show}
+            onBack={fellows}
           />
         )}
         {page === 'asks' && <AsksPage asks={world.city!.asks} send={send} onOpen={show} onClose={shut} />}

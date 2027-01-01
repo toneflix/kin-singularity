@@ -206,7 +206,7 @@ export class Secrets {
       [other.id],
       'It weighs less now that someone else is carrying it too.',
     )
-    this.city.tell(
+    this.city.confide(
       'change',
       [p.id, other.id],
       hurt ? `${p.name} tells ${other.name} the truth` : `${p.name} lets ${other.name} in on a secret`,
@@ -223,7 +223,7 @@ export class Secrets {
     const owner = this.city.state.people[s.owner]
 
     if (!owner?.alive || s.out || s.settled || !s.knownBy.includes(p.id) || !this.learn(other, s)) return false
-    this.city.tell(
+    this.city.confide(
       'trouble',
       [p.id, other.id, owner.id],
       `${p.name} tells ${other.name} about ${owner.name}`,

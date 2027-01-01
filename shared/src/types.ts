@@ -64,6 +64,8 @@ export interface StoryEvent {
   weight: number
   /** What led to this, when there's a reason worth knowing. */
   because?: string
+  /** It gives away a thought, a secret or a line of someone's PERSONALITY.MD. */
+  private?: true
 }
 
 /** Something unfinished between people that could come to a head. */

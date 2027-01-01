@@ -2,8 +2,10 @@ import {
   START_CONTENT,
   type CityGlance,
   type ContentSettings,
+  type FellowLife,
   type FromClient,
   type FromServer,
+  type HandlerView,
   type HomeView,
   type Methods,
   type NewLife,
@@ -14,6 +16,7 @@ import {
   type VehicleView,
 } from '@singularity/shared'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { withPage, type FellowPages } from './Fellows.tsx'
 import { socketAddress } from './settings.ts'
 
 export interface World {
@@ -28,6 +31,15 @@ export interface World {
   person: PersonDetail | null
   /** The page of the People list this handler last asked for. */
   listing: PeoplePage | null
+  /** Who watches over the character whose page is open. */
+  watcher: { of: string; watcher: HandlerView } | null
+  fellows: FellowPages
+  /** The fellow this handler last looked at. */
+  fellow: FellowLife | null
+  /** How many handlers are waiting for an answer. */
+  requests: number
+  /** Goes up when something has changed between this handler and another. */
+  tiesChanged: number
   homes: HomeView[] | null
   vehicles: VehicleView[] | null
   /** The character who has just been created. */
@@ -52,6 +64,11 @@ const EMPTY: World = {
   events: [],
   person: null,
   listing: null,
+  watcher: null,
+  fellows: {},
+  fellow: null,
+  requests: 0,
+  tiesChanged: 0,
   homes: null,
   vehicles: null,
   born: null,
@@ -67,6 +84,14 @@ export interface Note {
   /** What it's an answer to. */
   what: FromClient['t'] | null
   id: number
+}
+
+/** Puts an older page in front of what's already there. */
+function withOlder(now: FellowLife | null, page: FellowLife): FellowLife | null {
+  if (!page.before) return page
+  if (now?.name !== page.name || now.events[0]?.id !== page.before) return now
+
+  return { ...now, events: [...page.events, ...now.events], more: page.more }
 }
 
 export function useWorld(server: string, token: string) {
@@ -133,6 +158,8 @@ export function useWorld(server: string, token: string) {
               people: m.people,
               city: m.city,
               events: m.events,
+              requests: m.requests,
+              tiesChanged: w.tiesChanged + 1,
               beginning: false,
             }))
             if (opened.current) ws.send(JSON.stringify({ t: 'open', id: opened.current } satisfies FromClient))
@@ -149,6 +176,16 @@ export function useWorld(server: string, token: string) {
             return setWorld((w) => (m.person.id === opened.current ? { ...w, person: m.person } : w))
           case 'people':
             return setWorld((w) => ({ ...w, listing: m.page }))
+          case 'watcher':
+            return setWorld((w) => ({ ...w, watcher: m }))
+          case 'fellows':
+            return setWorld((w) => ({ ...w, fellows: withPage(w.fellows, m.page) }))
+          case 'ties':
+            if (m.news) setNote({ text: m.news, bad: false, what: null, id: Date.now() })
+
+            return setWorld((w) => ({ ...w, requests: m.requests, tiesChanged: w.tiesChanged + 1 }))
+          case 'fellow':
+            return setWorld((w) => ({ ...w, fellow: withOlder(w.fellow, m.life) }))
           case 'homes':
             return setWorld((w) => ({ ...w, homes: m.homes }))
           case 'vehicles':
