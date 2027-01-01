@@ -1,8 +1,8 @@
 import {
   CITY_OWNER,
-  COLOURS,
   FURNITURE,
   HOUR,
+  MARKET_COLOURS,
   ROOMS,
   SHELLS,
   areaOf,
@@ -144,7 +144,7 @@ export class Belongings {
   /** The colour someone would choose for something. */
   colour(p: Person, kind: FurnitureId): Colour {
     const liking = (c: Colour) => quirk(`${p.id}:${c}`) * 0.9 + quirk(`${p.id}:${kind}:${c}`) * 0.7
-    const colours = COMES_IN[kind] ?? (Object.keys(COLOURS) as Colour[])
+    const colours = COMES_IN[kind] ?? MARKET_COLOURS
 
     return colours.reduce((best, c) => (liking(c) > liking(best) ? c : best))
   }
@@ -155,6 +155,18 @@ export class Belongings {
     this.all().push(thing)
 
     return thing
+  }
+
+  /** Brings a set from the shop into someone's home, and finds room for what fits. */
+  receive(p: Person, things: Pick<Thing, 'kind' | 'colour'>[], parcel: string) {
+    for (const { kind, colour } of things) this.add(p, kind, colour).parcel = parcel
+
+    this.unpack(p)
+  }
+
+  /** Takes back everything that came in a parcel, whoever has it now. */
+  sendBack(parcel: string) {
+    this.city.state.things = this.all().filter((t) => t.parcel !== parcel)
   }
 
   /** Gives someone who has just arrived, or never had any, a few things of their own. */

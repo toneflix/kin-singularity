@@ -6,8 +6,8 @@ const DAYS = 14
 export const Refunds = () => (
   <>
     <p>
-      If you change your mind about a plan, you can have your money back within {DAYS} days of paying. That goes for your
-      first payment, for switching plans and for renewals, and you don’t have to give a reason.
+      If you change your mind about something you’ve paid for, you can have your money back within {DAYS} days of paying. That goes for your
+      first payment for a plan, for switching plans, for renewals and for things from the shop, and you don’t have to give a reason.
     </p>
     <Part title="How to ask">
       <p>
@@ -23,6 +23,9 @@ export const Refunds = () => (
         The plan you were refunded for ends, and you’ll go back to the free one. Everyone you watch over stays with you,
         but you can’t add more than the free plan allows.
       </p>
+    </Part>
+    <Part title="What happens to things from the shop">
+      <p>Whatever you were refunded for is taken back from your character’s wardrobe or home.</p>
     </Part>
     <Part title={`After ${DAYS} days`}>
       <p>

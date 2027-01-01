@@ -6,6 +6,7 @@ import {
   HOUR,
   GAME_MINUTES_PER_REAL_MINUTE,
   GIFT_MAX,
+  bundleOf,
   WHISPERS_PER_DAY,
   WHISPER_MAX,
   fromMarkdown,
@@ -20,6 +21,7 @@ import { Mind, readChoice, readReflection, reflectByNature, tidy } from './mind.
 import { Decisions, MOMENT_GAP, type Choice } from './moments.ts'
 import { Unfinished } from './brewing.ts'
 import { Surprises } from './surprises.ts'
+import { Parcels } from './parcels.ts'
 import { newLines } from './seed.ts'
 import { Simulation } from './sim.ts'
 import { Sorry } from './sorry.ts'
@@ -56,6 +58,7 @@ export class Game {
   private readonly mind: Mind
   readonly arrivals: Arrivals
   readonly asks: Asks
+  readonly parcels: Parcels
   readonly cfg: Config
   readonly ai: AiGateway
   private readonly perks: Perks
@@ -67,6 +70,7 @@ export class Game {
     this.city = city
     this.simulation = new Simulation(city)
     this.decisions = new Decisions(city, this.simulation)
+    this.parcels = new Parcels(city, this.simulation, this.decisions)
     this.unfinished = new Unfinished(city, this.decisions)
     this.surprises = new Surprises({ city, simulation: this.simulation, decisions: this.decisions })
     this.mind = new Mind(
@@ -353,6 +357,18 @@ export class Game {
     )
 
     return `Done. ${p.name} has just had a call from the ${place}.`
+  }
+
+  /** Finds the set from the shop that a handler wants for a character, if it's any use to them. */
+  order(handler: string, id: string, bundle: string) {
+    const person = this.mine(handler, id)
+    const found = bundleOf(bundle)
+
+    if (!found) throw new Sorry('That isn’t in the shop any more. Have another look.')
+
+    this.parcels.check(person, found)
+
+    return { person: person.id, bundle, ...found }
   }
 
   create(handler: string, life: NewLife) {

@@ -40,7 +40,7 @@ export const Terms = () => (
         price before you pay.
       </p>
       <p>
-        You buy plans from us. Paystack takes the payment, and keeps your card so your plan can renew. Write to us if you
+        You buy plans and things from the shop from us. Paystack takes the payment, and keeps your card so your plan can renew. Write to us if you
         need help with a payment.
       </p>
       <ul>
@@ -50,6 +50,10 @@ export const Terms = () => (
         </li>
         <li>If a payment doesn’t go through, you’ll keep your plan for three days while we try again.</li>
         <li>If we change the price of a plan you already have, you’ll keep paying the old one until you switch.</li>
+        <li>
+          What you buy from the shop is paid for once. It belongs to the character you chose, it’s only for looks, and it
+          can’t be sold or moved to someone else. If they die, their clothes go with them.
+        </li>
         <li>
           Refunds are covered by our <a href={SITE.refunds.path}>{SITE.refunds.title}</a>.
         </li>

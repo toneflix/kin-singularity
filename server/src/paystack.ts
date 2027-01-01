@@ -176,7 +176,7 @@ export class Paystack {
       currency,
       metadata: {
         app: APP,
-        custom_fields: [{ display_name: 'Plan', variable_name: 'plan', value: about }],
+        custom_fields: [{ display_name: 'For', variable_name: 'for', value: about }],
       },
     }
   }
