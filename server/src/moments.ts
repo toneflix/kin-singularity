@@ -12,19 +12,25 @@ import {
   type PlaceId,
 } from '@singularity/shared'
 
+import { Aims } from './aims.ts'
+import { Dilemmas } from './dilemmas.ts'
 import { JOBS } from './jobs.ts'
+import { Secrets } from './secrets.ts'
 
 import { PRICES, type Simulation } from './sim.ts'
 
+import { ownLines, rememberedLines } from './voices.ts'
 import type { Mood, Remark, View } from './wardrobe.ts'
 
 import {
   type City,
+  type DilemmaTrigger,
   awake,
   bankOf,
   cashOf,
   clamp,
   hasMind,
+  inTheirWords,
   relate,
   warm,
   type Person,
@@ -51,6 +57,11 @@ export type Act =
   | { do: 'buy_clothes'; piece: Piece }
   | { do: 'take_in'; child: string }
   | { do: 'not_now'; child: string }
+  | { do: 'confide'; to: string; secret: number }
+  | { do: 'gossip'; to: string; secret: number }
+  | { do: 'put_aside'; amount: number }
+  | { do: 'dip_in'; amount: number }
+  | { do: 'face'; dilemma: DilemmaTrigger; answer: string }
   | { do: 'report'; child: string }
   | { do: 'walk_on'; child: string }
   | { do: 'ask_help'; to: string }
@@ -75,7 +86,8 @@ export interface Choice {
 export const MOMENT_GAP = 12 * HOUR
 
 /** The most choices anyone weighs up at once. */
-const MOST_OPTIONS = 9
+const MOST_OPTIONS = 12
+const FIGHT_GAP = 5 * DAY
 
 const TALK: Record<Tone, string> = {
   kind: 'Say something kind to',
@@ -269,10 +281,16 @@ const STAGE_TEXT = {
 export class Decisions {
   private readonly city: City
   private readonly simulation: Simulation
+  readonly secrets: Secrets
+  readonly aims: Aims
+  readonly dilemmas: Dilemmas
 
   constructor(city: City, simulation: Simulation) {
     this.city = city
     this.simulation = simulation
+    this.secrets = new Secrets(city, simulation)
+    this.aims = new Aims(city)
+    this.dilemmas = new Dilemmas({ city, simulation, secrets: this.secrets })
   }
 
   private get w() {
@@ -281,6 +299,11 @@ export class Decisions {
 
   private nearby(p: Person) {
     return this.city.living().filter((o) => o !== p && o.place === p.place && awake(o) && this.city.ageOf(o) >= 3)
+  }
+
+  /** People don't have the same fight every day. */
+  private foughtLately(p: Person, other: string) {
+    return p.memories.some((m) => m.tense && m.about.includes(other) && this.w.time - m.at < FIGHT_GAP)
   }
 
   private owes(from: string, to: string) {
@@ -307,10 +330,69 @@ export class Decisions {
     return Object.values(p.relationships).find((r) => r.label === 'partner' && this.w.people[r.id]?.alive)?.id ?? null
   }
 
+  running() {
+    return this.simulation.running()
+  }
+
+  /** What someone's secrets and savings let them do in a free moment. */
+  private privateOptions(p: Person, people: Person[], add: (act: Act, label: string, pull: number) => void) {
+    const t = p.traits
+    const mine = this.secrets.ownedBy(p).find((s) => !s.out)
+
+    if (mine) {
+      const strangers = people.filter((o) => !mine.knownBy.includes(o.id))
+      const hurt = strangers.find((o) => mine.hurts.includes(o.id))
+      const friend = strangers.find((o) => !mine.hurts.includes(o.id) && close(p, o.id) >= 45)
+
+      if (hurt)
+        add(
+          { do: 'confide', to: hurt.id, secret: mine.id },
+          `Tell ${hurt.name} the truth: ${mine.mine}`,
+          t.honest * 1.6 + (60 - p.needs.calm) / 60 - 1.4,
+        )
+      if (friend)
+        add(
+          { do: 'confide', to: friend.id, secret: mine.id },
+          `Tell ${friend.name} your secret: ${mine.mine}`,
+          t.honest + (60 - p.needs.calm) / 50 - 0.8,
+        )
+    }
+
+    for (const s of this.secrets.knownTo(p).filter((x) => !x.out)) {
+      const ear = people.find((o) => o.id !== s.owner && !s.knownBy.includes(o.id))
+
+      if (!ear) continue
+      add(
+        { do: 'gossip', to: ear.id, secret: s.id },
+        `Tell ${ear.name} what you know about ${this.city.nameOf(s.owner)}`,
+        t.social + 0.3 - t.kind * 1.1 - close(p, s.owner) / 45 + (s.hurts.includes(ear.id) ? t.honest : 0),
+      )
+      break
+    }
+
+    const spare = this.aims.spare(p)
+
+    if (spare >= 20 || (spare > 0 && this.aims.saved(p) + spare >= p.aim!.target))
+      add({ do: 'put_aside', amount: spare }, `Put ${spare} aside for “${p.aim!.text}”`, 0.8 + t.ambition * 1.5)
+
+    const need = Math.min(this.aims.saved(p), Math.max(p.overdueRent, p.needs.food < 30 ? 60 : 0))
+
+    if (need > 0 && this.city.moneyOf(p.id) < Math.max(60, p.overdueRent))
+      add({ do: 'dip_in', amount: need }, `Take ${need} out of what you’ve saved for “${p.aim?.text ?? 'one day'}”`, 3)
+  }
+
   optionsFor(p: Person, why: Trigger): Option[] {
     const t = p.traits
     const out: Option[] = []
     const add = (act: Act, label: string, pull: number) => out.push({ act, label, pull: Math.max(0.01, pull) })
+
+    if (why.type === 'dilemma') {
+      for (const a of this.dilemmas.answers(p, why)) add({ do: 'face', dilemma: why, answer: a.key }, a.label, a.pull)
+
+      if (!out.length) add({ do: 'carry_on' }, 'Carry on with what you’re doing', 1)
+
+      return out
+    }
 
     if (why.type === 'orphan') {
       const child = this.city.nameOf(why.child)
@@ -420,13 +502,17 @@ export class Decisions {
       )
     }
 
-    const known = [...people].sort((a, b) => Math.abs(close(p, b.id)) - Math.abs(close(p, a.id))).slice(0, 2)
+    this.privateOptions(p, people, add)
+
+    const wanted = p.aim?.doneAt === null ? p.aim.to : undefined
+    const matters = (o: Person) => (o.id === wanted ? 200 : Math.abs(close(p, o.id)))
+    const known = [...people].sort((a, b) => matters(b) - matters(a)).slice(0, 2)
 
     for (const o of known) {
       const c = close(p, o.id)
       const tone: Tone =
         c < -5
-          ? t.bold > 0.6
+          ? t.bold > 0.6 && !this.foughtLately(p, o.id)
             ? 'argue'
             : 'honest'
           : this.owes(o.id, p.id)
@@ -435,7 +521,11 @@ export class Decisions {
               ? 'joke'
               : 'kind'
 
-      add({ do: 'talk', to: o.id, tone }, `${TALK[tone]} ${o.name}`, 1.2 + t.social + (100 - p.needs.company) / 60)
+      add(
+        { do: 'talk', to: o.id, tone },
+        `${TALK[tone]} ${o.name}`,
+        (o.id === wanted ? 1.6 : 1.2) + t.social + (100 - p.needs.company) / 60,
+      )
       if (c < 0) add({ do: 'talk', to: o.id, tone: 'sorry' }, `${TALK.sorry} ${o.name}`, t.kind - 0.2)
       else if (tone !== 'kind') add({ do: 'talk', to: o.id, tone: 'kind' }, `${TALK.kind} ${o.name}`, t.kind)
 
@@ -506,12 +596,16 @@ export class Decisions {
 
       const missed = this.city
         .living()
-        .filter((o) => o !== p && awake(o) && o.place !== p.place && close(p, o.id) > 25)
-        .sort((a, b) => close(p, b.id) - close(p, a.id))
+        .filter((o) => o !== p && awake(o) && o.place !== p.place && (close(p, o.id) > 25 || o.id === wanted))
+        .sort((a, b) => matters(b) - matters(a))
         .slice(0, 2)
 
       for (const o of missed)
-        add({ do: 'visit', to: o.id }, `Go and find ${o.name}`, 0.8 + (100 - p.needs.company) / 50)
+        add(
+          { do: 'visit', to: o.id },
+          `Go and find ${o.name}`,
+          0.8 + (o.id === wanted ? 0.5 : 0) + (100 - p.needs.company) / 50,
+        )
 
       add(
         { do: 'go', place: 'pier', what: 'idle', text: 'Thinking things over on the pier' },
@@ -585,8 +679,30 @@ export class Decisions {
 
   private line(p: Person, act: Act, why: Trigger): string {
     switch (act.do) {
+      case 'face':
+        return this.dilemmas.line(p, act.dilemma, act.answer)
+      case 'confide': {
+        const s = this.secrets.find(act.secret)
+
+        return s
+          ? `${this.say(['I’ve never told anyone this.', 'Can I tell you something? You can’t laugh.', 'I can’t keep carrying this.'])} ${s.mine}`
+          : ''
+      }
+      case 'gossip':
+        return this.say([
+          `You didn’t hear this from me, but it’s about ${this.city.nameOf(this.secrets.find(act.secret)?.owner ?? '')}.`,
+          'I probably shouldn’t say. All right, I’m going to say.',
+          'Promise you won’t tell anyone. That’s what I promised, too.',
+        ])
       case 'talk':
         if (act.about) return this.say(CLOTHES_TALK[act.about.view].say(...wornWords(act.about)))
+
+        if (this.city.random() < 0.7) {
+          const own = [...rememberedLines(p, act.to, act.tone), ...ownLines(p, act.tone)]
+
+          if (own.length) return this.say(own)
+        }
+
         if ((act.tone === 'kind' || act.tone === 'joke') && this.city.random() < 0.85)
           return CHAT[act.tone][Math.floor(this.city.random() * CHAT[act.tone].length)]![0]!
         if (act.tone === 'honest' && this.owes(act.to, p.id))
@@ -601,6 +717,10 @@ export class Decisions {
           why.type === 'spoken_to' ? [...CHAT.kind, ...CHAT.joke].find(([opening]) => opening === why.text) : undefined
 
         if (chat && act.tone !== 'argue') return this.say(chat.slice(1))
+
+        const own = ownLines(p, act.tone)
+
+        if (own.length && this.city.random() < 0.6) return this.say(own)
 
         return this.say(REPLIES[act.tone])
       }
@@ -683,6 +803,20 @@ export class Decisions {
     if (words && act.do !== 'carry_on') p.bubble = { text: words, at: this.w.time }
 
     switch (act.do) {
+      case 'face':
+        return this.dilemmas.settle(p, act.dilemma, act.answer, words)
+      case 'confide':
+      case 'gossip': {
+        const s = this.secrets.find(act.secret)
+
+        if (!s || other!.place !== p.place || !awake(other!)) return false
+
+        return this.secrets[act.do](p, other!, s, words)
+      }
+      case 'put_aside':
+        return this.aims.putAside(p, act.amount)
+      case 'dip_in':
+        return this.aims.dipIn(p, act.amount)
       case 'talk': {
         if (other!.place !== p.place || !awake(other!)) return false
         if (act.about) return this.speakOfClothes(p, other!, act.about, words)
@@ -695,7 +829,14 @@ export class Decisions {
           act.tone === 'argue' || act.tone === 'sorry' ? 5 : 3,
           [other!.id],
         )
+        if (act.tone === 'argue')
+          for (const [a, b] of [
+            [p, other!],
+            [other!, p],
+          ] as const)
+            this.city.remember(a, `${b.name} and I had words.`, 4, [b.id], undefined, true)
 
+        const reason = p.relationships[other!.id]?.because
         const title = {
           kind: `${p.name} checks on ${other!.name}`,
           honest: `${p.name} is honest with ${other!.name}`,
@@ -710,6 +851,7 @@ export class Decisions {
           title,
           words ? `“${words}”` : 'They talked for a while.',
           act.tone === 'argue' || act.tone === 'sorry' ? 3 : 1,
+          act.tone === 'argue' && reason ? inTheirWords(reason) : undefined,
         )
         this.simulation.give(other!, { type: 'spoken_to', by: p.id, text: words, tone: act.tone })
 
@@ -801,7 +943,7 @@ export class Decisions {
       case 'lend': {
         if (!this.city.pay(p.id, bankOf(act.to), act.amount, `loan to ${other!.name}`)) return false
         this.w.debts.push({ id: this.w.nextId++, from: act.to, to: p.id, amount: act.amount, at: this.w.time })
-        warm(other!, p.id, 12)
+        this.secrets.sting(other!, p, 12, 'helped')
         this.city.remember(p, `I lent ${other!.name} ${act.amount}.`, 5, [act.to])
         this.city.remember(
           other!,
@@ -821,7 +963,7 @@ export class Decisions {
         return true
       }
       case 'refuse':
-        warm(other!, p.id, -7)
+        this.secrets.sting(other!, p, -7, 'let_down')
         this.city.remember(
           p,
           `I said no when ${other!.name} asked for ${act.amount}.`,
@@ -881,7 +1023,7 @@ export class Decisions {
         if (other!.place !== p.place || !this.city.pay(p.id, 'shop:grocer', PRICES.grocer, `a meal for ${other!.name}`))
           return false
         other!.needs.food = clamp(other!.needs.food + 48, 0, 100)
-        warm(other!, p.id, 9)
+        this.secrets.sting(other!, p, 9, 'helped')
         warm(p, other!.id, 4)
         this.city.remember(other!, `${p.name} bought me a meal when I had nothing.`, 7, [p.id], 'Some people notice.')
         this.city.tell(
@@ -1213,6 +1355,18 @@ export class Decisions {
         [],
         'I’m capable of things I used to judge.',
       )
+      this.secrets.add({
+        owner: p.id,
+        mine: 'I stole food from the market. I was hungry, and nobody saw.',
+        theirs: `${p.name} has been stealing food from the market.`,
+        clue: 'counts the bread twice and works out who took it',
+        sort: 'crime',
+        hurts: this.city
+          .living()
+          .filter((o) => o.job === 'grocer')
+          .map((o) => o.id),
+        owed: { to: 'shop:grocer', amount: PRICES.grocer },
+      })
       this.city.tell(
         'trouble',
         [p.id],

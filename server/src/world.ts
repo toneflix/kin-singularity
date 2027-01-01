@@ -55,6 +55,8 @@ export interface Doing {
 export interface StoredMemory extends Memory {
   /** What someone might come to believe because of this. Used when no AI is available to reflect. */
   lesson?: string
+  /** It was a fight. */
+  tense?: boolean
 }
 
 export type Trigger =
@@ -66,8 +68,62 @@ export type Trigger =
   | { type: 'hungry_and_broke' }
   | { type: 'orphan'; child: string }
   | { type: 'foundling'; child: string; asked: boolean }
+  | DilemmaTrigger
+
+export type DilemmaName =
+  'learned' | 'hurt' | 'exposed' | 'squeezed' | 'purse' | 'rescue' | 'offer' | 'chip_in' | 'accused' | 'sickbed'
+
+/** A hard choice. The fields it doesn't use are left out. */
+export interface DilemmaTrigger {
+  type: 'dilemma'
+  name: DilemmaName
+  /** The other person it's about. */
+  by: string
+  third?: string
+  secret?: number
+  amount?: number
+}
+
+export interface Secret {
+  id: number
+  owner: string
+  /** How the owner would put it. */
+  mine: string
+  /** How anyone else would put it. */
+  theirs: string
+  /** How someone could stumble on it, following their name. */
+  clue: string
+  sort: 'lie' | 'crime' | 'worry'
+  /** The people it's about, who'd want to know. */
+  hurts: string[]
+  knownBy: string[]
+  /** What putting it right would cost, and which account it's owed to. */
+  owed?: { to: string; amount: number }
+  out: boolean
+  settled: boolean
+}
+
+export interface Aim {
+  kind: 'save' | 'mayor' | 'job' | 'bond'
+  text: string
+  /** Handsels to save, or the closeness to reach. */
+  target: number
+  job?: JobId
+  to?: string
+  /** Closeness when they started. */
+  from?: number
+  since: number
+  doneAt: number | null
+}
+
+/** What someone did that the other person won't forget. */
+export type Mark = 'helped' | 'let_down' | 'lied_to' | 'forgave' | 'saved' | 'betrayed' | 'stood_by'
 
 export type Tone = 'kind' | 'honest' | 'joke' | 'argue' | 'sorry'
+
+export interface Bond extends Relationship {
+  mark?: Mark
+}
 
 export interface Person {
   id: string
@@ -89,7 +145,8 @@ export interface Person {
   health: number
   traits: Traits
   personality: Personality | null
-  relationships: Record<string, Relationship>
+  relationships: Record<string, Bond>
+  aim?: Aim | null
   memories: StoredMemory[]
   awareness: number
   thought: string
@@ -144,6 +201,10 @@ export interface World {
   accounts: Record<string, number>
   supply: number
   debts: Debt[]
+  secrets?: Secret[]
+  /** The surprises that have happened lately, newest last. */
+  surprises?: string[]
+  nextSurprise?: number
   events: StoryEvent[]
   vacancies: { job: JobId; since: number }[]
   levy: number
@@ -167,9 +228,11 @@ export const bankOf = (id: string) => `bank:${id}`
 
 export const cashOf = (id: string) => `cash:${id}`
 
+export const savingsOf = (id: string) => `savings:${id}`
+
 export const trustOf = (id: string) => `trust:${id}`
 
-export function relate(p: Person, other: string): Relationship {
+export function relate(p: Person, other: string): Bond {
   return (p.relationships[other] ??= { id: other, label: 'neighbour', closeness: 0, note: '' })
 }
 
@@ -179,6 +242,14 @@ export function warm(p: Person, other: string, by: number) {
   r.closeness = Math.round(clamp(r.closeness + by, -100, 100))
   if (r.label === 'neighbour' && r.closeness >= 35) r.label = 'friend'
   if (r.label === 'friend' && r.closeness < 10) r.label = 'neighbour'
+}
+
+/** Puts someone's own words in quotes, even when they're quoting someone else. */
+export const inTheirWords = (text: string) => `“${text.replaceAll('“', '‘').replaceAll('”', '’')}”`
+
+/** What people do slowly makes them who they are. */
+export function shape(p: Person, trait: keyof Traits, by: number) {
+  p.traits[trait] = Math.round(clamp(p.traits[trait] + by, 0.05, 0.95) * 100) / 100
 }
 
 /** The state of a city, and the only way to change its money, memories and story. */
@@ -269,7 +340,7 @@ export class City {
     return Object.values(this.state.accounts).reduce((a, b) => a + b, 0)
   }
 
-  remember(p: Person, text: string, weight: number, about: string[] = [], lesson?: string) {
+  remember(p: Person, text: string, weight: number, about: string[] = [], lesson?: string, tense = false) {
     p.memories.push({
       id: this.state.nextId++,
       at: this.state.time,
@@ -277,7 +348,9 @@ export class City {
       weight,
       about,
       ...(lesson ? { lesson } : {}),
+      ...(tense ? { tense } : {}),
     })
+    if (weight >= 6 && about.length === 1) relate(p, about[0]!).because = text
     if (p.memories.length <= 120) return
 
     let worst = 0
@@ -297,8 +370,17 @@ export class City {
     return m.weight + 4 * Math.exp(-days / 4) + (m.about.some((a) => about.includes(a)) ? 4 : 0)
   }
 
-  tell(kind: EventKind, who: string[], title: string, text: string, weight: number) {
-    const event: StoryEvent = { id: this.state.nextId++, at: this.state.time, kind, who, title, text, weight }
+  tell(kind: EventKind, who: string[], title: string, text: string, weight: number, because?: string) {
+    const event: StoryEvent = {
+      id: this.state.nextId++,
+      at: this.state.time,
+      kind,
+      who,
+      title,
+      text,
+      weight,
+      ...(because ? { because } : {}),
+    }
 
     this.state.events.push(event)
     if (this.state.events.length > 400) this.state.events.splice(0, this.state.events.length - 400)

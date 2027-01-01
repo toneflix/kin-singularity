@@ -15,6 +15,7 @@ import {
   cashOf,
   clamp,
   hasMind,
+  savingsOf,
   trustOf,
   warm,
   type Doing,
@@ -36,6 +37,7 @@ export const PRICES = { grocer: 12, bakery: 9, bar: 16, clinic: 25 }
 const TREASURY_TARGET = 20000
 
 const AID_COST = 8
+const FOOD_MONEY = 40
 const MOST_REMEMBERED = 50
 
 const LEISURE: { place: PlaceId; text: string; pull: (p: Person) => number }[] = [
@@ -266,7 +268,7 @@ export class Simulation {
       return true
     }
 
-    const shop = hour >= 7 && hour < 15 && this.city.random() < 0.5 ? 'bakery' : 'grocer'
+    const shop = hour >= 7 && hour < 15 && this.city.random() < 0.8 ? 'bakery' : 'grocer'
 
     if (money >= PRICES[shop] && this.city.pay(payer, `shop:${shop}`, PRICES[shop], 'food')) {
       const home = this.city.random() < 0.6
@@ -450,6 +452,8 @@ export class Simulation {
       return
     }
 
+    if (p.overdueRent && this.payPart(p, to, due)) return
+
     p.overdueRent = Math.min(due, RENT * 6)
     p.needs.calm = clamp(p.needs.calm - 25, 0, 100)
     this.city.remember(
@@ -477,6 +481,16 @@ export class Simulation {
       )
       warm(landlord, p.id, -5)
     }
+  }
+
+  /** This week's rent, and as much of the arrears as they can spare. */
+  private payPart(p: Person, to: string, due: number) {
+    const part = Math.min(due, this.city.moneyOf(p.id) - FOOD_MONEY)
+
+    if (part < due - p.overdueRent || !this.city.pay(p.id, to, part, 'rent and some of what’s owed')) return false
+    p.overdueRent = due - part
+
+    return true
   }
 
   private debts() {
@@ -594,7 +608,7 @@ export class Simulation {
 
     const to = heir ? bankOf(heir.id) : 'city'
 
-    for (const from of [bankOf(p.id), cashOf(p.id)])
+    for (const from of [bankOf(p.id), cashOf(p.id), savingsOf(p.id)])
       this.city.transfer(from, to, this.city.balance(from), heir ? `left by ${p.name}` : 'no family, left to the city')
 
     this.city.transfer(trustOf(p.id), 'city', this.city.balance(trustOf(p.id)), 'a trust fund nobody can claim')
@@ -625,6 +639,7 @@ export class Simulation {
       delete this.w.people[p.id]
       delete this.w.accounts[bankOf(p.id)]
       delete this.w.accounts[cashOf(p.id)]
+      delete this.w.accounts[savingsOf(p.id)]
       delete this.w.accounts[trustOf(p.id)]
 
       for (const o of this.city.living()) {
@@ -736,11 +751,22 @@ export class Simulation {
     )
   }
 
-  election() {
-    const adults = this.city.living().filter((p) => this.city.isAdult(p))
-    const running = adults
+  /** Who'd stand for mayor if the vote were today. */
+  running() {
+    return this.city
+      .living()
       .filter((p) => this.city.ageOf(p) >= 21 && p.traits.ambition >= 0.65 && hasMind(p))
       .slice(0, 4)
+  }
+
+  /** Being found out costs votes. */
+  private shame(p: Person) {
+    return (this.w.secrets ?? []).filter((s) => s.owner === p.id && s.out && s.sort !== 'worry').length * 40
+  }
+
+  election() {
+    const adults = this.city.living().filter((p) => this.city.isAdult(p))
+    const running = this.running()
 
     if (running.length < 2) return
 
@@ -750,7 +776,13 @@ export class Simulation {
       const best = running
         .map((c) => ({
           c,
-          s: v === c ? 200 : (v.relationships[c.id]?.closeness ?? 0) + c.traits.social * 25 + this.city.random() * 30,
+          s:
+            v === c
+              ? 200
+              : (v.relationships[c.id]?.closeness ?? 0) +
+                c.traits.social * 25 -
+                this.shame(c) +
+                this.city.random() * 30,
         }))
         .sort((a, b) => b.s - a.s)[0]!.c
 

@@ -200,3 +200,17 @@ describe('under 18', () => {
     expect(g.city.totalSupply()).toBe(g.w.supply)
   })
 })
+
+describe('a life worth following', () => {
+  it('gives newcomers something to want, and leaves babies out of trouble', async () => {
+    const g = makeGame({}, {}, 9)
+    const grown = make(g, { name: 'Wren', age: 30, guardian: null })
+    const baby = make(g, { name: 'Pip', age: 0, guardian: { id: 'ada', as: 'guardian' }, skills: [] })
+
+    await play(g, 15)
+    expect(grown.aim).toBeTruthy()
+    expect(baby.aim).toBeUndefined()
+    expect(baby.waiting).toEqual([])
+    expect(g.city.totalSupply()).toBe(g.w.supply)
+  })
+})

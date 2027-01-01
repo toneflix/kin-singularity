@@ -107,22 +107,46 @@ export class Views {
         .filter((r) => this.w.people[r.id] && (r.label !== 'neighbour' || Math.abs(r.closeness) >= 5))
         .sort((a, b) => b.closeness - a.closeness)
         .slice(0, 12)
-        .map((r) => ({ ...r, name: this.city.nameOf(r.id), owes: owed(p.id, r.id), owed: owed(r.id, p.id) })),
+        .map(({ mark: _, ...r }) => ({
+          ...r,
+          name: this.city.nameOf(r.id),
+          owes: owed(p.id, r.id),
+          owed: owed(r.id, p.id),
+        })),
       memories: hasMind(p)
         ? p.memories
             .slice(-30)
             .reverse()
-            .map(({ lesson: _, ...m }) => m)
+            .map(({ lesson: _, tense: __, ...m }) => m)
         : [],
       personality: p.personality,
       traits: TRAITS.flatMap(([k, high, low]) => (p.traits[k] >= 0.7 ? [high] : p.traits[k] <= 0.3 ? [low] : [])).slice(
         0,
         4,
       ),
+      ...this.inside(p),
       whispersLeft: p.whispers.day === realDay(this.ai.now()) ? WHISPERS_PER_DAY - p.whispers.used : WHISPERS_PER_DAY,
       skills: p.skills ?? [],
       wardrobe: p.wardrobe ?? [],
       trust: p.trust ? { amount: this.city.balance(trustOf(p.id)), found: p.trust.found } : null,
+    }
+  }
+
+  /** What only their handler can see: what they're after, what they hide and what they've found out. */
+  private inside(p: Person): Pick<PersonDetail, 'aim' | 'secrets' | 'knows'> {
+    if (!hasMind(p)) return { aim: null, secrets: [], knows: [] }
+
+    const { aims, secrets } = this.game.decisions
+
+    return {
+      aim: aims.glance(p),
+      secrets: secrets
+        .ownedBy(p)
+        .map((s) => ({ id: s.id, text: s.mine, knownBy: s.knownBy.map((id) => this.city.nameOf(id)), out: s.out })),
+      knows: secrets
+        .knownTo(p)
+        .filter((s) => !s.out)
+        .map((s) => ({ id: s.id, about: s.owner, text: s.theirs })),
     }
   }
 
@@ -134,6 +158,7 @@ export class Views {
       handlerCash: this.city.balance('handler'),
       room: this.game.arrivals.room(),
       supply: this.w.supply,
+      brewing: this.game.unfinished.list(),
       ai: { provider: this.cfg.full.provider, model: this.cfg.full.model, ...this.ai.usage(this.w) },
     }
   }

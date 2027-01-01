@@ -1,4 +1,6 @@
 import {
+  DAY,
+  HOUR,
   GAME_MINUTES_PER_REAL_MINUTE,
   GIFT_MAX,
   WHISPERS_PER_DAY,
@@ -11,6 +13,8 @@ import { Arrivals } from './arrivals.ts'
 import type { Config } from './config.ts'
 import { Mind, readChoice, readReflection, reflectByNature, tidy } from './mind.ts'
 import { Decisions, MOMENT_GAP, type Choice } from './moments.ts'
+import { Unfinished } from './brewing.ts'
+import { Surprises } from './surprises.ts'
 import { newLines } from './seed.ts'
 import { Simulation } from './sim.ts'
 import { Sorry } from './sorry.ts'
@@ -25,6 +29,7 @@ const IMPORTANCE: Record<Trigger['type'], Importance> = {
   asked_for_loan: 3,
   asked_out: 3,
   orphan: 3,
+  dilemma: 3,
   foundling: 3,
 }
 
@@ -34,7 +39,9 @@ const MOST_AT_ONCE = 240
 export class Game {
   readonly city: City
   private readonly simulation: Simulation
-  private readonly decisions: Decisions
+  readonly decisions: Decisions
+  readonly unfinished: Unfinished
+  private readonly surprises: Surprises
   private readonly mind: Mind
   readonly arrivals: Arrivals
   readonly cfg: Config
@@ -46,7 +53,9 @@ export class Game {
     this.city = city
     this.simulation = new Simulation(city)
     this.decisions = new Decisions(city, this.simulation)
-    this.mind = new Mind(city, this.simulation.wardrobe)
+    this.unfinished = new Unfinished(city, this.decisions)
+    this.surprises = new Surprises({ city, simulation: this.simulation, decisions: this.decisions })
+    this.mind = new Mind(city, this.decisions, this.simulation.wardrobe)
     this.arrivals = new Arrivals(city, this.simulation, this.decisions, cfg.characterLimit)
     this.cfg = cfg
     this.ai = ai
@@ -73,7 +82,13 @@ export class Game {
     for (let i = 0; i < minutes; i++) {
       this.simulation.tick()
       if (this.w.time % 5 === 0) for (const p of this.city.living()) if (!this.thinking.has(p.id)) this.consider(p)
-      if (this.w.time % 1440 === 0) this.wakeSomeone()
+      if (this.w.time % HOUR === 0) this.surprises.hourly()
+
+      if (this.w.time % DAY === 0) {
+        this.decisions.aims.daily()
+        this.decisions.secrets.tidy()
+        this.wakeSomeone()
+      }
     }
   }
 

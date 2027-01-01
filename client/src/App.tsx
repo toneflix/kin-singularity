@@ -1,4 +1,12 @@
-import { clockText, dayOf, isNight, weekday, type PersonDetail, type StoryEvent } from '@singularity/shared'
+import {
+  clockText,
+  dayOf,
+  isNight,
+  weekday,
+  type Brewing,
+  type PersonDetail,
+  type StoryEvent,
+} from '@singularity/shared'
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Button, EventRow, Face, Looks, NEEDS, Need, Sheet, number } from './bits.tsx'
 import { CityMap } from './CityMap.tsx'
@@ -325,20 +333,27 @@ function Story({
   onClose: () => void
   older: () => void
 }) {
-  const [all, setAll] = useState(false)
-  const events = world.events.filter((e) => all || e.weight >= 3).reverse()
+  const [view, setView] = useState<'brewing' | 'matters' | 'all'>('matters')
+  const events = world.events.filter((e) => view === 'all' || e.weight >= 3).reverse()
 
   return (
     <Sheet title="Story" onClose={onClose}>
       <div className="tabs" role="tablist">
-        <button type="button" role="tab" aria-selected={!all} onClick={() => setAll(false)}>
-          What matters
-        </button>
-        <button type="button" role="tab" aria-selected={all} onClick={() => setAll(true)}>
-          Everything
-        </button>
+        {(
+          [
+            ['matters', 'What matters'],
+            ['brewing', 'Brewing'],
+            ['all', 'Everything'],
+          ] as const
+        ).map(([id, label]) => (
+          <button key={id} type="button" role="tab" aria-selected={view === id} onClick={() => setView(id)}>
+            {label}
+          </button>
+        ))}
       </div>
-      {events.length ? (
+      {view === 'brewing' ? (
+        <BrewingList list={world.city!.brewing} names={names} onOpen={onOpen} />
+      ) : events.length ? (
         <ul className="list">
           {events.map((e) => (
             <EventRow key={e.id} event={e} now={now} names={names} onOpen={onOpen} />
@@ -347,12 +362,50 @@ function Story({
       ) : (
         <p className="card dim">It’s quiet so far. Give them a little time.</p>
       )}
-      {!world.beginning && (
+      {view !== 'brewing' && !world.beginning && (
         <Button className="wide" onClick={older}>
           Further back
         </Button>
       )}
     </Sheet>
+  )
+}
+
+function BrewingList({
+  list,
+  names,
+  onOpen,
+}: {
+  list: Brewing[]
+  names: Map<string, string>
+  onOpen: (id: string) => void
+}) {
+  if (!list.length) return <p className="card dim">Nothing’s about to blow up. Give it a day.</p>
+
+  return (
+    <ul className="list">
+      {list.map((b) => (
+        <li key={b.id}>
+          <span className="duo">
+            {b.who.slice(0, 2).map((id) => (
+              <button
+                key={id}
+                type="button"
+                className="plain"
+                aria-label={`Open ${names.get(id)}`}
+                onClick={() => onOpen(id)}
+              >
+                <Face id={id} name={names.get(id) ?? '?'} />
+              </button>
+            ))}
+          </span>
+          <div>
+            <strong>{b.title}</strong>
+            <p>{b.text}</p>
+          </div>
+        </li>
+      ))}
+    </ul>
   )
 }
 
