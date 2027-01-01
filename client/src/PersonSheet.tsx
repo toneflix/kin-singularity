@@ -1,6 +1,7 @@
 import {
   COLOURS,
   GIFT_MAX,
+  HOMES,
   SLOTS,
   SPIRITS,
   STANDINGS,
@@ -189,9 +190,9 @@ function Life({
               {t}
             </span>
           ))}
-          <span className="chip">{p.alone && p.age < 13 ? 'Nowhere to sleep' : `Lives in ${p.home}`}</span>
         </p>
       )}
+      {p.alive && <Living p={p} />}
       {p.standing && <Standing standing={p.standing} />}
       {p.age >= 3 && <Clothes p={p} />}
       {p.trust && (
@@ -222,6 +223,44 @@ function Spirits({ id }: { id: NonNullable<PersonDetail['spirits']> }) {
       <span>Lately</span>
       <strong>{name}</strong>
       <small>{text}</small>
+    </div>
+  )
+}
+
+function Living({ p }: { p: PersonDetail }) {
+  const { home, landlord, rent, overdue, owner, lets } = p.living
+  const others = p.living.with
+
+  return (
+    <div className="card living">
+      <Icon name="home" />
+      <div>
+        <span className="dim">{home ? `Lives in a ${HOMES[home.model].name} at` : 'Lives in'}</span>
+        <strong>
+          {home ? home.name : p.alone && p.age < 13 ? 'Nowhere yet' : rent ? 'A shared room' : capital(p.home)}
+        </strong>
+        {owner && <p>It’s {p.name}’s own. No rent to pay.</p>}
+        {landlord && (
+          <p>
+            {number(rent)} a week to {landlord.name}
+          </p>
+        )}
+        {overdue > 0 && <p className="owing">{number(overdue)} behind on the rent</p>}
+        {others.length > 0 && <p className="dim">With {others.join(', ')}</p>}
+        {lets.length > 0 && (
+          <>
+            <h3>Owns and rents out</h3>
+            <ul>
+              {lets.map((h) => (
+                <li key={h.id}>
+                  <b>{h.name}</b>
+                  <span>{h.tenant ? `${h.tenant}, ${number(h.rent)} a week` : 'Empty'}</span>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+      </div>
     </div>
   )
 }

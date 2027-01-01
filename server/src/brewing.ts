@@ -104,7 +104,7 @@ export class Unfinished {
           id: `rent-${p.id}`,
           who: [p.id],
           title: `${p.name} can’t make the rent`,
-          text: `${p.overdueRent} handsels behind.`,
+          text: `${p.overdueRent} handsels behind.${p.address && p.overdueRent >= 400 ? ' The keys could be next.' : ''}`,
           heat: 50 + p.overdueRent / 20,
         })),
     ]

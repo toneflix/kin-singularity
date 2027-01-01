@@ -196,6 +196,8 @@ export class GameServer {
         v.open = Object.hasOwn(game.w.people, text(m.id)) ? text(m.id) : null
 
         return this.sendOpen(v)
+      case 'homes':
+        return this.send(v, { t: 'homes', homes: this.running!.views.homes() })
       case 'story':
         return this.send(v, { t: 'older', events: await store.older(game.city, Number(m.before) || 0) })
       case 'whisper':

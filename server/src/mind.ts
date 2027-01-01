@@ -23,6 +23,7 @@ import type { Choice, Decisions, Option } from './moments.ts'
 import { howTheyTalk } from './voices.ts'
 
 import { Spirits } from './spirits.ts'
+import { Homes } from './homes.ts'
 import { Standing } from './standing.ts'
 import { Wardrobe } from './wardrobe.ts'
 
@@ -156,6 +157,7 @@ export class Mind {
   private readonly wardrobe: Wardrobe
   private readonly standing: Standing
   private readonly spirits: Spirits
+  private readonly homes: Homes
 
   private readonly decisions: Decisions
 
@@ -163,13 +165,15 @@ export class Mind {
     city: City,
     decisions: Decisions,
     wardrobe = new Wardrobe(city),
-    standing = new Standing(city, wardrobe),
+    homes = new Homes(city),
+    standing = new Standing(city, wardrobe, homes),
   ) {
     this.city = city
     this.decisions = decisions
     this.wardrobe = wardrobe
     this.standing = standing
     this.spirits = new Spirits(city)
+    this.homes = homes
   }
 
   private get w() {
@@ -290,6 +294,7 @@ export class Mind {
       ...this.inside(p),
       `You're wearing ${this.wardrobe.describe(p) || 'the same thing as always'}.${notices ? ' You notice what people wear.' : ''}`,
       this.standing.ofYou(p),
+      this.homes.describe(p),
       `It's ${weekday(this.w.time)}, ${clockText(this.w.time)}. You're at ${PLACES[p.place].name}: ${p.doing.text.toLowerCase()}.`,
       `You feel ${level(n.food, ['starving', 'a bit hungry', 'fed'])}, ${level(n.rest, ['exhausted', 'tired', 'rested'])}, ${level(n.company, ['lonely', 'a little alone', 'good about people'])}, ${level(n.calm, ['overwhelmed', 'uneasy', 'calm'])}.`,
       this.spirits.ofYou(p),

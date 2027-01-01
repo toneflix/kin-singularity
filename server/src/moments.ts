@@ -14,6 +14,7 @@ import {
 
 import { Aims } from './aims.ts'
 import { Dilemmas } from './dilemmas.ts'
+import { Housing, type Deal } from './housing.ts'
 import { JOBS } from './jobs.ts'
 import { Secrets } from './secrets.ts'
 
@@ -72,6 +73,7 @@ export type Act =
   | { do: 'ask_help'; to: string }
   | { do: 'beg' }
   | { do: 'childrens_home' }
+  | { do: 'housing'; deal: Deal }
   | { do: 'carry_on' }
 
 export interface Option {
@@ -288,6 +290,7 @@ export class Decisions {
   private readonly simulation: Simulation
   readonly secrets: Secrets
   readonly aims: Aims
+  readonly housing: Housing
   readonly dilemmas: Dilemmas
 
   constructor(city: City, simulation: Simulation) {
@@ -295,6 +298,7 @@ export class Decisions {
     this.simulation = simulation
     this.secrets = new Secrets(city, simulation)
     this.aims = new Aims(city)
+    this.housing = new Housing(city, simulation.homes, this.aims)
     this.dilemmas = new Dilemmas({ city, simulation, secrets: this.secrets })
   }
 
@@ -712,6 +716,9 @@ export class Decisions {
           this.simulation.wardrobe.eye(p) + this.simulation.wardrobe.longing(p, piece) * 0.4 - 0.3,
         )
 
+    if (adult && !busy && !hungry && hour >= 9 && hour < 18)
+      this.housing.options(p, (deal, label, pull) => add({ do: 'housing', deal }, label, pull))
+
     add({ do: 'carry_on' }, 'Carry on with what you’re doing', busy ? 1.2 : 0.4)
 
     if (out.length <= MOST_OPTIONS) return out
@@ -831,6 +838,8 @@ export class Decisions {
         return 'Cheaper stalls, fuller plates. That’s all I’m asking you to vote for.'
       case 'buy_clothes':
         return this.say(['I’ll take it. Don’t wrap it, I’m wearing it.', 'I’ve earned this.', 'It was looking at me.'])
+      case 'housing':
+        return this.say(this.housing.lines(act.deal))
       case 'take_in':
         return 'You’re coming home with me. That’s settled.'
       case 'not_now':
@@ -890,6 +899,8 @@ export class Decisions {
 
         return this.secrets[act.do](p, other!, s, words)
       }
+      case 'housing':
+        return this.housing.settle(p, act.deal, words)
       case 'put_aside':
         return this.aims.putAside(p, act.amount)
       case 'dip_in':
@@ -1266,7 +1277,7 @@ export class Decisions {
         if (!this.city.isAdult(p) || this.city.isAdult(other!) || this.w.people[other!.guardian ?? '']?.alive)
           return false
         other!.guardian = p.id
-        other!.home = p.home
+        this.simulation.homes.join(other!, p)
         relate(p, act.child).label = 'ward'
         relate(other!, p.id).label = 'guardian'
         warm(p, act.child, 20)

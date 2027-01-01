@@ -694,6 +694,42 @@ form.card h3 {
 .pair .icon {
   grid-row: span 2;
 }
+.living {
+  display: flex;
+  gap: 12px;
+}
+.living > div {
+  flex: 1;
+  min-width: 0;
+}
+.living strong {
+  display: block;
+  font-size: 17px;
+}
+.living h3 {
+  margin-top: 10px;
+}
+.living li {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+}
+.living li span {
+  color: var(--mut);
+}
+.owing {
+  display: inline-block;
+  background: var(--hot);
+  color: #fff;
+  border-radius: 8px;
+  padding: 1px 8px;
+}
+.home-row .chips {
+  margin: 6px 0 4px;
+}
+.chips[hidden] {
+  display: none;
+}
 .spirits,
 .standing {
   display: grid;
