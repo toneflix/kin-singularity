@@ -1,4 +1,4 @@
-import type { Sky, Weather } from '@singularity/shared'
+import { seeded, type Sky, type Weather } from '@singularity/shared'
 import {
   BufferAttribute,
   Color,
@@ -76,10 +76,12 @@ export class Falling {
     const seeds = new Float32Array(most * 4)
     const boxes = new Float32Array(most)
 
-    for (let i = 0; i < most; i++) {
-      const pick = Math.random()
+    const random = seeded(most)
 
-      seeds.set([Math.random(), Math.random(), Math.random(), Math.random()], i * 4)
+    for (let i = 0; i < most; i++) {
+      const pick = random()
+
+      seeds.set([random(), random(), random(), random()], i * 4)
       boxes[i] = pick < BOXES[0]!.share ? 0 : pick < BOXES[0]!.share + BOXES[1]!.share ? 1 : 2
     }
 
@@ -95,8 +97,8 @@ export class Falling {
     this.mesh.renderOrder = 2
   }
 
-  /** Moves everything on. `tall` is how many dots high the picture is. */
-  step(seconds: number, { sky }: Weather, camera: PerspectiveCamera, tall: number) {
+  /** Moves everything on to this moment on the clock. `tall` is how many dots high the picture is. */
+  step(seconds: number, clock: number, { sky }: Weather, camera: PerspectiveCamera, tall: number) {
     const { amount, dot_ } = this.uniforms
 
     this.change(KINDS[sky], seconds)
@@ -108,7 +110,7 @@ export class Falling {
 
     for (const [i, { size }] of BOXES.entries()) {
       const round = size * PACES
-      const gone = this.gone[i]!.addScaledVector(this.way, seconds)
+      const gone = this.gone[i]!.copy(this.way).multiplyScalar(clock)
 
       gone.set(gone.x % round, gone.y % round, gone.z % round)
       this.middles[i]!.copy(camera.position).addScaledVector(this.ahead, size * 0.42)

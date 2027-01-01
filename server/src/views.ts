@@ -2,9 +2,11 @@ import {
   PLAIN_LOOK,
   WHISPERS_PER_DAY,
   awarenessStage,
+  bustleAt,
   WHOLE_CITY,
   outlook,
   seasonOf,
+  stageOf,
   type Brewing,
   type CityGlance,
   type CrowdView,
@@ -95,7 +97,9 @@ export class Views {
 
   /** What the world looks like right now, ready to be shown to any number of handlers. */
   snapshot(): Snapshot {
-    const crowd = this.crowds.now(this.w.people)
+    const { time, people } = this.w
+    const isBaby = (p: Person) => stageOf(this.city.ageOf(p)).id === 'baby'
+    const crowd = this.crowds.now(people, bustleAt(time, this.game.simulation.weather.now), isBaby)
 
     return {
       crowd,
@@ -131,9 +135,9 @@ export class Views {
     open: string | null,
   ): CrowdView {
     const busy = this.game.unfinished.seenBy(handler, brewing).flatMap((b) => b.who)
-    const { people, arriving, rest } = crowd.from(look, handler, [look.find, open], busy)
+    const view = crowd.from(look, handler, [look.find, open], busy)
 
-    return { people: people.map((p) => this.glance(p, handler)), arriving, rest }
+    return { ...view, people: view.people.map((p) => this.glance(p, handler)) }
   }
 
   isSingle(p: Person) {

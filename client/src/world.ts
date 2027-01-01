@@ -66,7 +66,7 @@ const EMPTY: World = {
   problem: '',
   name: '',
   handler: '',
-  crowd: { people: [], arriving: {}, rest: {} },
+  crowd: { at: 0, people: [], named: [], trips: {}, kerbs: {}, spots: {}, rest: {}, bustle: [] },
   known: new Map(),
   city: null,
   events: [],
@@ -96,6 +96,9 @@ export interface Note {
 
 /** The most people to remember at once. */
 const MOST_KNOWN = 2000
+
+/** How many pieces of news to tell the time by. */
+const SAMPLES = 30
 
 /** How long to gather up people to ask about before asking, in milliseconds. */
 const GATHER = 60
@@ -134,6 +137,7 @@ export function useWorld(server: string, token: string) {
   const socket = useRef<WebSocket | null>(null)
   const opened = useRef<string | null>(null)
   const gaze = useRef<Gaze>(WHOLE_CITY)
+  const quickest = useRef<number[]>([])
   const asked = useRef({ ids: new Set<string>(), next: [] as string[] })
 
   const send = useCallback((m: FromClient) => {
@@ -155,6 +159,13 @@ export function useWorld(server: string, token: string) {
     },
     [mention],
   )
+
+  /** The server's clock, going by the news that got here quickest. */
+  const clock = useCallback(() => performance.now() + (quickest.current.length ? Math.max(...quickest.current) : 0), [])
+
+  const heard = (at: number) => {
+    quickest.current = [...quickest.current, at - performance.now()].slice(-SAMPLES)
+  }
 
   /** Asks who someone is, once. */
   const wonder = useCallback(
@@ -208,6 +219,8 @@ export function useWorld(server: string, token: string) {
 
       ws.onmessage = (e) => {
         const m = JSON.parse(String(e.data)) as FromServer
+
+        if ('crowd' in m) heard(m.crowd.at)
 
         switch (m.t) {
           case 'denied':
@@ -319,5 +332,5 @@ export function useWorld(server: string, token: string) {
     return () => clearTimeout(t)
   }, [note])
 
-  return { world, note, send, open, look, wonder }
+  return { world, note, send, open, look, wonder, clock }
 }

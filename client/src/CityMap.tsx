@@ -53,6 +53,7 @@ export function CityMap({
   onCrowd,
   onProgress,
   onReady,
+  clock,
 }: {
   crowd: CrowdView
   time: number
@@ -68,12 +69,14 @@ export function CityMap({
   onLook: (at: Partial<Gaze>) => void
   /** Opens the list of everyone at a place. */
   onCrowd: (place: PlaceId) => void
+  /** The server's clock, in milliseconds. */
+  clock: () => number
   /** Says how much of the city has loaded, from 0 to 1. */
   onProgress: (share: number) => void
   /** Says when there's something to see, or that the city couldn't be loaded. */
   onReady: (how: 'ready' | 'failed') => void
 }) {
-  const { people, arriving, rest } = crowd
+  const { rest, spots } = crowd
   const box = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const city = useRef<City | null>(null)
@@ -82,9 +85,11 @@ export function CityMap({
   const [first] = useState(focus)
   const [travelling, setTravelling] = useState<ReadonlySet<string>>(new Set())
   const [life] = useState(() => new StreetLife(setTravelling))
+  const people = useMemo(() => life.placed(crowd), [life, crowd, travelling])
   const [state, setState] = useState<'building' | 'ready' | 'missing'>('building')
   const [near, setNear] = useState(false)
   const now = useRef({ time, weather })
+  const named = useMemo(() => new Set(crowd.named), [crowd])
   const unwatched = useRef(new Set<string>())
   const told = useRef({ x: 0, z: 0, far: 0, at: 0 })
 
@@ -146,7 +151,7 @@ export function CityMap({
     let made: City
 
     try {
-      made = new City(canvas.current!, life, () => now.current, still(), first, {
+      made = new City(canvas.current!, life, () => ({ ...now.current, clock: clock() }), still(), first, {
         progress: onProgress,
         ready: () => (setState('ready'), onReady('ready')),
         failed: () => onReady('failed'),
@@ -170,10 +175,10 @@ export function CityMap({
       hands.dispose()
       made.dispose()
     }
-  }, [life, first, label, letGo, onProgress, onReady])
+  }, [life, first, label, letGo, onProgress, onReady, clock])
 
-  useEffect(() => life.update(people, still() || document.hidden, arriving), [life, people])
-  useEffect(() => city.current?.populate(people, travelling), [people, travelling])
+  useEffect(() => life.update(crowd, still()), [life, crowd])
+  useEffect(() => city.current?.populate(people, travelling, spots), [people, travelling, spots])
   useEffect(() => {
     if (city.current) city.current.eye.covered = beside ? PAGE : 0
   }, [beside])
@@ -186,7 +191,9 @@ export function CityMap({
     for (const p of people) {
       const unnamed = isUnwatched(p) && p.id !== marked
 
-      if (travelling.has(p.id) ? stageOf(p.age).id !== 'baby' : p.alive && (near || unnamed) && isOut(p)) apart.push(p)
+      const followed = near || (unnamed && named.has(p.id))
+
+      if (travelling.has(p.id) ? stageOf(p.age).id !== 'baby' : p.alive && followed && isOut(p)) apart.push(p)
       else if (!p.alive || travelling.has(p.id)) continue
       else if (unnamed) more[p.place] = (more[p.place] ?? 0) + 1
       else groups.set(p.place, [...(groups.get(p.place) ?? []), p])
@@ -195,7 +202,7 @@ export function CityMap({
     for (const place of Object.keys(more) as PlaceId[]) if (!groups.has(place)) groups.set(place, [])
 
     return { groups, apart, more }
-  }, [people, rest, travelling, near, marked])
+  }, [people, rest, travelling, near, marked, named])
 
   unwatched.current = useMemo(
     () => new Set(apart.filter((p) => isUnwatched(p) && p.id !== marked).map((p) => p.id)),

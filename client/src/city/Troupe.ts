@@ -1,8 +1,9 @@
 import { TRACK, isCovered, isWet, stageOf, type PersonGlance, type Weather } from '@singularity/shared'
 import { Vector3, type Camera, type Scene } from 'three'
-import { Doll, type Dressed, type Visible } from './Doll.ts'
+import type { Act, Body, Dressed } from './cast.ts'
+import { Doll, type Visible } from './Doll.ts'
 import { dressed } from './dress.ts'
-import { Figure, type Act, type Body } from './Figures.ts'
+import { Figure } from './Figures.ts'
 import { LARGER, type Boarding, type Mover, type Parked, type Placed } from './movers.ts'
 import { Garage, Ride } from './Ride.ts'
 import { standingAt } from './standing.ts'
@@ -83,22 +84,18 @@ export class Troupe {
   }
 
   /** Decides who's standing about outdoors. Everyone else is indoors or on their way. */
-  stand(people: readonly PersonGlance[], travelling: ReadonlySet<string>, weather: Weather) {
+  stand(people: readonly PersonGlance[], travelling: ReadonlySet<string>, spots: Record<string, number>, weather: Weather) {
     const before = new Map(this.standers.map((s) => [s.person.id, s]))
-    const counts = new Map<string, number>()
 
     this.standers = people
       .filter((p) => p.alive && !p.asleep && !travelling.has(p.id) && stageOf(p.age).id !== 'baby')
-      .sort((a, b) => a.id.localeCompare(b.id))
       .flatMap((person) => {
-        const n = counts.get(person.place) ?? 0
+        const known = before.get(person.id)
+        const n = spots[person.id] ?? (known?.person.place === person.place ? known.n : null)
 
-        if (!standingAt(person.place, n)) return []
-
-        counts.set(person.place, n + 1)
+        if (n === null || !standingAt(person.place, n)) return []
 
         const key = JSON.stringify([person.look, person.wearing, Math.floor(person.age)])
-        const known = before.get(person.id)
 
         return {
           person,
@@ -116,9 +113,10 @@ export class Troupe {
   /** Just above someone's head, or nothing when they're out of sight. */
   headOf = (id: string) => this.heads.get(id) ?? null
 
-  play(life: StreetLife, seconds: number, night: number, weather: Weather, camera: Camera) {
+  /** `clock` is in seconds, and the same on every screen. */
+  play(life: StreetLife, clock: number, night: number, weather: Weather, camera: Camera) {
     this.round++
-    this.clock += seconds
+    this.clock = clock
     this.night = night
     this.wet = isWet(weather)
     this.heads.clear()
@@ -127,7 +125,7 @@ export class Troupe {
     for (const h of life.hailing) this.doll(h.who, h, 'stand', 0, camera)
     for (const parked of life.standing) this.parked(parked, camera)
     for (const boarding of life.boarding) this.boarding(boarding, camera)
-    for (const [id, { now }] of life.journeys) this.over(id, now, this.wet ? 3.2 : 2.5)
+    for (const [id, now] of life.journeys) this.over(id, now, this.wet ? 3.2 : 2.5)
     for (const [id, crawler] of life.crawlers) this.over(id, crawler, 0.9)
     for (const [key, parked] of life.parked) if (parked.who) this.over(key.replace(/ boat$/, ''), parked, 2.2)
     for (const s of this.standers) this.stander(s, camera)

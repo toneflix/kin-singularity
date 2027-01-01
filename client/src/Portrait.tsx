@@ -1,13 +1,6 @@
 import { COLOURS, stageOf, type Look, type Outfit, type Slot } from '@singularity/shared'
 import { useEffect, useState, type CSSProperties } from 'react'
-
-const HAIR: Record<Look['hairColour'], string> = {
-  black: '#3a2a22',
-  brown: '#7d4c32',
-  auburn: '#c0633a',
-  blonde: '#f0c070',
-  grey: '#f4f1ec',
-}
+import { hairTint } from './tints.ts'
 
 /** One picture in the stack. Anything with a colour is drawn in plain grey, then coloured in. */
 interface Layer {
@@ -88,8 +81,6 @@ function Stack({ layers, className = '', style }: { layers: Layer[]; className?:
     </i>
   )
 }
-
-export const hairTint = (look: Look, age: number) => HAIR[age >= 65 ? 'grey' : look.hairColour]
 
 /** Turns what someone's wearing into layers, leaving out what isn't there. Umbrellas are only drawn on the map. */
 const dresser = (wearing: Outfit, pictures: string) => (slot: Slot) => {

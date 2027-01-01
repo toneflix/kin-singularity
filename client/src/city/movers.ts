@@ -1,9 +1,11 @@
 import { Walk, gap, type Bay, type Point } from '@singularity/shared'
-import type { Dressed } from './Doll.ts'
-import type { Act } from './Figures.ts'
+import type { Act, Dressed } from './cast.ts'
 
 /** People and vehicles are a little larger than life, so they can be made out between the buildings. */
 export const LARGER = 1.2
+
+/** How long anyone waits for the way to be clear, in seconds. */
+const PATIENCE = 6
 
 const between = (a: Point, b: Point, share: number): Point => ({
   x: a.x + (b.x - a.x) * share,
@@ -12,13 +14,58 @@ const between = (a: Point, b: Point, share: number): Point => ({
 
 const ramp = (value: number, from: number, to: number) => Math.min(1, Math.max(0, (value - from) / (to - from)))
 
+/** Everything about something on the move that changes from one moment to the next. */
+interface Moment {
+  age: number
+  at: Point
+  ahead: Point
+  gone?: number
+}
+
 /** Anyone or anything standing somewhere and facing some way. */
 export abstract class Placed {
   age = 0
   at: Point = { x: 0, z: 0 }
   ahead: Point = { x: 1, z: 0 }
+  private before: Moment | null = null
+  private after: Moment | null = null
 
   abstract step(seconds: number): void
+
+  /** Moves on by one beat, and remembers where it was. */
+  beat(seconds: number) {
+    this.before = this.moment()
+    this.step(seconds)
+  }
+
+  /** Lets a beat go by on the spot. */
+  hold(seconds: number) {
+    this.before = null
+    this.age += seconds
+  }
+
+  /** Shows it part of the way through its last beat, until `settle` is called. */
+  blend(share: number) {
+    if (!this.before) return
+
+    const { before } = this
+    const after = (this.after = this.moment())
+
+    this.age = before.age + (after.age - before.age) * share
+    this.at = between(before.at, after.at, share)
+    this.ahead = between(before.ahead, after.ahead, share)
+    if (before.gone !== undefined) Object.assign(this, { gone: before.gone + (after.gone! - before.gone) * share })
+  }
+
+  settle() {
+    if (this.after) Object.assign(this, this.after)
+
+    this.after = null
+  }
+
+  protected moment(): Moment {
+    return { age: this.age, at: this.at, ahead: this.ahead }
+  }
 
   abstract get shown(): number
 
@@ -68,12 +115,19 @@ export class Mover extends Placed implements Stage {
   }
 
   get done() {
-    return this.gone >= this.walk.length
+    return !this.endless && this.gone >= this.walk.length
   }
 
   /** Waiting to pull away from the kerb. */
   get leaving() {
     return this.parks && this.gone < 0.5
+  }
+
+  /** Goes on, or stands still while something's in the way, though never for very long. */
+  carryOn(blocked: boolean, seconds: number) {
+    this.waited = blocked ? this.waited + seconds : 0
+    if (blocked && this.waited <= PATIENCE) this.hold(seconds)
+    else this.beat(seconds)
   }
 
   get afloat() {
@@ -90,7 +144,12 @@ export class Mover extends Placed implements Stage {
 
   step(seconds: number) {
     this.age += seconds
-    this.gone = Math.min(this.walk.length, this.gone + this.speed * this.pace * seconds)
+    this.go(Math.min(this.walk.length, this.gone + this.speed * this.pace * seconds))
+  }
+
+  /** Puts it this many metres along its way. */
+  go(metres: number) {
+    this.gone = metres
 
     const reach = this.vehicle ? 1.6 : 0.5
     const back = this.walk.at(this.gone - reach)
@@ -104,6 +163,15 @@ export class Mover extends Placed implements Stage {
   /** Eases over to one side, or back into the lane. */
   lean(aside: number, seconds: number) {
     this.aside += (aside - this.aside) * Math.min(1, seconds * 4)
+  }
+
+  /** Where it would be if it weren't passing something parked. */
+  get lane(): Point {
+    return this.aside ? { x: this.at.x, z: this.at.z - this.aside } : this.at
+  }
+
+  protected override moment() {
+    return { ...super.moment(), gone: this.gone }
   }
 
   private get pace() {
