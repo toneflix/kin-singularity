@@ -4,6 +4,7 @@ import {
   sketch,
   toMarkdown,
   type Entry,
+  type EntryAnswer,
   type FromClient,
   type FromServer,
   type NewLife,
@@ -38,7 +39,7 @@ async function serve(env: Record<string, string> = {}) {
 
   await accounts.open()
   await s.listen()
-  s.start(game, store, new Accounts(accounts, cfg.accessCode))
+  s.start(game, store, new Accounts(accounts, { accessCode: cfg.accessCode }))
   stops.push(() => s.close())
 
   return { port: (s.http.address() as { port: number }).port, game }
@@ -65,7 +66,7 @@ async function connect(port: number, headers = {}) {
 }
 
 const signup = (name: string, some = {}) =>
-  ({ t: 'signup', name, password: PASSWORD, code: '', adult: true, ...some }) as const satisfies FromClient
+  ({ t: 'signup', name, email: '', password: PASSWORD, code: '', adult: true, ...some }) as const satisfies FromClient
 
 async function enter(port: number, m: Entry): Promise<Pass> {
   const { ws, ask } = await connect(port)
@@ -145,11 +146,12 @@ describe('accounts', () => {
 
     await first.open()
 
-    const { pass } = await new Accounts(first, '').enter(signup('Legacy'), 'here')
+    const { answer } = await new Accounts(first).enter(signup('Legacy'), 'here')
+    const { pass } = answer as Extract<EntryAnswer, { t: 'pass' }>
     const again = openAccountStore(cfg)
 
     await again.open()
-    expect(await new Accounts(again, '').resume(pass.token)).toMatchObject({ name: 'Legacy' })
+    expect(await new Accounts(again).resume(pass.token)).toMatchObject({ name: 'Legacy' })
 
     const written = await readFile(join(cfg.dataDir, 'handlers.json'), 'utf8')
 

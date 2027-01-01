@@ -8,8 +8,17 @@ export interface Handler {
   name: string
   /** The name in the form that has to be unique. */
   key: string
-  password: string
-  recovery: string
+  /** Confirmed, or given to us by the service that runs it. */
+  email: string | null
+  /** Empty for people who only sign in somewhere else. */
+  password: string | null
+  recovery: string | null
+}
+
+/** Someone's account somewhere else, such as Google. */
+export interface Identity {
+  service: string
+  subject: string
 }
 
 export interface Session {
@@ -19,18 +28,31 @@ export interface Session {
   expires: number
 }
 
+export type Taken = 'name' | 'email' | 'identity'
+
 export interface AccountStore {
   open(): Promise<void>
   find(key: string): Promise<Handler | null>
-  /** Returns false if the name has been taken. */
-  add(handler: Handler): Promise<boolean>
+  findByEmail(email: string): Promise<Handler | null>
+  findByIdentity(identity: Identity): Promise<Handler | null>
+  /** Returns what somebody else already has, or null once it's done. */
+  add(handler: Handler, identity?: Identity): Promise<Taken | null>
+  link(id: string, identity: Identity): Promise<void>
+  /** Sets a new password and signs out everywhere. */
+  setPassword(id: string, password: string): Promise<void>
   /** Swaps the password and recovery code, and signs out everywhere. Returns false if the old code was already used. */
-  replaceSecrets(id: string, oldRecovery: string, password: string, recovery: string): Promise<boolean>
+  replaceRecovery(id: string, oldRecovery: string, password: string, recovery: string): Promise<boolean>
   addSession(session: Session, now: number): Promise<void>
   /** Finds who a session belongs to and keeps it going until `expires`. */
   useSession(token: string, now: number, expires: number): Promise<Handler | null>
   dropSession(token: string): Promise<void>
   close(): Promise<void>
+}
+
+interface Saved {
+  handlers: Handler[]
+  sessions: Session[]
+  identities: (Identity & { handler: string })[]
 }
 
 /** For trying the game on your own computer. */
@@ -39,6 +61,7 @@ class FileAccounts implements AccountStore {
   private readonly file: string
   private handlers: Handler[] = []
   private sessions: Session[] = []
+  private identities: (Identity & { handler: string })[] = []
   private writing: Promise<void> = Promise.resolve()
 
   constructor(cfg: Config) {
@@ -50,10 +73,11 @@ class FileAccounts implements AccountStore {
     await mkdir(this.dir, { recursive: true })
 
     try {
-      const saved = JSON.parse(await readFile(this.file, 'utf8')) as { handlers: Handler[]; sessions: Session[] }
+      const saved = JSON.parse(await readFile(this.file, 'utf8')) as Saved
 
       this.handlers = saved.handlers
       this.sessions = saved.sessions
+      this.identities = saved.identities ?? []
     } catch (e) {
       if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e
     }
@@ -63,16 +87,42 @@ class FileAccounts implements AccountStore {
     return this.handlers.find((h) => h.key === key) ?? null
   }
 
-  async add(handler: Handler) {
-    if (this.handlers.some((h) => h.key === handler.key)) return false
-
-    this.handlers.push(handler)
-    await this.write()
-
-    return true
+  async findByEmail(email: string) {
+    return this.handlers.find((h) => h.email === email) ?? null
   }
 
-  async replaceSecrets(id: string, oldRecovery: string, password: string, recovery: string) {
+  async findByIdentity({ service, subject }: Identity) {
+    const found = this.identities.find((i) => i.service === service && i.subject === subject)
+
+    return this.handlers.find((h) => h.id === found?.handler) ?? null
+  }
+
+  async add(handler: Handler, identity?: Identity) {
+    if (this.handlers.some((h) => h.key === handler.key)) return 'name'
+    if (handler.email && this.handlers.some((h) => h.email === handler.email)) return 'email'
+    if (identity && (await this.findByIdentity(identity))) return 'identity'
+
+    this.handlers.push(handler)
+    if (identity) this.identities.push({ service: identity.service, subject: identity.subject, handler: handler.id })
+    await this.write()
+
+    return null
+  }
+
+  async link(id: string, { service, subject }: Identity) {
+    this.identities.push({ service, subject, handler: id })
+    await this.write()
+  }
+
+  async setPassword(id: string, password: string) {
+    const handler = this.handlers.find((h) => h.id === id)
+
+    if (handler) handler.password = password
+    this.sessions = this.sessions.filter((s) => s.handler !== id)
+    await this.write()
+  }
+
+  async replaceRecovery(id: string, oldRecovery: string, password: string, recovery: string) {
     const handler = this.handlers.find((h) => h.id === id && h.recovery === oldRecovery)
 
     if (!handler) return false
@@ -113,7 +163,7 @@ class FileAccounts implements AccountStore {
     this.writing = this.writing
       .catch(() => {})
       .then(async () => {
-        const state = JSON.stringify({ handlers: this.handlers, sessions: this.sessions })
+        const state = JSON.stringify({ handlers: this.handlers, sessions: this.sessions, identities: this.identities })
 
         await writeFile(`${this.file}.new`, state, { mode: 0o600 })
         await rename(`${this.file}.new`, this.file)
@@ -124,10 +174,19 @@ class FileAccounts implements AccountStore {
 }
 
 const TABLES = `
-create table if not exists handlers (id text primary key, name text not null, key text not null unique, password text not null, recovery text not null, created_at timestamptz not null default now());
+create table if not exists handlers (id text primary key, name text not null, key text not null constraint handlers_name_taken unique, email text constraint handlers_email_taken unique, password text, recovery text, created_at timestamptz not null default now());
 create table if not exists handler_sessions (token text primary key, handler text not null references handlers (id) on delete cascade, expires bigint not null);
+create table if not exists handler_identities (service text not null, subject text not null, handler text not null references handlers (id) on delete cascade, constraint handlers_identity_taken primary key (service, subject));
 create index if not exists handler_sessions_by_handler on handler_sessions (handler);
 create index if not exists handler_sessions_by_expiry on handler_sessions (expires);`
+
+const COLUMNS = 'id, name, key, email, password, recovery'
+
+const TAKEN: Record<string, Taken> = {
+  handlers_name_taken: 'name',
+  handlers_email_taken: 'email',
+  handlers_identity_taken: 'identity',
+}
 
 /** Has its own connections, so signing in never gets caught up in saving the world. */
 class PostgresAccounts implements AccountStore {
@@ -142,25 +201,62 @@ class PostgresAccounts implements AccountStore {
     await this.pool.query(TABLES)
   }
 
-  async find(key: string) {
-    const { rows } = await this.pool.query<Handler>(
-      'select id, name, key, password, recovery from handlers where key = $1',
-      [key],
-    )
+  find(key: string) {
+    return this.one('key = $1', [key])
+  }
+
+  findByEmail(email: string) {
+    return this.one('email = $1', [email])
+  }
+
+  findByIdentity({ service, subject }: Identity) {
+    return this.one('id in (select handler from handler_identities where service = $1 and subject = $2)', [
+      service,
+      subject,
+    ])
+  }
+
+  private async one(where: string, values: string[]) {
+    const { rows } = await this.pool.query<Handler>(`select ${COLUMNS} from handlers where ${where}`, values)
 
     return rows[0] ?? null
   }
 
-  async add({ id, name, key, password, recovery }: Handler) {
-    const { rowCount } = await this.pool.query(
-      'insert into handlers (id, name, key, password, recovery) values ($1, $2, $3, $4, $5) on conflict (key) do nothing',
-      [id, name, key, password, recovery],
-    )
+  /** The handler and their identity are added together or not at all. */
+  async add({ id, name, key, email, password, recovery }: Handler, identity?: Identity) {
+    try {
+      await this.pool.query(
+        `with added as (insert into handlers (${COLUMNS}) values ($1, $2, $3, $4, $5, $6) returning id)
+        insert into handler_identities (service, subject, handler) select $7, $8, id from added where $7::text is not null`,
+        [id, name, key, email, password, recovery, identity?.service ?? null, identity?.subject ?? null],
+      )
 
-    return rowCount === 1
+      return null
+    } catch (e) {
+      const taken = TAKEN[(e as pg.DatabaseError).constraint ?? '']
+
+      if (!taken) throw e
+
+      return taken
+    }
   }
 
-  async replaceSecrets(id: string, oldRecovery: string, password: string, recovery: string) {
+  async link(id: string, { service, subject }: Identity) {
+    await this.pool.query(
+      'insert into handler_identities (service, subject, handler) values ($1, $2, $3) on conflict do nothing',
+      [service, subject, id],
+    )
+  }
+
+  async setPassword(id: string, password: string) {
+    await this.pool.query(
+      `with gone as (delete from handler_sessions where handler = $1)
+      update handlers set password = $2 where id = $1`,
+      [id, password],
+    )
+  }
+
+  async replaceRecovery(id: string, oldRecovery: string, password: string, recovery: string) {
     const { rowCount } = await this.pool.query(
       `with changed as (update handlers set password = $3, recovery = $4 where id = $1 and recovery = $2 returning id),
       gone as (delete from handler_sessions where handler in (select id from changed))
@@ -183,7 +279,7 @@ class PostgresAccounts implements AccountStore {
   async useSession(token: string, now: number, expires: number) {
     const { rows } = await this.pool.query<Handler>(
       `with used as (update handler_sessions set expires = $3 where token = $1 and expires > $2 returning handler)
-      select id, name, key, password, recovery from handlers where id in (select handler from used)`,
+      select ${COLUMNS} from handlers where id in (select handler from used)`,
       [token, now, expires],
     )
 

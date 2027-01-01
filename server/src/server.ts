@@ -18,8 +18,25 @@ const REFILL = 4
 /** Bytes that can wait for a slow connection before it misses a message. */
 const MOST_WAITING = 1_000_000
 
+const ENTRIES = {
+  ways: true,
+  signup: true,
+  confirm: true,
+  signin: true,
+  forgot: true,
+  reset: true,
+  recover: true,
+  leave: true,
+  arrive: true,
+  join: true,
+} satisfies Record<Entry['t'], true>
+
+const isEntry = (m: FromClient): m is Entry => Object.hasOwn(ENTRIES, m.t)
+
 interface Viewer {
   socket: WebSocket
+  /** The website they're on. */
+  origin: string
   /** The id of the handler who's signed in. */
   handler: string | null
   token: string
@@ -45,7 +62,7 @@ export class GameServer {
   private readonly sockets = new WebSocketServer({ noServer: true, maxPayload: MAX_MESSAGE })
   private readonly timers: NodeJS.Timeout[]
   private running: Running | null = null
-  readonly http = createServer((req, res) => this.health(req, res))
+  readonly http = createServer((req, res) => this.request(req, res))
 
   constructor(cfg: Config) {
     this.cfg = cfg
@@ -69,6 +86,28 @@ export class GameServer {
     this.http.close()
   }
 
+  private request(req: IncomingMessage, res: ServerResponse) {
+    const [path, query] = (req.url ?? '').split('?')
+    const service = req.method === 'GET' ? /^\/auth\/([a-z]+)\/callback$/.exec(path!)?.[1] : undefined
+
+    if (service) void this.comeBack(service, new URLSearchParams(query), res)
+    else this.health(req, res)
+  }
+
+  /** Meets someone's browser on its way back from signing in somewhere else. */
+  private async comeBack(service: string, query: URLSearchParams, res: ServerResponse) {
+    const to = (await this.running?.accounts.back(service, query)) ?? null
+
+    res.writeHead(to ? 302 : 400, {
+      ...(to ? { location: to } : {}),
+      'content-type': 'text/plain; charset=utf-8',
+      'cache-control': 'no-store',
+      'referrer-policy': 'no-referrer',
+      'x-content-type-options': 'nosniff',
+    })
+    res.end(to ? '' : 'That sign-in has run out. Go back to the game and try again.')
+  }
+
   private health(req: IncomingMessage, res: ServerResponse) {
     const path = req.url?.split('?')[0]
     const ok = req.method === 'GET' && (path === '/health' || path === '/')
@@ -87,7 +126,7 @@ export class GameServer {
     if (!this.running || this.viewers.size >= MOST_VIEWERS)
       return socket.end('HTTP/1.1 503 Service Unavailable\r\n\r\n')
 
-    this.sockets.handleUpgrade(req, socket, head, (ws) => this.welcome(ws, this.addressOf(req)))
+    this.sockets.handleUpgrade(req, socket, head, (ws) => this.welcome(ws, this.addressOf(req), origin ?? ''))
   }
 
   private addressOf(req: IncomingMessage) {
@@ -99,9 +138,10 @@ export class GameServer {
     return `${req.socket.remoteAddress}|${forwarded}`
   }
 
-  private welcome(socket: WebSocket, address: string) {
+  private welcome(socket: WebSocket, address: string, origin: string) {
     const v: Viewer = {
       socket,
+      origin,
       handler: null,
       token: '',
       entering: false,
@@ -128,8 +168,7 @@ export class GameServer {
     const m = this.read(data)
 
     if (!m) return v.socket.close(4000, 'Not understood')
-    if (m.t === 'hello' || m.t === 'signup' || m.t === 'signin' || m.t === 'recover')
-      return void this.enter(v, m, address)
+    if (m.t === 'hello' || isEntry(m)) return void this.enter(v, m, address)
     if (!v.handler) return v.socket.close(4001, 'Not signed in')
 
     this.handle(v, v.handler, m).catch((e) => this.send(v, { t: 'sorry', what: m.t, message: this.explain(e) }))
@@ -161,10 +200,10 @@ export class GameServer {
         return
       }
 
-      const { handler, pass } = await accounts.enter(m, address)
+      const { answer, dismiss } = await accounts.enter(m, address, v.origin)
 
-      if (m.t === 'recover') this.dismiss((x) => x.handler === handler.id)
-      this.send(v, { t: 'pass', pass })
+      if (dismiss) this.dismiss((x) => x.handler === dismiss)
+      this.send(v, answer)
     } catch (e) {
       this.send(v, { t: 'denied', reason: this.explain(e) })
     } finally {

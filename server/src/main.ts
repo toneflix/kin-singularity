@@ -2,9 +2,12 @@ import { Accounts } from './accounts.ts'
 import { openAccountStore, type AccountStore } from './accountstore.ts'
 import { AiGateway } from './ai.ts'
 import { readConfig, type Config } from './config.ts'
+import { Doorway } from './doorway.ts'
 import { Game } from './game.ts'
+import { openMailer } from './mailer.ts'
 import { newCity } from './seed.ts'
 import { GameServer } from './server.ts'
+import { openServices } from './services.ts'
 import { openStore, type Store } from './store.ts'
 import { City } from './world.ts'
 
@@ -42,7 +45,7 @@ class Host {
     const city = saved ? new City(saved) : newCity(this.cfg.worldId)
 
     this.game = new Game(city, this.cfg, new AiGateway(this.cfg))
-    this.server.start(this.game, this.store, new Accounts(this.accounts, this.cfg.accessCode))
+    this.server.start(this.game, this.store, this.door())
     this.describe()
     this.run(this.game)
   }
@@ -67,8 +70,18 @@ class Host {
     }
   }
 
+  private door() {
+    const { accessCode, allowedOrigins, mail, publicUrl } = this.cfg
+
+    return new Accounts(this.accounts, {
+      accessCode,
+      mailer: openMailer(mail),
+      doorway: new Doorway(openServices(this.cfg), publicUrl, allowedOrigins),
+    })
+  }
+
   private describe() {
-    const { databaseUrl, dataDir, full, speed } = this.cfg
+    const { databaseUrl, dataDir, full, mail, speed } = this.cfg
 
     if (!databaseUrl) console.log(`No DATABASE_URL, so the world is saved in the "${dataDir}" folder.`)
     console.log(
@@ -76,6 +89,7 @@ class Host {
         ? 'AI is off, so everyone follows simple rules.'
         : `Characters think with ${full.model}.`,
     )
+    console.log(mail ? `Emails go through ${mail.provider}.` : 'Email is off, so people get recovery codes instead.')
     console.log(speed ? `The world runs at ${speed} times normal speed.` : 'The world is paused.')
   }
 

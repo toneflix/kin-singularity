@@ -1,52 +1,82 @@
 import { randomUUID } from 'node:crypto'
 import {
+  EMAIL_MAX,
   HANDLER_NAME_MAX,
   HANDLER_NAME_MIN,
   PASSWORD_MAX,
   PASSWORD_MIN,
   type Entry,
-  type Pass,
+  type EntryAnswer,
 } from '@singularity/shared'
-import type { AccountStore, Handler } from './accountstore.ts'
+import type { AccountStore, Handler, Identity } from './accountstore.ts'
+import type { Doorway } from './doorway.ts'
+import { EmailCodes } from './emailcodes.ts'
 import { Guard } from './guard.ts'
+import { alreadyHereLetter, resetLetter, welcomeLetter } from './letters.ts'
+import type { Mailer } from './mailer.ts'
 import { checkPassword, digest, hashPassword, newRecoveryCode, newToken, plainRecoveryCode, same } from './passwords.ts'
+import type { Stranger } from './services.ts'
 import { Sorry } from './sorry.ts'
 
 const SESSION_MS = 30 * 24 * 60 * 60_000
 const TRIES_PER_ADDRESS = 10
 const TRIES_PER_NAME = 30
+const EMAILS_EACH = 3
 const NAME = /^[\p{L}\p{N}][\p{L}\p{M}\p{N} _.-]*$/u
+const EMAIL = /^[^\s@,;:<>"()[\]\\]+@[^\s@,;:<>"()[\]\\]+\.[^\s@,;:<>"()[\]\\.]{2,}$/
 
 const text = (x: unknown) => (typeof x === 'string' ? x : '')
 
-const nameOf = (x: unknown) => text(x).slice(0, 200).normalize('NFKC').replace(/\s+/g, ' ').trim()
+const nameOf = (x: unknown) => text(x).slice(0, 300).normalize('NFKC').replace(/\s+/g, ' ').trim()
 
 const keyOf = (name: string) => name.toLowerCase()
+
+type Ask<T extends Entry['t']> = Extract<Entry, { t: T }>
+
+interface Entered {
+  answer: EntryAnswer
+  /** Set when everywhere else this handler is signed in has to close. */
+  dismiss?: string
+}
+
+interface Options {
+  accessCode?: string
+  mailer?: Mailer | null
+  doorway?: Doorway | null
+}
 
 /** Everyone who plays: who they are, and how they get in. */
 export class Accounts {
   private readonly store: AccountStore
   private readonly code: string
+  private readonly mailer: Mailer | null
+  private readonly doorway: Doorway | null
   private readonly guard = new Guard()
+  private readonly newcomers = new EmailCodes<Handler>()
+  private readonly resets = new EmailCodes<Handler>()
 
-  constructor(store: AccountStore, accessCode: string) {
+  constructor(store: AccountStore, { accessCode = '', mailer = null, doorway = null }: Options = {}) {
     this.store = store
     this.code = accessCode
+    this.mailer = mailer
+    this.doorway = doorway
   }
 
-  /** Signs someone up, in or back in. Returns the handler and what they need to come back. */
-  async enter(m: Entry, address: string): Promise<{ handler: Handler; pass: Pass }> {
+  /** Answers someone at the door. Wrong guesses use up tries, and so does creating an account. */
+  async enter(m: Entry, address: string, origin = ''): Promise<Entered> {
+    if (m.t === 'ways') return { answer: this.ways() }
+
     const keys = [
       [`from ${address}`, TRIES_PER_ADDRESS],
-      ...(m.t === 'signup' ? [] : [[`for ${keyOf(nameOf(m.name))}`, TRIES_PER_NAME]]),
+      ...(m.t === 'signin' || m.t === 'recover' ? [[`for ${keyOf(nameOf(m.name))}`, TRIES_PER_NAME]] : []),
     ] as [string, number][]
 
     if (!keys.every(([key, most]) => this.guard.take(key, most)))
       throw new Sorry('That’s too many tries. Wait ten minutes and try again.')
 
-    const entered = await (m.t === 'signup' ? this.signUp(m) : m.t === 'signin' ? this.signIn(m) : this.recover(m))
+    const entered = await this.answer(m, origin)
 
-    if (m.t !== 'signup') for (const [key] of keys) this.guard.giveBack(key)
+    if (m.t !== 'signup' && m.t !== 'join' && m.t !== 'forgot') for (const [key] of keys) this.guard.giveBack(key)
 
     return entered
   }
@@ -64,41 +94,128 @@ export class Accounts {
     return this.store.dropSession(digest(token))
   }
 
-  private async signUp(m: Extract<Entry, { t: 'signup' }>) {
-    const name = nameOf(m.name)
+  /** Where to send a browser that has signed in somewhere else. */
+  async back(service: string, query: URLSearchParams) {
+    return (await this.doorway?.back(service, query)) ?? null
+  }
+
+  private async answer(m: Exclude<Entry, { t: 'ways' }>, origin: string): Promise<Entered> {
+    switch (m.t) {
+      case 'signup':
+        return this.signUp(m)
+      case 'confirm':
+        return this.confirm(m)
+      case 'signin':
+        return this.signIn(m)
+      case 'forgot':
+        return this.forgot(m)
+      case 'reset':
+        return this.reset(m)
+      case 'recover':
+        return this.recover(m)
+      case 'leave':
+        return { answer: { t: 'go', ...this.door.leave(m.service, origin) } }
+      case 'arrive':
+        return this.arrive(m)
+      case 'join':
+        return this.join(m)
+    }
+  }
+
+  private ways(): EntryAnswer {
+    return { t: 'ways', ways: { email: !!this.mailer, code: !!this.code, services: this.doorway?.open ?? [] } }
+  }
+
+  private get door() {
+    if (!this.doorway) throw new Sorry('This world doesn’t have that way in.')
+
+    return this.doorway
+  }
+
+  private async signUp(m: Ask<'signup'>): Promise<Entered> {
+    this.checkNewcomer(m)
+
+    const name = this.newName(m.name)
     const password = this.newPassword(m.password)
+    const handler: Handler = { id: randomUUID(), name, key: keyOf(name), email: null, password: null, recovery: null }
 
-    if (this.code && !same(text(m.code).trim(), this.code)) throw new Sorry('That access code isn’t right.')
-    if (m.adult !== true) throw new Sorry('You have to be 18 or older to play.')
-    if (name.length < HANDLER_NAME_MIN || name.length > HANDLER_NAME_MAX || !NAME.test(name))
-      throw new Sorry(
-        `Pick a name with ${HANDLER_NAME_MIN} to ${HANDLER_NAME_MAX} letters or numbers. Spaces, dots and dashes are fine too.`,
-      )
+    if (!this.mailer) {
+      const recovery = newRecoveryCode()
 
-    const recovery = newRecoveryCode()
-    const handler: Handler = {
-      id: randomUUID(),
-      name,
-      key: keyOf(name),
-      password: await hashPassword(password),
-      recovery: digest(plainRecoveryCode(recovery)),
+      await this.add({
+        ...handler,
+        password: await hashPassword(password),
+        recovery: digest(plainRecoveryCode(recovery)),
+      })
+
+      return this.letIn(handler, recovery)
     }
 
-    if (!(await this.store.add(handler))) throw new Sorry('Someone already has that name. Try another one.')
+    const email = this.newEmail(m.email)
 
-    return this.letIn(handler, recovery)
+    if (await this.store.find(handler.key)) throw new Sorry('Someone already has that name. Try another one.')
+    this.checkPost(email)
+
+    const known = await this.store.findByEmail(email)
+    const newcomer = { ...handler, email, password: await hashPassword(password) }
+    const { ticket, digits } = this.newcomers.make(known ? null : newcomer)
+
+    await this.mailer.send(email, known ? alreadyHereLetter(known.name) : welcomeLetter(name, digits))
+
+    return { answer: { t: 'sent', ticket } }
   }
 
-  private async signIn(m: Extract<Entry, { t: 'signin' }>) {
-    const handler = await this.store.find(keyOf(nameOf(m.name)))
+  private async confirm(m: Ask<'confirm'>): Promise<Entered> {
+    const handler = this.newcomers.open(m.ticket, m.digits)
+
+    await this.add(handler)
+    this.newcomers.done(m.ticket)
+
+    return this.letIn(handler)
+  }
+
+  private async signIn(m: Ask<'signin'>): Promise<Entered> {
+    const key = keyOf(nameOf(m.name))
+    const handler = await (key.includes('@') ? this.store.findByEmail(key) : this.store.find(key))
     const right = await checkPassword(text(m.password).slice(0, PASSWORD_MAX), handler?.password)
 
-    if (!handler || !right) throw new Sorry('That name and password don’t match.')
+    if (!handler || !right)
+      throw new Sorry(
+        this.mailer
+          ? 'That doesn’t match any account. Check both and try again.'
+          : 'That name and password don’t match.',
+      )
 
-    return this.letIn(handler, null)
+    return this.letIn(handler)
   }
 
-  private async recover(m: Extract<Entry, { t: 'recover' }>) {
+  /** Says the same thing whether or not the address has an account. */
+  private async forgot(m: Ask<'forgot'>): Promise<Entered> {
+    if (!this.mailer) throw new Sorry('This world can’t send emails. Use your recovery code instead.')
+
+    const email = this.newEmail(m.email)
+
+    this.checkPost(email)
+
+    const handler = await this.store.findByEmail(email)
+    const { ticket, digits } = this.resets.make(handler)
+
+    if (handler) this.mailer.send(email, resetLetter(handler.name, digits)).catch(() => {})
+
+    return { answer: { t: 'sent', ticket } }
+  }
+
+  private async reset(m: Ask<'reset'>): Promise<Entered> {
+    const password = this.newPassword(m.password)
+    const handler = this.resets.open(m.ticket, m.digits)
+
+    this.resets.done(m.ticket)
+    await this.store.setPassword(handler.id, await hashPassword(password))
+
+    return { ...(await this.letIn(handler)), dismiss: handler.id }
+  }
+
+  private async recover(m: Ask<'recover'>): Promise<Entered> {
     const password = this.newPassword(m.password)
     const handler = await this.store.find(keyOf(nameOf(m.name)))
     const old = digest(plainRecoveryCode(text(m.recovery)))
@@ -107,7 +224,7 @@ export class Accounts {
     if (
       !handler ||
       handler.recovery !== old ||
-      !(await this.store.replaceSecrets(
+      !(await this.store.replaceRecovery(
         handler.id,
         old,
         await hashPassword(password),
@@ -116,7 +233,91 @@ export class Accounts {
     )
       throw new Sorry('That name and recovery code don’t match.')
 
-    return this.letIn(handler, recovery)
+    return { ...(await this.letIn(handler, recovery)), dismiss: handler.id }
+  }
+
+  private async arrive(m: Ask<'arrive'>): Promise<Entered> {
+    const stranger = this.door.meet(m.ticket, m.key)
+    const handler = (await this.store.findByIdentity(stranger)) ?? (await this.linkByEmail(stranger))
+
+    if (!handler) return { answer: { t: 'newcomer', service: stranger.service, name: this.suggest(stranger.name) } }
+
+    this.door.done(m.ticket)
+
+    return this.letIn(handler)
+  }
+
+  private async join(m: Ask<'join'>): Promise<Entered> {
+    const stranger = this.door.meet(m.ticket, m.key)
+
+    this.checkNewcomer(m)
+
+    const name = this.newName(m.name)
+    const handler: Handler = {
+      id: randomUUID(),
+      name,
+      key: keyOf(name),
+      email: stranger.email,
+      password: null,
+      recovery: null,
+    }
+
+    await this.add(handler, stranger)
+    this.door.done(m.ticket)
+
+    return this.letIn(handler)
+  }
+
+  /** Someone who signed up by email can come back another way, if it's surely the same address. */
+  private async linkByEmail(stranger: Stranger) {
+    const handler = stranger.email ? await this.store.findByEmail(stranger.email) : null
+
+    if (handler) await this.store.link(handler.id, stranger)
+
+    return handler
+  }
+
+  private async add(handler: Handler, identity?: Identity) {
+    const taken = await this.store.add(handler, identity)
+
+    if (taken === 'name') throw new Sorry('Someone already has that name. Try another one.')
+    if (taken) throw new Sorry('You already have an account. Sign in instead.')
+  }
+
+  private checkNewcomer(m: { code: string; adult: boolean }) {
+    if (this.code && !same(text(m.code).trim(), this.code)) throw new Sorry('That access code isn’t right.')
+    if (m.adult !== true) throw new Sorry('You have to be 18 or older to play.')
+  }
+
+  private checkPost(email: string) {
+    if (!this.guard.take(`to ${email}`, EMAILS_EACH))
+      throw new Sorry('We’ve just sent a few emails to that address. Wait ten minutes before asking for another.')
+  }
+
+  private newName(typed: unknown) {
+    const name = nameOf(typed)
+
+    if (name.length < HANDLER_NAME_MIN || name.length > HANDLER_NAME_MAX || !NAME.test(name))
+      throw new Sorry(
+        `Pick a name with ${HANDLER_NAME_MIN} to ${HANDLER_NAME_MAX} letters or numbers. Spaces, dots and dashes are fine too.`,
+      )
+
+    return name
+  }
+
+  /** The start of a name from somewhere else, trimmed to what we allow. */
+  private suggest(name: string) {
+    const tidy = nameOf(name).replace(/[^\p{L}\p{M}\p{N} _.-]/gu, '')
+
+    return [...tidy].slice(0, HANDLER_NAME_MAX).join('').trim()
+  }
+
+  private newEmail(typed: unknown) {
+    const email = text(typed).trim().toLowerCase()
+
+    if (email.length > EMAIL_MAX || !EMAIL.test(email)) throw new Sorry('That email address doesn’t look right.')
+
+    return email
   }
 
   private newPassword(typed: unknown) {
@@ -128,12 +329,12 @@ export class Accounts {
     return password
   }
 
-  private async letIn(handler: Handler, recovery: string | null) {
+  private async letIn(handler: Handler, recovery: string | null = null): Promise<Entered> {
     const token = newToken()
     const now = Date.now()
 
     await this.store.addSession({ token: digest(token), handler: handler.id, expires: now + SESSION_MS }, now)
 
-    return { handler, pass: { name: handler.name, token, recovery } }
+    return { answer: { t: 'pass', pass: { name: handler.name, token, recovery } } }
   }
 }
