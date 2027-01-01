@@ -1,20 +1,23 @@
 import {
   CLOSENESS,
   DOORS,
+  partsAt,
   gap,
   isOutdoors,
   type Bustle,
   type CrowdView,
+  type Embrace,
   type Gaze,
   type PlaceId,
   type Trip,
   type Whereabouts,
 } from '@singularity/shared'
+import { Couples } from './couples.ts'
 import { Kerbs } from './kerbs.ts'
 import type { Person } from './world.ts'
 
 /** The most people sent at once for each reason. */
-const MOST = { yours: 60, matter: 24, busy: 8, moving: 40, outdoors: 24, indoors: 9, street: 160, glimpsed: 6, afar: 60 }
+const MOST = { yours: 60, matter: 24, busy: 8, moving: 40, outdoors: 24, couples: 12, indoors: 9, street: 160, glimpsed: 6, afar: 60 }
 
 /**
  * How long a trip is told to whoever looks, how far back the trips just before it are told too, and how long the streets
@@ -90,6 +93,7 @@ export class Crowds {
   private readonly moves = new Map<string, Move[]>()
   private readonly spots = new Spots()
   private readonly kerbs = new Kerbs()
+  private readonly couples = new Couples()
   private readonly clock: () => number
   private bustle: Bustle[] = []
   private looked = 0
@@ -104,12 +108,16 @@ export class Crowds {
     const away = at - this.looked > AWAY
 
     this.looked = at
+    this.couples.now(Object.values(people), at, away, this.spots.numberOf, (id) => this.moves.get(id)?.at(-1)!.at ?? -Infinity)
 
     for (const p of Object.values(people)) {
       const from = this.places.get(p.id)
 
-      if (from && from.place !== p.place && p.alive && !away)
-        this.moves.set(p.id, [...(this.moves.get(p.id) ?? []), { from, to: whereabouts(p), at, trip: null }])
+      if (from && from.place !== p.place && p.alive && !away && !this.couples.cutsTo(p, at))
+        this.moves.set(p.id, [
+          ...(this.moves.get(p.id) ?? []),
+          { from, to: whereabouts(p), at: Math.max(at, this.couples.busyUntil(p.id)), trip: null },
+        ])
       if (from?.place !== p.place || from.riding !== (p.riding ?? null)) this.places.set(p.id, whereabouts(p))
 
       const out = p.alive && p.doing.what !== 'sleep' && isOutdoors(p.place) && !isBaby(p)
@@ -128,7 +136,17 @@ export class Crowds {
     if (this.bustle.at(-1)?.share !== share) this.bustle = [...this.bustle, { since: at, share }]
     while (this.bustle[1] && this.bustle[1].since < at - BUSTLE) this.bustle.shift()
 
-    return new Crowd(people, { moves: this.moves, spots: this.spots, kerbs: this.kerbs, bustle: this.bustle }, at)
+    return new Crowd(people, { moves: this.moves, spots: this.spots, kerbs: this.kerbs, bustle: this.bustle, embraces: this.couples.embraces }, at)
+  }
+
+  /** Who someone's making out with right now, by id, or null. */
+  embracedBy(id: string) {
+    return this.couples.partnerOf(id, this.clock())
+  }
+
+  /** The couples making out in a home. */
+  embracesIn(home: string) {
+    return this.couples.embraces.filter((e) => e.home === home)
   }
 }
 
@@ -137,6 +155,7 @@ interface Memory {
   spots: Spots
   kerbs: Kerbs
   bustle: Bustle[]
+  embraces: readonly Embrace[]
 }
 
 /** Where everyone is at one moment, and who can be seen from where. */
@@ -194,6 +213,11 @@ export class Crowd {
           .forEach((p) => named.add(p))
 
     const seen = new Set([...named, ...this.about(near, look)])
+    const embraces = this.memory.embraces
+      .filter((e) => !e.home && (near.has(e.place) || this.find(e.who).some((p) => seen.has(p))))
+      .slice(0, MOST.couples)
+
+    for (const p of embraces.flatMap((e) => this.find(e.who))) seen.add(p)
 
     return {
       at: this.at,
@@ -201,7 +225,8 @@ export class Crowd {
       named: [...named].map((p) => p.id),
       rest: this.rest(seen),
       bustle: this.memory.bustle,
-      ...this.movements(seen),
+      embraces,
+      ...this.movements(seen, embraces),
     }
   }
 
@@ -251,7 +276,7 @@ export class Crowd {
   }
 
   /** How these people got where they are, what they've parked and where they stand. */
-  private movements(seen: ReadonlySet<Person>): Pick<CrowdView, 'trips' | 'kerbs' | 'spots'> {
+  private movements(seen: ReadonlySet<Person>, embraces: readonly Embrace[]): Pick<CrowdView, 'trips' | 'kerbs' | 'spots'> {
     const { moves, kerbs, spots } = this.memory
     const all: Pick<CrowdView, 'trips' | 'kerbs' | 'spots'> = { trips: {}, kerbs: {}, spots: {} }
 
@@ -267,6 +292,8 @@ export class Crowd {
       if (parked.length) all.kerbs[p.id] = parked
       if (spot !== null) all.spots[p.id] = spot
     }
+
+    for (const e of embraces.filter((e) => partsAt(e) > this.at)) e.who.forEach((id, i) => (all.spots[id] = e.spots![i]!))
 
     return all
   }

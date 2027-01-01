@@ -197,7 +197,11 @@ export function CityMap({
   const watched = useMemo(() => new Set(homes ? homes.split(',') : []), [homes])
   const looking = peek && peek.floor !== null ? peek.building.floors[peek.floor]!.map((u) => u.id).join() : ''
 
-  useEffect(() => city.current?.indoors.fill(indoors, watched, travelling), [indoors, watched, travelling])
+  useEffect(() => {
+    const homes = still() ? indoors.map((h) => ({ ...h, embraces: [] })) : indoors
+
+    city.current?.indoors.fill(homes, watched, travelling)
+  }, [indoors, watched, travelling])
   useEffect(() => onPeek(looking ? looking.split(',') : []), [looking, onPeek])
   useEffect(() => {
     if (city.current) city.current.eye.covered = beside ? PAGE : 0
@@ -340,7 +344,7 @@ export function CityMap({
             type="button"
             className={`walker ${p.yours ? 'yours' : ''} ${p.id === chosen ? 'chosen' : ''} ${p.id === holder ? 'found' : ''} ${speaking.has(p.id) ? 'speaking' : ''}`}
             onClick={() => onOpen(p.id)}
-            aria-label={travelling.has(p.id) ? `${p.name}, on the way to ${PLACES[p.place].name}` : `${p.name}. ${p.doing}`}
+            aria-label={travelling.has(p.id) && !life.isEmbracing(p.id) ? `${p.name}, on the way to ${PLACES[p.place].name}` : `${p.name}. ${p.doing}`}
           >
             <Face id={p.id} name={p.name} size={26} />
             <b>{p.name}</b>

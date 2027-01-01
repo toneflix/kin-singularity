@@ -86,7 +86,7 @@ const EMPTY: World = {
   problem: '',
   name: '',
   handler: '',
-  crowd: { at: 0, people: [], named: [], trips: {}, kerbs: {}, spots: {}, homes: [], rest: {}, bustle: [] },
+  crowd: { at: 0, people: [], named: [], trips: {}, kerbs: {}, spots: {}, embraces: [], homes: [], rest: {}, bustle: [] },
   known: new Map(),
   city: null,
   events: [],

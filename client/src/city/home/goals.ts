@@ -20,6 +20,8 @@ export interface Goal {
   bed?: number
   /** Close to a table. */
   tabled?: boolean
+  /** There's room for two. */
+  shared?: boolean
 }
 
 /** How long people stay with one thing before they think of another, in seconds. */
@@ -61,6 +63,7 @@ export function goalsOn(plan: Plan, things: readonly Placed[], unit: Unit): Goal
         at: ahead(p, seat.forward, aside),
         ahead: p.ahead,
         high: seat.high * LARGER_HOME,
+        shared: seat.aside.length > 1,
         tabled: tables.some((t) => Math.hypot(t.at.x - p.at.x, t.at.z - p.at.z) < STEP * 2.6),
       }))
 
@@ -74,6 +77,7 @@ export function goalsOn(plan: Plan, things: readonly Placed[], unit: Unit): Goal
         ahead: p.ahead,
         high: 0.45 * LARGER_HOME,
         bed: id,
+        shared: bed.length > 1,
       }))
 
     if (!ADMIRED.test(kind)) return []
@@ -125,26 +129,34 @@ function appeal({ how, uses, tabled, key }: Goal, what: Pursuit, round: number, 
   return spare ? 0.3 : 1
 }
 
+/** How much someone wants to curl up somewhere, next to whoever's already there. */
+function snug({ how, key, shared }: Goal, beside?: Goal) {
+  if (beside && key.split(' ')[0] === beside.key.split(' ')[0]) return 20
+
+  return (shared ? 10 : 1) * (how === 'sit' ? 2 : how === 'lie' ? 1.5 : 0.1)
+}
+
 /**
  * Where everyone in a home is at a moment. It only depends on the time and who's there, so it's the same on every
  * screen. `seconds` is the shared time.
  */
-export function choose(home: string, people: readonly { id: string; what: Pursuit }[], goals: readonly Goal[], seconds: number) {
+export function choose(home: string, people: readonly { id: string; what: Pursuit; close?: string | null }[], goals: readonly Goal[], seconds: number) {
   const seed = numberOf(home)
   const now = seconds / WHILE + (Math.abs(seed) % 97) / 97
   const taken = new Set<string>()
   const chosen = new Map<string, Goal>()
   let cook = true
 
-  for (const { id, what } of people.toSorted((a, b) => a.id.localeCompare(b.id))) {
-    // People who are asleep stay put.
-    const round = what === 'sleep' ? 0 : Math.floor(now)
+  for (const { id, what, close } of people.toSorted((a, b) => a.id.localeCompare(b.id))) {
+    const beside = close ? chosen.get(close) : undefined
+    // People who are asleep or curled up stay put.
+    const round = what === 'sleep' || close ? 0 : Math.floor(now)
     const r = seeded(numberOf(id), round)
     let best: Goal | null = null
     let most = 0
 
     for (const goal of goals) {
-      const much = appeal(goal, what, round, cook) * (what === 'sleep' ? 1 + r() * 0.01 : 0.15 + r())
+      const much = (close ? snug(goal, beside) : appeal(goal, what, round, cook)) * (what === 'sleep' || close ? 1 + r() * 0.01 : 0.15 + r())
 
       if (much > most && !taken.has(goal.key)) (best = goal), (most = much)
     }

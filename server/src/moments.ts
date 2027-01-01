@@ -19,6 +19,7 @@ import { Garage, type Ride } from './garage.ts'
 import { Housing, type Deal } from './housing.ts'
 import { Furnishing, type Errand } from './furnishing.ts'
 import { JOBS } from './jobs.ts'
+import { Romance } from './romance.ts'
 import { Secrets } from './secrets.ts'
 
 import { answersTo, skyTalk } from './skytalk.ts'
@@ -63,6 +64,9 @@ export type Act =
   | { do: 'ask_out'; to: string }
   | { do: 'say_yes'; to: string }
   | { do: 'say_no'; to: string }
+  | { do: 'kiss'; to: string; further: boolean }
+  | { do: 'kiss_back'; to: string; further: boolean }
+  | { do: 'pull_away'; to: string }
   | { do: 'campaign' }
   | { do: 'change'; mood: Mood }
   | { do: 'buy_clothes'; piece: Piece }
@@ -303,6 +307,7 @@ export class Decisions {
   readonly furnishing: Furnishing
   readonly garage: Garage
   readonly dilemmas: Dilemmas
+  readonly romance: Romance
 
   constructor(city: City, simulation: Simulation) {
     this.city = city
@@ -313,6 +318,7 @@ export class Decisions {
     this.furnishing = new Furnishing(city, simulation)
     this.garage = new Garage({ city, simulation, aims: this.aims })
     this.dilemmas = new Dilemmas({ city, simulation, secrets: this.secrets })
+    this.romance = new Romance({ city, simulation })
   }
 
   private get w() {
@@ -547,6 +553,12 @@ export class Decisions {
       return out
     }
 
+    if (why.type === 'kissed') {
+      this.romance.answers(p, why, add)
+
+      return out
+    }
+
     if (why.type === 'spoken_to') {
       const liked = close(p, why.by)
       const hurt = why.tone === 'argue'
@@ -587,6 +599,7 @@ export class Decisions {
     }
 
     this.privateOptions(p, people, add)
+    this.romance.options(p, add)
 
     const wanted = p.aim?.doneAt === null ? p.aim.to : undefined
     const matters = (o: Person) => (o.id === wanted ? 200 : Math.abs(close(p, o.id)))
@@ -899,6 +912,10 @@ export class Decisions {
         ])
       case 'say_no':
         return 'You’re a good friend, and I want to keep it that way.'
+      case 'kiss':
+      case 'kiss_back':
+      case 'pull_away':
+        return this.say(this.romance.lines(act.do))
       case 'campaign':
         return 'Cheaper stalls, fuller plates. That’s all I’m asking you to vote for.'
       case 'buy_clothes':
@@ -1267,6 +1284,12 @@ export class Decisions {
         this.simulation.give(other!, { type: 'asked_out', by: p.id, text: words })
 
         return true
+      case 'kiss':
+        return this.romance.kiss(p, other!, act.further, words)
+      case 'kiss_back':
+        return this.romance.kissBack(p, other!, act.further, words)
+      case 'pull_away':
+        return this.romance.pullAway(p, other!)
       case 'say_yes':
         if (!this.mayDate(p, other!)) return false
 

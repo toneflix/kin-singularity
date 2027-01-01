@@ -3,6 +3,7 @@ import type { PlaceId } from './places.ts'
 import type { ThingView } from './belongings.ts'
 import type { Outfit, Owned } from './clothes.ts'
 import type { Look, Skill } from './creation.ts'
+import type { Embrace } from './embraces.ts'
 import type { HomeModelId } from './property.ts'
 import type { Personality } from './personality.ts'
 import type { SpiritsId } from './spirits.ts'
@@ -148,8 +149,14 @@ export type Pursuit = 'sleep' | 'work' | 'eat' | 'school' | 'idle' | 'visit' | '
 export interface IndoorsView {
   id: string
   /** Whoever's in, and what they're busy with. */
-  people: (PersonGlance & { what: Pursuit })[]
+  people: (PersonGlance & {
+    what: Pursuit
+    /** Who they're curled up with. */
+    close: string | null
+  })[]
   things: ThingView[]
+  /** Couples making out here. */
+  embraces: Embrace[]
 }
 
 /** What a handler sees when they open someone's page. The private parts are empty unless the character is theirs. */

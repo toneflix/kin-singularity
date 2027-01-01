@@ -69,6 +69,8 @@ export interface Doing {
   activity?: ActivityId
   /** Who they're doing it with. */
   with?: string[]
+  /** The home they're visiting, by id. */
+  host?: string
   /** It's their first outing of the day. */
   fresh?: boolean
 }
@@ -88,6 +90,7 @@ export type Trigger =
   | { type: 'spoken_to'; by: string; text: string; tone: Tone; about?: Remark }
   | { type: 'asked_for_loan'; by: string; amount: number; text: string }
   | { type: 'asked_out'; by: string; text: string }
+  | { type: 'kissed'; by: string; further: boolean; text: string }
   | { type: 'invited'; by: string; activity: ActivityId; text: string }
   | { type: 'hungry_and_broke' }
   | { type: 'orphan'; child: string }
@@ -150,6 +153,17 @@ export interface Bond extends Relationship {
   mark?: Mark
 }
 
+/** A couple making out, as one of them remembers it. */
+export interface Clinch {
+  with: string
+  at: number
+  place: PlaceId
+  /** The home they were in, or null when they were out. */
+  home: string | null
+  /** Whether it went further. */
+  further: boolean
+}
+
 export interface Person {
   id: string
   name: string
@@ -209,6 +223,8 @@ export interface Person {
   wet?: number
   spirits?: { score: number; id: SpiritsId }
   played?: { activity: ActivityId; at: number }
+  /** The last time they made out with someone. */
+  embrace?: Clinch
   /** The last thing they commented on, for each person. */
   remarked?: Record<string, string>
   /** Set while someone under 18 has nobody. */

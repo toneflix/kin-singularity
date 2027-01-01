@@ -470,9 +470,14 @@ export class Homes {
     }
   }
 
-  /** Whoever's in, out of everyone who lives there. */
+  /** Whoever's in, whether they live there or they're visiting. */
   inside(h: Home) {
-    return this.residents(h).filter((o) => o.place === o.home)
+    return this.city.living().filter((o) => this.isIn(o, h))
+  }
+
+  /** Whether someone's in this home right now. */
+  isIn({ address, home, place, doing }: Person, h: Home) {
+    return doing.host ? doing.host === h.id && place === h.place : address === h.id && place === home
   }
 
   view(h: Home): HomeView {
