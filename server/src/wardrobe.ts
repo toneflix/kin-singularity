@@ -250,10 +250,20 @@ export class Wardrobe {
   comeIn(p: Person) {
     if (!p.wearing) return
 
-    const { umbrella: _, ...rest } = p.wearing
+    this.foldUmbrella(p)
+
+    const rest = { ...p.wearing }
 
     if (!isOutdoors(p.place)) delete rest.hands
     if (p.place === p.home && rest.jacket && COATS.includes(rest.jacket.kind)) delete rest.jacket
+
+    p.wearing = rest
+  }
+
+  foldUmbrella(p: Person) {
+    if (!p.wearing) return
+
+    const { umbrella: _, ...rest } = p.wearing
 
     p.wearing = rest
   }

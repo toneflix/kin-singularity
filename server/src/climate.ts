@@ -13,6 +13,8 @@ import {
   type Weather,
 } from '@singularity/shared'
 
+import { inWater } from './beach.ts'
+
 import { clamp, type City, type Person, type WeatherState } from './world.ts'
 
 /** How fast each sky soaks someone with nothing to keep it off, in points an hour. */
@@ -113,7 +115,7 @@ export class Climate {
   }
 
   exposure(p: Person): Exposure | null {
-    if (this.city.ageOf(p) < 3) return null
+    if (this.city.ageOf(p) < 3 || inWater(p)) return null
     if ((p.wet ?? 0) >= SOAKED) return 'soaked'
     if (!isOutdoors(p.place)) return null
 
@@ -126,7 +128,7 @@ export class Climate {
 
   /** Ten minutes of weather. */
   live(p: Person) {
-    if (this.city.ageOf(p) < 3) return
+    if (this.city.ageOf(p) < 3 || inWater(p)) return
 
     const before = p.wet ?? 0
     const { sky } = this.now
@@ -145,9 +147,9 @@ export class Climate {
     if (isOutdoors(p.place) && !p.alone && this.comfort(p) < FREEZING) p.health = clamp(p.health - 0.8 / 6, 1, 100)
   }
 
-  /** Whether the weather is bad enough to send someone with nothing to do back home. */
+  /** Whether the weather is bad enough to send someone with nowhere to be back home. */
   drivesIn(p: Person) {
-    if (p.doing.what !== 'idle' || p.alone || !isOutdoors(p.place) || isOutdoors(p.home)) return false
+    if (!['idle', 'play'].includes(p.doing.what) || p.alone || !isOutdoors(p.place) || isOutdoors(p.home)) return false
 
     return this.now.sky === 'storm' || this.exposure(p) !== null
   }

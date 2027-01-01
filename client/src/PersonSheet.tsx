@@ -3,6 +3,7 @@ import {
   GIFT_MAX,
   HOMES,
   SLOTS,
+  SPIRITS,
   STANDINGS,
   WHISPER_MAX,
   pieceName,
@@ -172,6 +173,7 @@ function Life({
           ))}
         </div>
       )}
+      {p.alive && p.spirits && <Spirits id={p.spirits} />}
       {p.aim && (
         <div className="card">
           <h3>{p.aim.done ? `${p.name} did it` : `What ${p.name}’s after`}</h3>
@@ -225,6 +227,18 @@ function Life({
         <p className="card dim">{p.name} is an NPC. They follow simple rules and don’t use any AI.</p>
       )}
     </>
+  )
+}
+
+function Spirits({ id }: { id: NonNullable<PersonDetail['spirits']> }) {
+  const { name, text } = SPIRITS.find((s) => s.id === id)!
+
+  return (
+    <div className={`card spirits ${id}`}>
+      <span>Lately</span>
+      <strong>{name}</strong>
+      <small>{text}</small>
+    </div>
   )
 }
 

@@ -10,6 +10,6 @@ The pictures in `client/public/art` are rendered for this game in Blender, in th
   - `top-`, `jacket-`, `scarf`, `cap` and the rest: clothes, also plain grey, with gaps where skin is in front.
   - `jacket-raincoat` has its hood down. Umbrellas are drawn by `client/src/Umbrella.tsx`, and gloves only show from head to toe.
   - `<build>-…`: the same for a grown-up from head to toe, 285 by 460. `<build>-skin-` and `<build>-arms-` are what the clothes go over. `bodyhair-`, `bodyhathair-`, `bodycap` and `bodyglasses` fit every build.
-- `saltmere-day.webp` and `saltmere-night.webp`: the city, 1800 by 1125. Places on it are listed in `shared/src/places.ts`, so if the picture changes, those positions need to change too.
+- `saltmere-day.webp` and `saltmere-night.webp`: the city, 1800 by 1125. Places on it are listed in `shared/src/places.ts`, so if the picture changes, those positions need to change too. The beach is between the last two piers.
 
 What people can wear is listed in `shared/src/clothes.ts`. A new garment needs a picture for every face and every build, and a test checks they're all there.

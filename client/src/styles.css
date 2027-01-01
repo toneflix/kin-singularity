@@ -848,15 +848,21 @@ form.card h3 {
 .chips[hidden] {
   display: none;
 }
+.spirits,
 .standing {
   display: grid;
   gap: 4px;
 }
+.spirits > span,
 .standing > span {
   color: var(--mut);
 }
+.spirits > strong,
 .standing > strong {
   font-size: 17px;
+}
+.spirits.low {
+  border-color: var(--hot);
 }
 .rungs {
   display: flex;

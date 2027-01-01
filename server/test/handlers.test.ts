@@ -86,7 +86,15 @@ describe('two handlers in one world', () => {
 
     expect(mine).toMatchObject({ yours: true, bank: g.city.balance('bank:ada'), living: { overdue: 70 } })
     expect(JSON.stringify(mine)).toContain('Something only Ada knows')
-    expect(theirs).toMatchObject({ yours: false, bank: 0, cash: 0, memories: [], personality: null, secrets: [] })
+    expect(theirs).toMatchObject({
+      yours: false,
+      bank: 0,
+      cash: 0,
+      memories: [],
+      personality: null,
+      secrets: [],
+      spirits: null,
+    })
     expect(theirs.living).toEqual({ ...mine.living, overdue: 0 })
     expect(JSON.stringify(theirs)).not.toContain('Something only Ada knows')
   })
