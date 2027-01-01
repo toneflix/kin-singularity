@@ -1,11 +1,11 @@
-import { PLACES, SKILLS, SKILLS_MAX, START_MONEY_MAX, type PlaceId, type Skill } from '@singularity/shared'
+import { HOMES, PLACES, SKILLS, SKILLS_MAX, START_MONEY_MAX, type PlaceId, type Skill } from '@singularity/shared'
 import { number } from '../bits.tsx'
 import { Portrait } from '../Portrait.tsx'
 import type { StepProps } from './Creator.tsx'
 import { Options, Panel } from './Options.tsx'
 import { WORDS, capital } from './words.ts'
 
-const HOMES = (Object.entries(PLACES) as [PlaceId, (typeof PLACES)[PlaceId]][])
+const AREAS = (Object.entries(PLACES) as [PlaceId, (typeof PLACES)[PlaceId]][])
   .filter(([, place]) => place.home)
   .map(([id, place]) => [id, capital(place.name.replace(/^the /, ''))] as const)
 
@@ -44,10 +44,10 @@ export function StartStep({ life, set, people, city }: StepProps) {
           <Options
             label={`Where ${words.they} live${words.s}`}
             value={life.home}
-            options={HOMES}
+            options={AREAS}
             onPick={(home) => set({ home })}
           />
-          <p className="dim">Edda owns Harbour Row. The city rents out the rest.</p>
+          <p className="dim">They’ll rent a place there if one’s free. They can move or buy their own later.</p>
         </Panel>
       )}
       {life.age >= 13 && (
@@ -86,7 +86,7 @@ function Money({ life, set, city }: StepProps) {
   return (
     <Panel title="A head start">
       <p className="dim">
-        It comes out of your {number(city.handlerCash)} handsels. Rent is 140 a week.
+        It comes out of your {number(city.handlerCash)} handsels. Rent is around {HOMES.flat.rent} a week.
         {life.age >= 65 && ' Elders don’t get hired, so savings matter.'}
       </p>
       {pots.map(([pot, name, about]) => {

@@ -16,6 +16,8 @@ import { Climate } from './climate.ts'
 
 import { Fending } from './fending.ts'
 
+import { Homes } from './homes.ts'
+
 import { JOBS, SUITS } from './jobs.ts'
 
 import { PersonFactory } from './seed.ts'
@@ -40,11 +42,6 @@ import {
   type Trigger,
 } from './world.ts'
 
-export const RENT = 140
-
-/** What a teenager on their own pays for a shared room. */
-export const SHARED_ROOM = 50
-
 export const RENT_DAYS = 7
 
 export const PRICES = { grocer: 12, bakery: 9, bar: 16, clinic: 25 }
@@ -53,7 +50,6 @@ export const PRICES = { grocer: 12, bakery: 9, bar: 16, clinic: 25 }
 const TREASURY_TARGET = 20000
 
 const AID_COST = 8
-const FOOD_MONEY = 40
 const MOST_REMEMBERED = 50
 
 const LEISURE: { place: PlaceId; text: string; pull: (p: Person, weather: Weather) => number }[] = [
@@ -99,13 +95,15 @@ export class Simulation {
   readonly wardrobe: Wardrobe
   readonly standing: Standing
   readonly weather: Climate
+  readonly homes: Homes
 
   constructor(city: City) {
     this.city = city
     this.fending = new Fending(city, this)
     this.weather = new Climate(city)
     this.wardrobe = new Wardrobe(city, this.weather)
-    this.standing = new Standing(city, this.wardrobe)
+    this.homes = new Homes(city)
+    this.standing = new Standing(city, this.wardrobe, this.homes)
 
     for (const p of city.living()) this.wardrobe.settle(p)
     for (const p of city.living()) this.standing.start(p)
@@ -186,7 +184,7 @@ export class Simulation {
 
   /** How much calmer or more anxious an hour like this one makes someone. */
   private calmChange(p: Person) {
-    if (p.doing.what === 'sleep') return 1
+    if (p.doing.what === 'sleep') return 0.6 + this.homes.comfortOf(p) * 0.2
 
     const broke = this.city.moneyOf(p.id) < 20 && this.city.isAdult(p)
 
@@ -414,7 +412,7 @@ export class Simulation {
       if (p.alive) this.oldAge(p)
     }
 
-    if (day % RENT_DAYS === 1 && day > 1) for (const p of this.city.living()) this.rent(p)
+    if (day % RENT_DAYS === 1 && day > 1) this.homes.rentDay()
     if (day % 10 === 0) this.debts()
 
     for (const p of this.city.living())
@@ -465,76 +463,6 @@ export class Simulation {
       )
   }
 
-  private rent(p: Person) {
-    if (!this.city.isAdult(p) && !(p.alone && this.city.ageOf(p) >= 13)) return
-
-    // One adult pays for each household.
-    const household = this.city.living().filter((o) => o.home === p.home && o.guardian === p.id)
-    const landlord = p.home === 'harbour_row' ? this.w.people.edda : undefined
-
-    if (landlord === p) return
-
-    const to = landlord?.alive ? bankOf(landlord.id) : 'city'
-    const due = (p.alone ? SHARED_ROOM : RENT) + p.overdueRent
-
-    if (this.city.pay(p.id, to, due, 'rent')) {
-      if (p.overdueRent) {
-        this.city.remember(
-          p,
-          'I caught up on the rent at last.',
-          5,
-          landlord ? [landlord.id] : [],
-          'I can dig myself out if I keep going.',
-        )
-        if (landlord) warm(landlord, p.id, 4)
-      }
-
-      p.overdueRent = 0
-
-      return
-    }
-
-    if (p.overdueRent && this.payPart(p, to, due)) return
-
-    p.overdueRent = Math.min(due, RENT * 6)
-    p.needs.calm = clamp(p.needs.calm - 25, 0, 100)
-    this.city.remember(
-      p,
-      `I couldn’t pay the rent. I owe ${p.overdueRent} now.`,
-      7,
-      landlord ? [landlord.id] : [],
-      'Rent day decides everything else.',
-    )
-    this.city.tell(
-      'money',
-      [p.id, ...(landlord?.alive ? [landlord.id] : [])],
-      `${p.name} is behind on the rent`,
-      `${p.name} owes ${p.overdueRent} handsels${landlord?.alive ? ` to ${landlord.name}` : ' to the city'}${household.length ? `, and there’s ${household[0]!.name} to think about` : ''}.`,
-      3,
-    )
-
-    if (landlord?.alive) {
-      this.city.remember(
-        landlord,
-        `${p.name} didn’t pay the rent. That’s ${p.overdueRent} owed.`,
-        5,
-        [p.id],
-        `${p.name} can’t be relied on when rent’s due.`,
-      )
-      warm(landlord, p.id, -5)
-    }
-  }
-
-  /** This week's rent, and as much of the arrears as they can spare. */
-  private payPart(p: Person, to: string, due: number) {
-    const part = Math.min(due, this.city.moneyOf(p.id) - FOOD_MONEY)
-
-    if (part < due - p.overdueRent || !this.city.pay(p.id, to, part, 'rent and some of what’s owed')) return false
-    p.overdueRent = due - part
-
-    return true
-  }
-
   private debts() {
     for (const d of this.w.debts) {
       const lender = this.w.people[d.to]
@@ -570,7 +498,7 @@ export class Simulation {
       p.guardian = null
       p.alone = null
       if (p.job === 'helper') p.job = null
-      if (p.home === 'station') p.home = 'mill_street'
+      if (p.home === 'station') this.homes.lodge(p)
       this.city.remember(
         p,
         'I’m eighteen. Everything from here is up to me.',
@@ -655,6 +583,10 @@ export class Simulation {
 
     this.city.transfer(trustOf(p.id), 'city', this.city.balance(trustOf(p.id)), 'a trust fund nobody can claim')
     if (heir) this.city.remember(heir, `${p.name} left me everything they had.`, 8, [p.id])
+    this.homes.died(
+      p,
+      heir ?? close.find((o) => this.city.isAdult(o) && (p.relationships[o.id]?.closeness ?? 0) >= 60) ?? null,
+    )
     this.w.debts = this.w.debts.filter((d) => d.from !== p.id && d.to !== p.id)
 
     if (p.job) {
@@ -712,6 +644,7 @@ export class Simulation {
   }
 
   toChildrensHome(child: Person, memory: string) {
+    this.homes.leave(child)
     child.home = 'hill_flats'
     child.guardian = CHILDRENS_HOME
     this.city.remember(child, memory, 10, [], 'I can only count on myself.')
@@ -786,6 +719,8 @@ export class Simulation {
     this.w.people[p.id] = p
     this.w.accounts[bankOf(p.id)] = 0
     this.w.accounts[cashOf(p.id)] = 0
+    this.homes.settleIn(p)
+    p.place = p.home
     this.city.transfer('city', bankOf(p.id), 100, 'help settling in')
     this.city.tell(
       'news',

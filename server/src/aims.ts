@@ -1,5 +1,5 @@
 import type { AimGlance } from '@singularity/shared'
-import { DAY } from '@singularity/shared'
+import { DAY, HOMES } from '@singularity/shared'
 import { JOBS } from './jobs.ts'
 import { bankOf, clamp, hasMind, savingsOf, shape, type Aim, type City, type Person } from './world.ts'
 
@@ -23,6 +23,9 @@ const LATER = [
   { text: 'A proper party, with a band', target: 500 },
   { text: 'Something to fall back on', target: 900 },
 ]
+
+/** What a first home of their own costs most people. */
+const HOME_PRICE = HOMES.flat.price
 
 /** What people keep in the bank for rent and food before they put anything aside. */
 const RAINY_DAY = 200
@@ -54,6 +57,20 @@ export class Aims {
     return this.city.balance(savingsOf(p.id))
   }
 
+  /** What someone has put by for a home. */
+  forHome(p: Person) {
+    return p.aim?.kind === 'home' ? this.saved(p) : 0
+  }
+
+  /** Puts savings for a home back in the bank, ready to spend on one. */
+  release(p: Person) {
+    this.city.transfer(savingsOf(p.id), bankOf(p.id), this.forHome(p), 'savings for a home')
+  }
+
+  private ownsHome(p: Person) {
+    return (this.w.homes ?? []).some((h) => h.owner === p.id && h.id === p.address)
+  }
+
   progress(p: Person) {
     const a = p.aim
 
@@ -63,6 +80,8 @@ export class Aims {
     switch (a.kind) {
       case 'save':
         return clamp(this.saved(p) / a.target, 0, 1)
+      case 'home':
+        return this.ownsHome(p) ? 1 : clamp(this.saved(p) / a.target, 0, 0.99)
       case 'mayor':
         return this.w.mayor === p.id ? 1 : 0
       case 'job':
@@ -86,6 +105,7 @@ export class Aims {
         ? 'Done it.'
         : {
             save: `${this.saved(p)} of ${a.target} handsels put by`,
+            home: `${this.saved(p)} of ${a.target} handsels put by`,
             mayor: this.w.mayor ? `${this.city.nameOf(this.w.mayor)} has the job for now` : 'Nobody’s mayor yet',
             job: a.job ? `Needs to become ${JOBS[a.job].title}` : '',
             bond: `It depends on how things go with ${name}`,
@@ -98,7 +118,7 @@ export class Aims {
   spare(p: Person) {
     const a = p.aim
 
-    if (a?.kind !== 'save' || a.doneAt !== null || p.overdueRent) return 0
+    if (!a || (a.kind !== 'save' && a.kind !== 'home') || a.doneAt !== null || p.overdueRent) return 0
 
     return Math.max(
       0,
@@ -156,6 +176,9 @@ export class Aims {
     if (friend && (!this.city.isAdult(p) || this.city.random() < p.traits.kind * 0.7))
       return { kind: 'bond', text: `Really get to know ${this.city.nameOf(friend.id)}`, target: 85, to: friend.id }
 
+    if (this.city.isAdult(p) && !this.ownsHome(p) && this.city.random() < 0.6)
+      return { kind: 'home', text: 'A front door of their own', target: HOME_PRICE }
+
     return { kind: 'save', ...this.city.pick(LATER) }
   }
 
@@ -172,6 +195,7 @@ export class Aims {
 
   private finish(p: Person, a: Aim) {
     a.doneAt = this.w.time
+    if (a.kind === 'home') this.release(p)
     if (a.kind === 'save') this.city.transfer(savingsOf(p.id), 'city', this.saved(p), a.text.toLowerCase())
     p.needs.calm = clamp(p.needs.calm + 40, 0, 100)
     shape(p, 'bold', 0.04)

@@ -55,7 +55,14 @@ export class Game {
     this.decisions = new Decisions(city, this.simulation)
     this.unfinished = new Unfinished(city, this.decisions)
     this.surprises = new Surprises({ city, simulation: this.simulation, decisions: this.decisions })
-    this.mind = new Mind(city, this.decisions, this.simulation.wardrobe, this.simulation.standing, this.simulation.weather)
+    this.mind = new Mind(
+      city,
+      this.decisions,
+      this.simulation.wardrobe,
+      this.simulation.homes,
+      this.simulation.standing,
+      this.simulation.weather,
+    )
     this.arrivals = new Arrivals(city, this.simulation, this.decisions, cfg.characterLimit)
     this.cfg = cfg
     this.ai = ai
