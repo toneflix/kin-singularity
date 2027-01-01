@@ -40,7 +40,7 @@ import type { Simulation } from './sim.ts'
 
 import { Sorry } from './sorry.ts'
 
-import { bankOf, cashOf, clamp, trustOf, type City, type Person } from './world.ts'
+import { bankOf, cashOf, clamp, purseOf, trustOf, type City, type Person } from './world.ts'
 
 /** Where babies with nobody are left. */
 const DOORSTEPS: PlaceId[] = ['harbour_row', 'square', 'clinic']
@@ -79,12 +79,14 @@ export class Arrivals {
   private readonly simulation: Simulation
   private readonly decisions: Decisions
   private readonly limit: number
+  private readonly perHandler: number
 
-  constructor(city: City, simulation: Simulation, decisions: Decisions, limit: number) {
+  constructor(city: City, simulation: Simulation, decisions: Decisions, limit: number, perHandler: number) {
     this.city = city
     this.simulation = simulation
     this.decisions = decisions
     this.limit = limit
+    this.perHandler = perHandler
   }
 
   /** How many more characters there's room for. */
@@ -92,12 +94,28 @@ export class Arrivals {
     return Math.max(0, this.limit - this.city.living().filter((p) => p.kind === 'character').length)
   }
 
-  create(life: NewLife): Person {
-    const draft = this.check(life)
-    const guardian = life.guardian && this.resident(life.guardian.id)
-    const ties = life.ties.map((t) => ({ as: t.as, to: this.resident(t.id) }))
+  /** How many more characters this handler can watch over. */
+  slots(handler: string) {
+    return Math.max(0, this.perHandler - this.city.living().filter((p) => p.handler === handler).length)
+  }
+
+  /** Puts a character nobody is watching over in this handler's care. */
+  claim(handler: string, p: Person) {
+    if (p.handler === handler) throw new Sorry(`You’re already watching over ${p.name}.`)
+    if (p.handler) throw new Sorry(`Someone else is watching over ${p.name}.`)
+
+    this.checkSlots(handler)
+    p.handler = handler
+  }
+
+  create(handler: string, life: NewLife): Person {
+    const draft = this.check(handler, life)
+    const guardian = life.guardian && this.resident(handler, life.guardian.id)
+    const ties = life.ties.map((t) => ({ as: t.as, to: this.resident(handler, t.id) }))
 
     const p = this.shape(life, draft)
+
+    p.handler = handler
 
     if (guardian) this.checkGuardian(p, guardian, life.guardian!.as)
 
@@ -107,7 +125,7 @@ export class Arrivals {
           `${p.name} and ${to.name} can’t be partners. They both have to be single adults of a similar age.`,
         )
 
-    this.fund(p, life)
+    this.fund(handler, p, life)
     this.city.state.people[p.id] = p
 
     if (guardian) this.moveIn(p, guardian, life.guardian!.as)
@@ -121,15 +139,23 @@ export class Arrivals {
     return p
   }
 
-  private check(life: NewLife): Draft {
+  private checkSlots(handler: string) {
+    if (!this.slots(handler))
+      throw new Sorry(
+        `You’re already watching over ${this.perHandler} ${this.perHandler === 1 ? 'character' : 'characters'}. That’s as many as you can have at once.`,
+      )
+  }
+
+  private check(handler: string, life: NewLife): Draft {
     if (!life || typeof life !== 'object' || !life.look || !Array.isArray(life.ties) || !Array.isArray(life.skills))
       throw new Sorry('Something’s missing. Go back a step and try again.')
     if (!this.room()) throw new Sorry('Saltmere is full for now. There’ll be room again when someone’s life ends.')
 
+    this.checkSlots(handler)
     this.checkName(life)
     this.checkBody(life)
     this.checkClothes(life)
-    this.checkMoney(life)
+    this.checkMoney(handler, life)
 
     if (life.tribe !== null && !has(TRIBES, life.tribe)) throw new Sorry('Pick one of the four tribes.')
     if (!has(PRESETS, life.preset)) throw new Sorry('Pick a personality to start from.')
@@ -178,7 +204,7 @@ export class Arrivals {
     if (life.age >= 3 && !NEEDED.every((slot) => outfit[slot])) throw new Sorry('Give them a top, bottoms and shoes.')
   }
 
-  private checkMoney(life: NewLife) {
+  private checkMoney(handler: string, life: NewLife) {
     if (
       !whole(life.bank, START_MONEY_MAX) ||
       !whole(life.cash, START_MONEY_MAX) ||
@@ -196,7 +222,7 @@ export class Arrivals {
       if (!has(CLUES, trust.clue)) throw new Sorry('Leave a clue, so someone can find the trust fund.')
     }
 
-    if (life.bank + life.cash + (trust?.amount ?? 0) > this.city.balance('handler'))
+    if (life.bank + life.cash + (trust?.amount ?? 0) > this.city.balance(purseOf(handler)))
       throw new Sorry('You don’t have that many handsels left.')
   }
 
@@ -215,11 +241,13 @@ export class Arrivals {
     if (new Set(known).size < known.length) throw new Sorry('Pick each person only once.')
   }
 
-  private resident(id: string): Person {
+  private resident(handler: string, id: string): Person {
     const { people } = this.city.state
     const p = typeof id === 'string' && Object.hasOwn(people, id) ? people[id] : undefined
 
     if (!p?.alive) throw new Sorry('Someone you picked isn’t in Saltmere any more. Pick someone else.')
+    if (p.handler && p.handler !== handler)
+      throw new Sorry(`${p.name} belongs to another handler. Pick someone else for now.`)
 
     return p
   }
@@ -282,17 +310,18 @@ export class Arrivals {
     return p
   }
 
-  private fund(p: Person, life: NewLife) {
+  private fund(handler: string, p: Person, life: NewLife) {
     const { accounts } = this.city.state
+    const purse = purseOf(handler)
 
     accounts[bankOf(p.id)] = 0
     accounts[cashOf(p.id)] = 0
 
-    if (life.bank) this.city.transfer('handler', bankOf(p.id), life.bank, 'savings they arrived with')
-    if (life.cash) this.city.transfer('handler', cashOf(p.id), life.cash, 'cash they arrived with')
+    if (life.bank) this.city.transfer(purse, bankOf(p.id), life.bank, 'savings they arrived with')
+    if (life.cash) this.city.transfer(purse, cashOf(p.id), life.cash, 'cash they arrived with')
 
     if (life.trust) {
-      this.city.transfer('handler', trustOf(p.id), life.trust.amount, 'a hidden trust fund')
+      this.city.transfer(purse, trustOf(p.id), life.trust.amount, 'a hidden trust fund')
       p.trust = { clue: life.trust.clue, story: tidy(life.trust.story, STORY_MAX), found: false }
     }
   }

@@ -96,6 +96,8 @@ export interface PersonGlance {
   asleep: boolean
   alive: boolean
   yours: boolean
+  /** A living character nobody is watching over. */
+  free: boolean
   low: NeedName | null
   bubble: { text: string; at: number } | null
   look: Look
@@ -105,7 +107,7 @@ export interface PersonGlance {
   single: boolean
 }
 
-/** What a handler sees when they open someone's page. */
+/** What a handler sees when they open someone's page. The private parts are empty unless the character is theirs. */
 export interface PersonDetail extends PersonGlance {
   surname: string
   tribe: Tribe
@@ -141,6 +143,8 @@ export interface CityGlance {
   handlerCash: number
   /** How many more characters this world has room for. */
   room: number
+  /** How many more characters this handler can watch over. */
+  slots: number
   /** Every handsel in the world. It never changes, because money only moves. */
   supply: number
   brewing: Brewing[]

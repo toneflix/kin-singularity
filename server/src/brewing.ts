@@ -19,11 +19,24 @@ export class Unfinished {
     this.decisions = decisions
   }
 
-  list(): Brewing[] {
+  /** Everything unfinished, hottest first. */
+  all(): Brewing[] {
     return [...this.secrets(), ...this.feuds(), ...this.romances(), ...this.money(), ...this.aims(), ...this.vote()]
       .sort((a, b) => b.heat - a.heat)
-      .slice(0, MOST)
       .map(({ heat: _, ...b }) => b)
+  }
+
+  /** What one handler gets to see. Another handler's business stays private unless one of theirs is in it. */
+  seenBy(handler: string, all = this.all()): Brewing[] {
+    const { people } = this.city.state
+
+    return all
+      .filter(({ id, who }) => {
+        const watchers = who.map((x) => people[x]?.handler)
+
+        return id === 'vote' || watchers.includes(handler) || watchers.every((w) => !w)
+      })
+      .slice(0, MOST)
   }
 
   private secrets(): Warm[] {

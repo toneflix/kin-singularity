@@ -9,6 +9,7 @@ export interface Config {
   speed: number
   smartNpcLimit: number
   characterLimit: number
+  handlerLimit: number
   accessCode: string
   allowedOrigins: string[]
   databaseUrl: string
@@ -82,6 +83,7 @@ export function readConfig(env: Env): Config {
     speed: number(env, 'WORLD_SPEED', 1, 0, MAX_SPEED),
     smartNpcLimit: number(env, 'SMART_NPC_LIMIT', 0, 0, 1000),
     characterLimit: number(env, 'CHARACTER_LIMIT', 30, 0, 500),
+    handlerLimit: number(env, 'HANDLER_CHARACTER_LIMIT', 3, 1, 500),
     accessCode: env.ACCESS_CODE?.trim() ?? '',
     allowedOrigins: (env.ALLOWED_ORIGINS ?? '')
       .split(',')
@@ -100,7 +102,7 @@ export function readConfig(env: Env): Config {
 
   if (env.NODE_ENV === 'production' && config.accessCode.length < 8)
     throw new Error(
-      'Set ACCESS_CODE to at least 8 characters. Without it, anyone could change your characters and use up your AI allowance.',
+      'Set ACCESS_CODE to at least 8 characters. Without it, anyone could sign up and use up your AI allowance.',
     )
 
   return config

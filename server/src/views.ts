@@ -3,6 +3,7 @@ import {
   PLAIN_LOOK,
   WHISPERS_PER_DAY,
   awarenessStage,
+  type Brewing,
   type CityGlance,
   type NeedName,
   type PersonDetail,
@@ -12,7 +13,7 @@ import type { AiGateway } from './ai.ts'
 import type { Config } from './config.ts'
 import type { Game } from './game.ts'
 import { JOBS } from './jobs.ts'
-import { bankOf, cashOf, hasMind, trustOf, type City, type Person } from './world.ts'
+import { bankOf, cashOf, hasMind, purseOf, trustOf, type City, type Person } from './world.ts'
 
 export const realDay = (now: number) => new Date(now).toISOString().slice(0, 10)
 
@@ -24,6 +25,35 @@ const TRAITS: [keyof Person['traits'], string, string][] = [
   ['faith', 'Faithful', 'Sceptical'],
   ['ambition', 'Ambitious', 'Content'],
 ]
+
+interface Snapshot {
+  people: Omit<PersonGlance, 'yours'>[]
+  city: Omit<CityGlance, 'handlerCash' | 'slots' | 'brewing'>
+  brewing: Brewing[]
+}
+
+/** What everyone but a character's own handler gets in place of the truth. */
+const PRIVATE = {
+  bank: 0,
+  cash: 0,
+  awareness: 'unaware',
+  thought: '',
+  memories: [],
+  personality: null,
+  aim: null,
+  secrets: [],
+  knows: [],
+  whispersLeft: 0,
+  wardrobe: [],
+  trust: null,
+} satisfies Partial<PersonDetail>
+
+const fromOutside = ({ because: _, ...r }: PersonDetail['relationships'][number]) => ({
+  ...r,
+  note: '',
+  owes: 0,
+  owed: 0,
+})
 
 /** Decides what each part of the world looks like from outside. */
 export class Views {
@@ -43,11 +73,29 @@ export class Views {
     return this.city.state
   }
 
-  everyone(): PersonGlance[] {
-    return Object.values(this.w.people).map((p) => this.person(p))
+  /** What the world looks like right now, ready to be shown to any number of handlers. */
+  snapshot(): Snapshot {
+    return {
+      people: Object.values(this.w.people).map((p) => this.person(p)),
+      city: this.cityNow(),
+      brewing: this.game.unfinished.all(),
+    }
   }
 
-  person(p: Person): PersonGlance {
+  /** One handler's view of it. */
+  seenBy(handler: string, { people, city, brewing }: Snapshot): { people: PersonGlance[]; city: CityGlance } {
+    return {
+      people: people.map((p) => ({ ...p, yours: this.w.people[p.id]!.handler === handler })),
+      city: {
+        ...city,
+        handlerCash: this.city.balance(purseOf(handler)),
+        slots: this.game.arrivals.slots(handler),
+        brewing: this.game.unfinished.seenBy(handler, brewing),
+      },
+    }
+  }
+
+  private person(p: Person): Omit<PersonGlance, 'yours'> {
     const low =
       (Object.entries(p.needs) as [NeedName, number][]).filter(([, v]) => v < 25).sort((a, b) => a[1] - b[1])[0]?.[0] ??
       null
@@ -70,7 +118,7 @@ export class Views {
       doing: p.doing.text,
       asleep: p.doing.what === 'sleep',
       alive: p.alive,
-      yours: p.kind === 'character',
+      free: p.kind === 'character' && p.alive && !p.handler,
       low,
       bubble: p.bubble && this.w.time - p.bubble.at < 60 ? p.bubble : null,
       look: p.look ?? PLAIN_LOOK,
@@ -80,7 +128,13 @@ export class Views {
     }
   }
 
-  detail(p: Person): PersonDetail {
+  detail(p: Person, handler: string): PersonDetail {
+    const all = this.everything(p, p.handler === handler)
+
+    return all.yours ? all : { ...all, ...PRIVATE, relationships: all.relationships.map(fromOutside) }
+  }
+
+  private everything(p: Person, yours: boolean): PersonDetail {
     const owed = (from: string, to: string) =>
       this.w.debts.filter((d) => d.from === from && d.to === to).reduce((a, d) => a + d.amount, 0)
 
@@ -88,6 +142,7 @@ export class Views {
 
     return {
       ...this.person(p),
+      yours,
       surname: p.surname,
       tribe: p.tribe,
       health: Math.round(p.health),
@@ -151,15 +206,13 @@ export class Views {
     }
   }
 
-  cityGlance(): CityGlance {
+  private cityNow(): Snapshot['city'] {
     return {
       time: this.w.time,
       speed: this.cfg.speed,
       treasury: this.city.balance('city'),
-      handlerCash: this.city.balance('handler'),
       room: this.game.arrivals.room(),
       supply: this.w.supply,
-      brewing: this.game.unfinished.list(),
       ai: { provider: this.cfg.full.provider, model: this.cfg.full.model, ...this.ai.usage(this.w) },
     }
   }

@@ -3,31 +3,48 @@ import {
   PLAIN_OUTFIT,
   sketch,
   toMarkdown,
+  type Entry,
   type FromClient,
   type FromServer,
   type NewLife,
+  type Pass,
 } from '@singularity/shared'
+import { mkdtemp, readFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { WebSocket } from 'ws'
+import { Accounts } from '../src/accounts.ts'
+import { openAccountStore } from '../src/accountstore.ts'
 import { readConfig } from '../src/config.ts'
 import { GameServer } from '../src/server.ts'
 import type { Store } from '../src/store.ts'
 import { makeGame } from './fake.ts'
 
 const store = { older: async () => [] } as unknown as Store
-let stop = () => {}
+const PASSWORD = 'correct horse battery'
+let stops: (() => void)[] = []
 
-afterEach(() => stop())
+afterEach(() => {
+  stops.forEach((stop) => stop())
+  stops = []
+})
 
-async function open(env: Record<string, string>, headers = {}) {
-  const cfg = readConfig(env)
+async function serve(env: Record<string, string> = {}) {
+  const cfg = readConfig({ DATA_DIR: await mkdtemp(join(tmpdir(), 'singularity-')), ...env })
   const s = new GameServer({ ...cfg, port: 0 })
+  const game = makeGame(env)
+  const accounts = openAccountStore(cfg)
 
+  await accounts.open()
   await s.listen()
-  s.start(makeGame(env), store)
-  stop = () => s.close()
+  s.start(game, store, new Accounts(accounts, cfg.accessCode))
+  stops.push(() => s.close())
 
-  const port = (s.http.address() as { port: number }).port
+  return { port: (s.http.address() as { port: number }).port, game }
+}
+
+async function connect(port: number, headers = {}) {
   const ws = new WebSocket(`ws://127.0.0.1:${port}`, { headers })
   const got: FromServer[] = []
 
@@ -44,33 +61,115 @@ async function open(env: Record<string, string>, headers = {}) {
     return got[n]
   }
 
-  return { ws, ask, opened, port }
+  return { ws, ask, opened, got }
 }
 
-describe('connecting', () => {
-  it('needs the right code, and gives up after too many tries', async () => {
-    const { ask } = await open({ ACCESS_CODE: 'open sesame' })
+const signup = (name: string, some = {}) =>
+  ({ t: 'signup', name, password: PASSWORD, code: '', adult: true, ...some }) as const satisfies FromClient
+
+async function enter(port: number, m: Entry): Promise<Pass> {
+  const { ws, ask } = await connect(port)
+  const answer = await ask(m)
+
+  ws.close()
+  if (answer?.t !== 'pass') throw new Error(answer?.t === 'denied' ? answer.reason : 'no answer')
+
+  return answer.pass
+}
+
+/** Signs someone up and lets them into the world. */
+async function arrive(port: number, name: string) {
+  const pass = await enter(port, signup(name))
+  const line = await connect(port)
+  const welcome = await line.ask({ t: 'hello', token: pass.token })
+
+  return { ...line, pass, welcome }
+}
+
+describe('accounts', () => {
+  it('needs the access code, an adult and a name nobody has', async () => {
+    const { port } = await serve({ ACCESS_CODE: 'open sesame' })
+    const ok = { code: 'open sesame' }
+
+    await expect(enter(port, signup('Legacy'))).rejects.toThrow(/access code/)
+    await expect(enter(port, signup('Legacy', { ...ok, adult: false }))).rejects.toThrow(/18/)
+    await expect(enter(port, signup('Legacy', { ...ok, password: 'short' }))).rejects.toThrow(/at least/)
+    await expect(enter(port, signup('<b>', ok))).rejects.toThrow(/Pick a name/)
+    expect(await enter(port, signup('Legacy', ok))).toMatchObject({ name: 'Legacy', token: /^.{43}$/, recovery: /-/ })
+    await expect(enter(port, signup(' LEGACY ', ok))).rejects.toThrow(/already has that name/)
+  })
+  it('signs in with the right password only, and gives up after too many tries', async () => {
+    const { port } = await serve()
+
+    await enter(port, signup('Legacy'))
+    expect(await enter(port, { t: 'signin', name: 'legacy', password: PASSWORD })).toMatchObject({ recovery: null })
+    await expect(enter(port, { t: 'signin', name: 'nobody', password: PASSWORD })).rejects.toThrow(/don’t match/)
 
     for (let i = 0; i < 8; i++)
-      expect(await ask({ t: 'hello', code: 'wrong' })).toMatchObject({ t: 'denied', reason: /isn’t right/ })
+      await expect(enter(port, { t: 'signin', name: 'Legacy', password: `wrong ${i}` })).rejects.toThrow(/don’t match/)
 
-    expect(await ask({ t: 'hello', code: 'open sesame' })).toMatchObject({ t: 'denied', reason: /too many/ })
+    await expect(enter(port, { t: 'signin', name: 'Legacy', password: PASSWORD })).rejects.toThrow(/too many/)
   })
-  it('does nothing for someone without the code', async () => {
-    const { ask, ws } = await open({ ACCESS_CODE: 'open sesame' })
+  it('does nothing for someone who hasn’t signed in', async () => {
+    const { port } = await serve()
+    const { ask, ws } = await connect(port)
 
+    expect(await ask({ t: 'hello', token: 'x'.repeat(43) })).toMatchObject({ t: 'denied' })
     expect(await ask({ t: 'open', id: 'ada' })).toBeUndefined()
     expect(ws.readyState).not.toBe(1)
   })
-  it('shows a person, and explains when something can’t be done', async () => {
-    const { ask } = await open({ ACCESS_CODE: 'open sesame' })
+  it('signs out for good', async () => {
+    const { port } = await serve()
+    const { ask, pass } = await arrive(port, 'Legacy')
 
-    expect(await ask({ t: 'hello', code: 'open sesame' })).toMatchObject({ t: 'welcome', world: 'Saltmere' })
-    expect(await ask({ t: 'open', id: 'ada' })).toMatchObject({ t: 'person', person: { name: 'Ada', whispersLeft: 3 } })
+    expect(await ask({ t: 'signout' })).toBeUndefined()
+    expect(await (await connect(port)).ask({ t: 'hello', token: pass.token })).toMatchObject({ t: 'denied' })
+  })
+  it('lets someone back in with a recovery code, once, and signs out everywhere else', async () => {
+    const { port } = await serve()
+    const { ws, pass } = await arrive(port, 'Legacy')
+    const closed = new Promise((r) => ws.on('close', r))
+    const back = { t: 'recover', name: 'Legacy', password: 'a brand new password' } as const
+    const typed = pass.recovery!.toLowerCase().replaceAll('-', ' ')
+
+    await expect(enter(port, { ...back, recovery: 'AAAA' })).rejects.toThrow(/don’t match/)
+    expect((await enter(port, { ...back, recovery: typed })).recovery).not.toBe(pass.recovery)
+    await closed
+    await expect(enter(port, { ...back, recovery: typed })).rejects.toThrow(/don’t match/)
+    await expect(enter(port, { t: 'signin', name: 'Legacy', password: PASSWORD })).rejects.toThrow(/don’t match/)
+    await enter(port, { t: 'signin', name: 'Legacy', password: back.password })
+  })
+  it('keeps accounts after a restart, and never writes a password or token down', async () => {
+    const cfg = readConfig({ DATA_DIR: await mkdtemp(join(tmpdir(), 'singularity-')) })
+    const first = openAccountStore(cfg)
+
+    await first.open()
+
+    const { pass } = await new Accounts(first, '').enter(signup('Legacy'), 'here')
+    const again = openAccountStore(cfg)
+
+    await again.open()
+    expect(await new Accounts(again, '').resume(pass.token)).toMatchObject({ name: 'Legacy' })
+
+    const written = await readFile(join(cfg.dataDir, 'handlers.json'), 'utf8')
+
+    for (const secret of [PASSWORD, pass.token, pass.recovery!]) expect(written).not.toContain(secret)
+  })
+})
+
+describe('playing', () => {
+  it('shows a person, and explains when something can’t be done', async () => {
+    const { port } = await serve()
+    const { ask, welcome } = await arrive(port, 'Legacy')
+
+    expect(welcome).toMatchObject({ world: 'Saltmere', handler: 'Legacy', city: { handlerCash: 5000, slots: 3 } })
+    expect(await ask({ t: 'gift', id: 'ada', amount: 5 })).toMatchObject({ t: 'sorry', message: /isn’t one of your/ })
+    expect(await ask({ t: 'claim', id: 'sami' })).toMatchObject({ t: 'done' })
     expect(await ask({ t: 'gift', id: 'sami', amount: 5 })).toMatchObject({ t: 'sorry', message: /too young/ })
   })
   it('creates a character and opens their page', async () => {
-    const { ask } = await open({ ACCESS_CODE: 'open sesame' })
+    const { port, game } = await serve()
+    const { ask, got } = await arrive(port, 'Legacy')
     const life = {
       name: 'Zuri',
       surname: 'Bell',
@@ -90,15 +189,21 @@ describe('connecting', () => {
       trust: null,
     } as const satisfies NewLife
 
-    await ask({ t: 'hello', code: 'open sesame' })
     expect(await ask({ t: 'create', life: null as never })).toMatchObject({ t: 'sorry', message: /missing/ })
-    expect(await ask({ t: 'create', life })).toMatchObject({ t: 'born', id: /^zuri-/ })
+
+    const before = got.length
+
+    await ask({ t: 'create', life })
+
+    const born = got.slice(before).find((m) => m.t === 'born')!
+
+    expect(born.id).toMatch(/^zuri-/)
+    expect(game.w.people[born.id]!.handler).toBeTruthy()
   })
   it('turns away other websites when ALLOWED_ORIGINS is set', async () => {
-    const env = { ALLOWED_ORIGINS: 'https://play.example' }
+    const { port } = await serve({ ALLOWED_ORIGINS: 'https://play.example' })
 
-    expect((await open(env, { origin: 'https://evil.example' })).opened).toBe(false)
-    stop()
-    expect((await open(env, { origin: 'https://play.example' })).opened).toBe(true)
+    expect((await connect(port, { origin: 'https://evil.example' })).opened).toBe(false)
+    expect((await connect(port, { origin: 'https://play.example' })).opened).toBe(true)
   })
 })

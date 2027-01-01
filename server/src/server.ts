@@ -1,16 +1,15 @@
-import { createHash, timingSafeEqual } from 'node:crypto'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import type { Duplex } from 'node:stream'
-import type { FromClient, FromServer } from '@singularity/shared'
+import type { Entry, FromClient, FromServer } from '@singularity/shared'
 import { WebSocketServer, type RawData, type WebSocket } from 'ws'
+import type { Accounts } from './accounts.ts'
+import type { Handler } from './accountstore.ts'
 import type { Config } from './config.ts'
 import { Sorry, type Game } from './game.ts'
 import type { Store } from './store.ts'
 import { Views } from './views.ts'
 
 const MAX_MESSAGE = 16 * 1024
-const TRIES = 8
-const TRY_WINDOW = 10 * 60_000
 const MOST_VIEWERS = 200
 const RECENT_EVENTS = 120
 /** Messages someone can send in a burst, and how many they earn back each second. */
@@ -18,12 +17,14 @@ const BURST = 20
 const REFILL = 4
 /** Bytes that can wait for a slow connection before it misses a message. */
 const MOST_WAITING = 1_000_000
-const same = (a: string, b: string) =>
-  timingSafeEqual(createHash('sha256').update(a).digest(), createHash('sha256').update(b).digest())
 
 interface Viewer {
   socket: WebSocket
-  known: boolean
+  /** The id of the handler who's signed in. */
+  handler: string | null
+  token: string
+  /** Their sign-in is being checked. */
+  entering: boolean
   open: string | null
   lastEvent: number
   tokens: number
@@ -33,39 +34,13 @@ interface Viewer {
 interface Running {
   game: Game
   store: Store
+  accounts: Accounts
   views: Views
-}
-
-/** Counts wrong access codes from each address. */
-class CodeGuard {
-  private readonly failures = new Map<string, { count: number; since: number }>()
-  private readonly code: string
-
-  constructor(code: string) {
-    this.code = code
-  }
-
-  /** Returns why someone can't come in, or null if they can. */
-  problem(address: string, code: string): string | null {
-    const now = Date.now()
-    const past = this.failures.get(address)
-    const count = past && now - past.since <= TRY_WINDOW ? past.count : 0
-
-    if (count >= TRIES) return 'That’s too many tries. Wait ten minutes and try again.'
-    if (!this.code || same(code, this.code)) return null
-    if (!code) return ''
-
-    if (this.failures.size > 10_000) this.failures.clear()
-    this.failures.set(address, { count: count + 1, since: count ? past!.since : now })
-
-    return 'That code isn’t right.'
-  }
 }
 
 /** Answers /health, and connects people to the world once it's running. */
 export class GameServer {
   private readonly cfg: Config
-  private readonly guard: CodeGuard
   private readonly viewers = new Set<Viewer>()
   private readonly sockets = new WebSocketServer({ noServer: true, maxPayload: MAX_MESSAGE })
   private readonly timers: NodeJS.Timeout[]
@@ -74,7 +49,6 @@ export class GameServer {
 
   constructor(cfg: Config) {
     this.cfg = cfg
-    this.guard = new CodeGuard(cfg.accessCode)
     this.http.on('upgrade', (req, socket, head) => this.upgrade(req, socket, head))
     this.timers = [setInterval(() => this.pulse(), 1000), setInterval(() => this.dropSilent(), 30_000)]
   }
@@ -83,8 +57,8 @@ export class GameServer {
     return new Promise<void>((done) => this.http.listen(this.cfg.port, done))
   }
 
-  start(game: Game, store: Store) {
-    this.running = { game, store, views: new Views(game, this.cfg) }
+  start(game: Game, store: Store, accounts: Accounts) {
+    this.running = { game, store, accounts, views: new Views(game, this.cfg) }
   }
 
   close() {
@@ -126,8 +100,17 @@ export class GameServer {
   }
 
   private welcome(socket: WebSocket, address: string) {
-    const v: Viewer = { socket, known: false, open: null, lastEvent: 0, tokens: BURST, alive: true }
-    const late = setTimeout(() => !v.known && socket.close(4001, 'No access code'), 60_000)
+    const v: Viewer = {
+      socket,
+      handler: null,
+      token: '',
+      entering: false,
+      open: null,
+      lastEvent: 0,
+      tokens: BURST,
+      alive: true,
+    }
+    const late = setTimeout(() => !v.handler && socket.close(4001, 'Not signed in'), 60_000)
 
     this.viewers.add(v)
     socket.on('pong', () => (v.alive = true))
@@ -145,17 +128,52 @@ export class GameServer {
     const m = this.read(data)
 
     if (!m) return v.socket.close(4000, 'Not understood')
-    if (m.t === 'hello') return this.hello(v, address, String(m.code ?? ''))
-    if (!v.known) return v.socket.close(4001, 'No access code')
+    if (m.t === 'hello' || m.t === 'signup' || m.t === 'signin' || m.t === 'recover')
+      return void this.enter(v, m, address)
+    if (!v.handler) return v.socket.close(4001, 'Not signed in')
 
-    this.handle(v, m).catch((e) => {
-      if (!(e instanceof Sorry)) console.error(e)
-      this.send(v, {
-        t: 'sorry',
-        what: m.t,
-        message: e instanceof Sorry ? e.message : 'Something went wrong on our side. Try again in a moment.',
-      })
-    })
+    this.handle(v, v.handler, m).catch((e) => this.send(v, { t: 'sorry', what: m.t, message: this.explain(e) }))
+  }
+
+  private explain(e: unknown) {
+    if (e instanceof Sorry) return e.message
+
+    console.error(e)
+
+    return 'Something went wrong on our side. Try again in a moment.'
+  }
+
+  /** Checks who someone is, one question at a time. */
+  private async enter(v: Viewer, m: Entry | Extract<FromClient, { t: 'hello' }>, address: string) {
+    if (v.handler || v.entering) return
+
+    v.entering = true
+
+    try {
+      const { accounts } = this.running!
+
+      if (m.t === 'hello') {
+        const handler = await accounts.resume(m.token)
+
+        if (handler) this.hello(v, handler, m.token)
+        else this.send(v, { t: 'denied', reason: m.token ? 'You’ve been signed out. Sign in again to carry on.' : '' })
+
+        return
+      }
+
+      const { handler, pass } = await accounts.enter(m, address)
+
+      if (m.t === 'recover') this.dismiss((x) => x.handler === handler.id)
+      this.send(v, { t: 'pass', pass })
+    } catch (e) {
+      this.send(v, { t: 'denied', reason: this.explain(e) })
+    } finally {
+      v.entering = false
+    }
+  }
+
+  private dismiss(who: (v: Viewer) => boolean) {
+    for (const v of this.viewers) if (who(v)) v.socket.close(4001, 'Signed out')
   }
 
   private read(data: RawData): FromClient | null {
@@ -172,23 +190,25 @@ export class GameServer {
     if (v.socket.readyState === 1 && v.socket.bufferedAmount < MOST_WAITING) v.socket.send(JSON.stringify(m))
   }
 
-  private hello(v: Viewer, address: string, code: string) {
-    if (v.known) return
-
-    const reason = this.guard.problem(address, code)
-
-    if (reason !== null) return this.send(v, { t: 'denied', reason })
-
+  private hello(v: Viewer, handler: Handler, token: string) {
     const { game, views } = this.running!
     const events = game.w.events.slice(-RECENT_EVENTS)
 
-    v.known = true
+    game.greet(handler.id)
+    v.handler = handler.id
+    v.token = token
     v.lastEvent = events.at(-1)?.id ?? 0
-    this.send(v, { t: 'welcome', world: 'Saltmere', people: views.everyone(), city: views.cityGlance(), events })
+    this.send(v, {
+      t: 'welcome',
+      world: 'Saltmere',
+      handler: handler.name,
+      ...views.seenBy(handler.id, views.snapshot()),
+      events,
+    })
   }
 
-  private async handle(v: Viewer, m: FromClient) {
-    const { game, store } = this.running!
+  private async handle(v: Viewer, handler: string, m: FromClient) {
+    const { game, store, accounts } = this.running!
     const text = (x: unknown) => (typeof x === 'string' ? x : '')
 
     switch (m.t) {
@@ -199,13 +219,24 @@ export class GameServer {
       case 'story':
         return this.send(v, { t: 'older', events: await store.older(game.city, Number(m.before) || 0) })
       case 'whisper':
-        return this.done(v, m.t, game.whisper(text(m.id), text(m.text)))
+        return this.done(v, m.t, game.whisper(handler, text(m.id), text(m.text)))
       case 'gift':
-        return this.done(v, m.t, game.gift(text(m.id), Number(m.amount)))
+        return this.done(v, m.t, game.gift(handler, text(m.id), Number(m.amount)))
       case 'personality':
-        return this.done(v, m.t, game.editPersonality(text(m.id), text(m.markdown)))
+        return this.done(v, m.t, game.editPersonality(handler, text(m.id), text(m.markdown)))
+      case 'claim': {
+        const message = game.claim(handler, text(m.id))
+
+        this.done(v, m.t, message)
+
+        return this.pulse()
+      }
+      case 'signout':
+        await accounts.signOut(v.token)
+
+        return this.dismiss((x) => x.token === v.token)
       case 'create': {
-        const born = game.create(m.life)
+        const born = game.create(handler, m.life)
 
         v.open = born.id
         this.send(v, { t: 'born', ...born })
@@ -213,7 +244,7 @@ export class GameServer {
         return this.pulse()
       }
       case 'undo':
-        return this.done(v, m.t, game.undo(text(m.id), Number(m.change)))
+        return this.done(v, m.t, game.undo(handler, text(m.id), Number(m.change)))
     }
   }
 
@@ -226,7 +257,7 @@ export class GameServer {
     const { game, views } = this.running!
     const p = v.open ? game.w.people[v.open] : undefined
 
-    if (p) this.send(v, { t: 'person', person: views.detail(p) })
+    if (p && v.handler) this.send(v, { t: 'person', person: views.detail(p, v.handler) })
   }
 
   /** Tells everyone watching what has changed in the last second. */
@@ -234,17 +265,16 @@ export class GameServer {
     if (!this.running || !this.viewers.size) return
 
     const { game, views } = this.running
-    const people = views.everyone()
-    const city = views.cityGlance()
+    const now = views.snapshot()
 
     for (const v of this.viewers) {
       v.tokens = Math.min(BURST, v.tokens + REFILL)
-      if (!v.known) continue
+      if (!v.handler) continue
 
       const events = game.w.events.filter((e) => e.id > v.lastEvent)
 
       v.lastEvent = events.at(-1)?.id ?? v.lastEvent
-      this.send(v, { t: 'pulse', people, city, events })
+      this.send(v, { t: 'pulse', ...views.seenBy(v.handler, now), events })
       this.sendOpen(v)
     }
   }

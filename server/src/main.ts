@@ -1,3 +1,5 @@
+import { Accounts } from './accounts.ts'
+import { openAccountStore, type AccountStore } from './accountstore.ts'
 import { AiGateway } from './ai.ts'
 import { readConfig, type Config } from './config.ts'
 import { Game } from './game.ts'
@@ -15,6 +17,7 @@ class Host {
   private readonly cfg: Config
   private readonly server: GameServer
   private readonly store: Store
+  private readonly accounts: AccountStore
   private game: Game | null = null
   private timers: NodeJS.Timeout[] = []
   private saving: Promise<void> = Promise.resolve()
@@ -25,6 +28,7 @@ class Host {
     this.cfg = cfg
     this.server = new GameServer(cfg)
     this.store = openStore(cfg)
+    this.accounts = openAccountStore(cfg)
   }
 
   async start() {
@@ -32,12 +36,13 @@ class Host {
     console.log(`Singularity Never is listening on port ${this.cfg.port}.`)
 
     await this.store.take()
+    await this.accounts.open()
 
     const saved = await this.store.load()
     const city = saved ? new City(saved) : newCity(this.cfg.worldId)
 
     this.game = new Game(city, this.cfg, new AiGateway(this.cfg))
-    this.server.start(this.game, this.store)
+    this.server.start(this.game, this.store, new Accounts(this.accounts, this.cfg.accessCode))
     this.describe()
     this.run(this.game)
   }
@@ -53,6 +58,7 @@ class Host {
       await this.saving
       if (this.game) await this.store.save(this.game.city)
       await this.store.close()
+      await this.accounts.close()
       console.log('Saved. Goodbye.')
       process.exit(0)
     } catch (e) {
