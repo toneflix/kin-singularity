@@ -17,6 +17,7 @@ import { AsksPage } from './Asks.tsx'
 import { returned } from './away.ts'
 import { Button, EventRow, Face, NEEDS, Need, Sheet, number } from './bits.tsx'
 import { CityMap } from './CityMap.tsx'
+import { Curtain } from './Curtain.tsx'
 import { Creator } from './create/Creator.tsx'
 import { capital } from './create/words.ts'
 import type { Found } from './follow.ts'
@@ -167,6 +168,8 @@ function Play({ settings, change }: { settings: Settings; change: (s: Partial<Se
 
   const [fellow, setFellow] = useState('')
   const [place, setPlace] = useState<PlaceId>('square')
+  const [loaded, setLoaded] = useState(0)
+  const [opening, setOpening] = useState<'loading' | 'ready' | 'failed'>('loading')
   const [draft, setDraft] = useState<NewLife | null>(null)
 
   // Shows a handler their question once it's been asked.
@@ -234,7 +237,8 @@ function Play({ settings, change }: { settings: Settings; change: (s: Partial<Se
 
   return (
     <Shown looks={world.known} content={world.content} wonder={wonder}>
-      <main className={person || page ? 'with-sheet' : ''}>
+      <Curtain share={loaded} state={opening} />
+      <main className={person || page ? 'with-sheet' : ''} inert={opening !== 'ready'}>
         <CityMap
           crowd={world.crowd}
           time={now}
@@ -247,6 +251,8 @@ function Play({ settings, change }: { settings: Settings; change: (s: Partial<Se
           onOpen={show}
           onLook={look}
           onCrowd={showPlace}
+          onProgress={setLoaded}
+          onReady={setOpening}
         />
         {settings.overlay && (
           <>

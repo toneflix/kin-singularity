@@ -6,10 +6,31 @@
     <meta name="theme-color" content="#1270d6" />
     <meta name="description" content="Kin Singularity. The singularity is real, it made you a watcher." />
     <link rel="icon" href="/art/faces/ada.webp" />
+    <link rel="preload" as="image" href="/art/saltmere-night.webp" />
+    <style>
+      :root {
+        --bg: #0b2f66;
+        --line: #0a4a9c;
+        --panel: #1270d6;
+        --ink: #fff;
+      }
+      body {
+        background: var(--bg);
+      }
+    </style>
     <title>Kin Singularity</title>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <main class="gate">
+        <img src="/art/saltmere-night.webp" alt="" />
+        <div class="gate-box">
+          <h1>Kin Singularity</h1>
+          <p class="tagline">The singularity is real, it made you a watcher</p>
+          <div class="card"><p>Opening the gates…</p></div>
+        </div>
+      </main>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

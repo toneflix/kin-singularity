@@ -51,6 +51,8 @@ export function CityMap({
   onOpen,
   onLook,
   onCrowd,
+  onProgress,
+  onReady,
 }: {
   crowd: CrowdView
   time: number
@@ -66,6 +68,10 @@ export function CityMap({
   onLook: (at: Partial<Gaze>) => void
   /** Opens the list of everyone at a place. */
   onCrowd: (place: PlaceId) => void
+  /** Says how much of the city has loaded, from 0 to 1. */
+  onProgress: (share: number) => void
+  /** Says when there's something to see, or that the city couldn't be loaded. */
+  onReady: (how: 'ready' | 'failed') => void
 }) {
   const { people, arriving, rest } = crowd
   const box = useRef<HTMLDivElement>(null)
@@ -140,9 +146,13 @@ export function CityMap({
     let made: City
 
     try {
-      made = new City(canvas.current!, life, () => now.current, still(), first, () => setState('ready'))
+      made = new City(canvas.current!, life, () => now.current, still(), first, {
+        progress: onProgress,
+        ready: () => (setState('ready'), onReady('ready')),
+        failed: () => onReady('failed'),
+      })
     } catch {
-      return setState('missing')
+      return (setState('missing'), onReady('ready'))
     }
 
     const el = box.current!
@@ -160,7 +170,7 @@ export function CityMap({
       hands.dispose()
       made.dispose()
     }
-  }, [life, first, label, letGo])
+  }, [life, first, label, letGo, onProgress, onReady])
 
   useEffect(() => life.update(people, still() || document.hidden, arriving), [life, people])
   useEffect(() => city.current?.populate(people, travelling), [people, travelling])

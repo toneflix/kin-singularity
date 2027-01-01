@@ -23,13 +23,34 @@ const keyOf = (layers: Layer[]) => layers.map((l) => l.src + (l.colour ?? '')).j
 
 const seen = new Set<string>()
 
-const fetched = (url: string) =>
-  new Promise<void>((done) => {
+/** Pictures that are still on their way. */
+const coming = new Map<string, Promise<void>>()
+
+const fetched = (url: string) => {
+  const known = coming.get(url)
+
+  if (known) return known
+
+  const arrival = new Promise<void>((done) => {
     const image = new Image()
 
-    image.onload = image.onerror = () => (seen.add(url), done())
+    image.onload = image.onerror = () => {
+      seen.add(url)
+      coming.delete(url)
+      done()
+    }
     image.src = url
   })
+
+  coming.set(url, arrival)
+
+  return arrival
+}
+
+/** Waits for every portrait that's been asked for so far. */
+export async function portraits() {
+  while (coming.size) await Promise.all(coming.values())
+}
 
 /** Holds the last whole picture until every part of the next one has arrived. */
 function useWhole(next: Layer[]) {
