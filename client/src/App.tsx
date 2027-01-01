@@ -25,10 +25,12 @@ import type { Found } from './follow.ts'
 import { Gate, Waiting } from './Gate.tsx'
 import { HomesPage } from './Homes.tsx'
 import { FellowPageOf, FellowsPage, RequestsButton } from './Fellows.tsx'
+import { Host } from './HandlerFace.tsx'
 import { Icon } from './icons.tsx'
 import { LeadersPage } from './Leaders.tsx'
 import { PeoplePage, PlacePage } from './People.tsx'
 import { PlansPage } from './Plans.tsx'
+import { ProfilePage } from './Profile.tsx'
 import { PersonBody, type Tab } from './PersonSheet.tsx'
 import { ADMIN_PATH, adminParts, goTo, usePath } from './route.ts'
 import { SiteLinks } from './site/links.tsx'
@@ -65,6 +67,7 @@ type Page =
   | 'fellows'
   | 'fellow'
   | 'leaders'
+  | 'profile'
   | null
 
 /** Wide enough for a page to sit next to the map instead of on top of it. */
@@ -86,7 +89,9 @@ export function App() {
     )
 
   return settings.token ? (
-    <Play key={`${settings.server} ${settings.token}`} settings={settings} change={change} />
+    <Host value={settings.server}>
+      <Play key={`${settings.server} ${settings.token}`} settings={settings} change={change} />
+    </Host>
   ) : (
     <Gate settings={settings} change={change} />
   )
@@ -187,6 +192,9 @@ function Play({ settings, change }: { settings: Settings; change: (s: Partial<Se
   }, [world.born])
 
   const [fellow, setFellow] = useState('')
+  const [profile, setProfile] = useState('')
+  /** What to go back to from a profile. */
+  const [before, setBefore] = useState<{ page: Page; person: string | null }>({ page: null, person: null })
   const [place, setPlace] = useState<PlaceId>('square')
   const [loaded, setLoaded] = useState(0)
   const [opening, setOpening] = useState<'loading' | 'ready' | 'failed'>('loading')
@@ -263,6 +271,12 @@ function Play({ settings, change }: { settings: Settings; change: (s: Partial<Se
   const fellows = () => (setPerson(null), setPage('fellows'))
   const showPlace = (at: PlaceId) => (setPerson(null), setPlace(at), setPage('place'))
   const showFellow = (name: string) => (setPerson(null), setFellow(name), setPage('fellow'))
+  const showProfile = (name: string) => {
+    setBefore({ page, person })
+    setProfile(name)
+    setPerson(null)
+    setPage('profile')
+  }
   const shut = () => (setPage(null), setPerson(null))
   const opened = person && world.person?.id === person ? world.person : null
 
@@ -381,6 +395,7 @@ function Play({ settings, change }: { settings: Settings; change: (s: Partial<Se
                 onAsks={ask}
                 watcher={world.watcher?.of === person ? world.watcher.watcher : null}
                 onFellow={showFellow}
+                onProfile={showProfile}
                 onPlans={plans}
               />
             ) : (
@@ -445,6 +460,7 @@ function Play({ settings, change }: { settings: Settings; change: (s: Partial<Se
             send={send}
             onOpen={show}
             onFellow={showFellow}
+            onProfile={showProfile}
             onClose={shut}
           />
         )}
@@ -461,6 +477,7 @@ function Play({ settings, change }: { settings: Settings; change: (s: Partial<Se
             names={names}
             send={send}
             onOpen={show}
+            onProfile={showProfile}
             onBack={fellows}
           />
         )}
@@ -469,8 +486,22 @@ function Play({ settings, change }: { settings: Settings; change: (s: Partial<Se
             board={world.leaders}
             latest={world.events.at(-1)?.id ?? 0}
             send={send}
-            onOpen={show}
+            onProfile={showProfile}
             onClose={() => setPage('people')}
+          />
+        )}
+        {page === 'profile' && (
+          <ProfilePage
+            key={profile}
+            name={profile}
+            profile={world.profile}
+            changes={world.tiesChanged}
+            latest={world.events.at(-1)?.id ?? 0}
+            send={send}
+            onOpen={show}
+            onFellow={showFellow}
+            onLeaders={() => setPage('leaders')}
+            onBack={() => (setPage(before.page), setPerson(before.person))}
           />
         )}
         {page === 'asks' && <AsksPage asks={world.city!.asks} send={send} onOpen={show} onClose={shut} />}
@@ -550,6 +581,7 @@ function Play({ settings, change }: { settings: Settings; change: (s: Partial<Se
             onClose={shut}
             onTheme={() => setPage('theme')}
             onContent={() => setPage('content')}
+            onProfile={() => showProfile(world.handler)}
             onPlans={plans}
             onSignOut={() => (send({ t: 'signout' }), change({ token: '' }))}
           />
@@ -804,6 +836,7 @@ function SettingsPage({
   onClose,
   onTheme,
   onContent,
+  onProfile,
   onPlans,
   onSignOut,
 }: {
@@ -815,6 +848,7 @@ function SettingsPage({
   onClose: () => void
   onTheme: () => void
   onContent: () => void
+  onProfile: () => void
   onPlans: () => void
   onSignOut: () => void
 }) {
@@ -830,6 +864,9 @@ function SettingsPage({
           Sign out
         </Button>
       </div>
+      <Button icon="edit" className="wide" onClick={onProfile}>
+        Your profile
+      </Button>
       {trouble && <p className="problem">{trouble}</p>}
       <SignInMethods methods={world.methods} server={settings.server} dark={THEMES[settings.theme].dark} send={send} />
       {world.account && (

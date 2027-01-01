@@ -1,21 +1,22 @@
 import { STANDINGS, type FromClient, type LeaderPage, type LeaderView } from '@singularity/shared'
 import { useEffect, useRef, useState } from 'react'
-import { Face, Sheet, number } from './bits.tsx'
+import { Sheet, number } from './bits.tsx'
 import { Pager } from './finder.tsx'
+import { HandlerFace } from './HandlerFace.tsx'
 
 /** Handlers in order of how well the town thinks of their characters, a page at a time. */
 export function LeadersPage({
   board,
   latest,
   send,
-  onOpen,
+  onProfile,
   onClose,
 }: {
   board: LeaderPage | null
   /** The newest event, so the page is asked for again when something happens. */
   latest: number
   send: (m: FromClient) => void
-  onOpen: (id: string) => void
+  onProfile: (name: string) => void
   onClose: () => void
 }) {
   const [page, setPage] = useState(0)
@@ -49,7 +50,7 @@ export function LeadersPage({
         <>
           <ol className="list">
             {board.leaders.map((l) => (
-              <LeaderRow key={l.place} leader={l} onOpen={onOpen} />
+              <LeaderRow key={l.place} leader={l} onProfile={onProfile} />
             ))}
           </ol>
           <Pager finder={{ shown: board, turn }} />
@@ -59,19 +60,19 @@ export function LeadersPage({
   )
 }
 
-function LeaderRow({ leader: l, onOpen }: { leader: LeaderView; onOpen: (id: string) => void }) {
+function LeaderRow({ leader: l, onProfile }: { leader: LeaderView; onProfile: (name: string) => void }) {
   const others = l.living - 1
 
   return (
     <li className={`leader ${l.yours ? 'yours' : ''}`} value={l.place}>
-      <button type="button" className="person-row" onClick={() => onOpen(l.best.id)}>
+      <button type="button" className="person-row" onClick={() => onProfile(l.name)}>
         <b>{number(l.place)}</b>
-        <Face id={l.best.id} name={l.best.name} />
+        <HandlerFace name={l.name} picture={l.picture} />
         <span>
           <strong>{l.name}</strong>
           <span>{STANDINGS.find((s) => s.id === l.standing)!.name}</span>
           <small>
-            Watches over {l.best.name}
+            Watches over {l.best}
             {others > 0 && ` and ${others === 1 ? 'one other' : `${number(others)} others`}`}
           </small>
         </span>

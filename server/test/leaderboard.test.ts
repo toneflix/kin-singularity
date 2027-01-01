@@ -27,7 +27,7 @@ async function makeBoard(handlers: Record<string, number[]>) {
     })
   }
 
-  const board = new Leaderboard(game, new Accounts(store))
+  const board = new Leaderboard(game, new Accounts(store), store.profiles)
 
   return { game, page: (page: unknown = 0) => board.page(ME, page) }
 }
@@ -42,7 +42,7 @@ describe('the leaderboard', () => {
       [2, `Name of ${ME}`],
       [3, 'Name of many'],
     ])
-    expect(leaders[1]).toMatchObject({ yours: true, standing: 'ordinary', best: { id: `${ME}0` }, living: 3 })
+    expect(leaders[1]).toMatchObject({ yours: true, standing: 'ordinary', best: `${ME} 0`, living: 3 })
     expect({ yours, handlers }).toEqual({ yours: 2, handlers: 3 })
   })
 
@@ -74,7 +74,7 @@ describe('the leaderboard', () => {
     const { page } = await makeBoard({ other: [61.234] })
     const [leader] = (await page()).leaders
 
-    expect(Object.keys(leader!).sort()).toEqual(['best', 'living', 'name', 'place', 'standing', 'yours'])
+    expect(Object.keys(leader!).sort()).toEqual(['best', 'living', 'name', 'picture', 'place', 'standing', 'yours'])
     expect(JSON.stringify(leader)).not.toMatch(/61\.2|@/)
   })
 })

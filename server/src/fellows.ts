@@ -17,6 +17,7 @@ import {
 import { keyOf, nameOf } from './accounts.ts'
 import type { FellowStore, Known } from './fellowstore.ts'
 import type { Game } from './game.ts'
+import type { ProfileStore } from './profilestore.ts'
 import { sightOf } from './sight.ts'
 import { Sorry } from './sorry.ts'
 import { PAGE, type Store } from './store.ts'
@@ -32,11 +33,13 @@ export class Fellows {
   private readonly game: Game
   private readonly store: Store
   private readonly ties: FellowStore
+  private readonly profiles: ProfileStore
 
-  constructor(game: Game, store: Store, ties: FellowStore) {
+  constructor(game: Game, store: Store, ties: FellowStore, profiles: ProfileStore) {
     this.game = game
     this.store = store
     this.ties = ties
+    this.profiles = profiles
   }
 
   /** How many handlers are waiting for this one's answer. */
@@ -61,7 +64,7 @@ export class Fellows {
   async view(me: string, id: string): Promise<HandlerView | null> {
     const known = await this.ties.get(me, id)
 
-    return known && this.show(known)
+    return known && (await this.show([known]))[0]!
   }
 
   async list(me: string, asked: Partial<FellowQuery>): Promise<FellowPage> {
@@ -80,7 +83,7 @@ export class Fellows {
       list,
       search,
       after,
-      handlers: shown.map((k) => this.show(k)),
+      handlers: await this.show(shown),
       next: found.length > shown.length ? shown.at(-1)!.key : null,
     }
   }
@@ -134,12 +137,15 @@ export class Fellows {
     return known
   }
 
-  private show({ id, name, tie }: Known): HandlerView {
-    return {
+  private async show(handlers: Known[]): Promise<HandlerView[]> {
+    const pictures = await this.profiles.picturesOf(handlers.map((h) => h.id))
+
+    return handlers.map(({ id, name, tie }) => ({
       name,
+      picture: pictures.get(id) ?? null,
       tie,
       living: tie === 'fellow' ? this.game.city.living().flatMap((p) => (p.handler === id ? p.id : [])) : [],
-    }
+    }))
   }
 
   private say(name: string, act: TieAct) {

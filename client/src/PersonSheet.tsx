@@ -62,6 +62,7 @@ export function PersonBody({
   onAsks,
   watcher,
   onFellow,
+  onProfile,
   onPlans,
 }: {
   p: PersonDetail
@@ -82,6 +83,7 @@ export function PersonBody({
   /** Who watches over them, when it's somebody else. */
   watcher: HandlerView | null
   onFellow: (name: string) => void
+  onProfile: (name: string) => void
   onPlans: () => void
 }) {
   const theirs = p.kind === 'character' && p.alive && !p.yours && !p.free
@@ -124,7 +126,7 @@ export function PersonBody({
         ))}
       </div>
       {theirs && shown !== 'mind' && <AskForm key={`ask ${p.id}`} p={p} mine={mine} asks={asks} send={send} onAsks={onAsks} />}
-      {theirs && shown === 'life' && <Watcher name={p.name} watcher={watcher} send={send} onFellow={onFellow} />}
+      {theirs && shown === 'life' && <Watcher name={p.name} watcher={watcher} send={send} onFellow={onFellow} onProfile={onProfile} />}
       {shown === 'life' && <Life p={p} send={send} now={now} star={star} onStar={onStar} funds={funds} slots={slots} onPlans={onPlans} />}
       {shown === 'mind' && <Mind key={p.id} p={p} now={now} send={send} />}
       {shown === 'people' && <Bonds p={p} onOpen={onOpen} />}

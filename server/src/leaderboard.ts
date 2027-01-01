@@ -1,6 +1,7 @@
 import { LEADERS_PER_PAGE, STANDINGS, STANDING_AGE, type LeaderPage } from '@singularity/shared'
 import type { Accounts } from './accounts.ts'
 import type { Game } from './game.ts'
+import type { ProfileStore } from './profilestore.ts'
 import type { Person } from './world.ts'
 
 interface Tally {
@@ -17,10 +18,12 @@ interface Tally {
 export class Leaderboard {
   private readonly game: Game
   private readonly accounts: Accounts
+  private readonly profiles: ProfileStore
 
-  constructor(game: Game, accounts: Accounts) {
+  constructor(game: Game, accounts: Accounts, profiles: ProfileStore) {
     this.game = game
     this.accounts = accounts
+    this.profiles = profiles
   }
 
   async page(me: string, asked: unknown): Promise<LeaderPage> {
@@ -29,8 +32,8 @@ export class Leaderboard {
     const page = Math.min(pages - 1, Math.max(0, Math.trunc(Number(asked)) || 0))
     const start = page * LEADERS_PER_PAGE
     const shown = ranked.slice(start, start + LEADERS_PER_PAGE)
-    const names = await this.accounts.namesOf(shown.map((t) => t.handler))
-    const mine = ranked.findIndex((t) => t.handler === me)
+    const ids = shown.map((t) => t.handler)
+    const [names, pictures] = await Promise.all([this.accounts.namesOf(ids), this.profiles.picturesOf(ids)])
 
     return {
       page,
@@ -39,13 +42,25 @@ export class Leaderboard {
       leaders: shown.map((t, i) => ({
         place: start + i + 1,
         name: names.get(t.handler) ?? 'Someone',
+        picture: pictures.get(t.handler) ?? null,
         yours: t.handler === me,
         standing: STANDINGS[Math.round(t.steps / t.judged)]!.id,
-        best: { id: t.best!.id, name: t.best!.name },
+        best: t.best!.name,
         living: t.living,
       })),
-      yours: mine < 0 ? null : mine + 1,
+      yours: this.placeIn(ranked, me),
     }
+  }
+
+  /** Counted from 1, or null for someone without a place. */
+  placeOf(handler: string) {
+    return this.placeIn(this.ranked(), handler)
+  }
+
+  private placeIn(ranked: Tally[], handler: string) {
+    const at = ranked.findIndex((t) => t.handler === handler)
+
+    return at < 0 ? null : at + 1
   }
 
   /** Every handler with a character old enough to be judged, best first. */

@@ -1558,6 +1558,35 @@ ol.list {
   font: 800 20px Unbounded;
   text-transform: uppercase;
 }
+.handler-face {
+  object-fit: cover;
+}
+.handler-name {
+  border: 0;
+  background: none;
+  padding: 0;
+  font-weight: 900;
+  text-decoration: underline;
+}
+.profile {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+}
+.profile p {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.editor {
+  display: grid;
+  gap: 8px;
+}
+.editor textarea {
+  margin: 0;
+  font: inherit;
+  font-size: 16px;
+}
 .tie,
 .watched {
   display: flex;

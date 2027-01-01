@@ -10,8 +10,10 @@ export interface LeaderView {
   yours: boolean
   /** The step their characters are on, on average. */
   standing: StandingId
-  /** Their character with the best standing. */
-  best: { id: string; name: string }
+  /** The id of their picture. */
+  picture: string | null
+  /** The name of their character with the best standing. */
+  best: string
   /** How many living characters they watch over. */
   living: number
 }

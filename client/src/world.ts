@@ -12,6 +12,7 @@ import {
   type FromClient,
   type FromServer,
   type Gaze,
+  type HandlerProfile,
   type HandlerView,
   type HomeView,
   type IndoorsView,
@@ -54,6 +55,8 @@ export interface World {
   /** The fellow this handler last looked at. */
   fellow: FellowLife | null
   leaders: LeaderPage | null
+  /** The handler whose profile this one last looked at. */
+  profile: HandlerProfile | null
   /** How many handlers are waiting for an answer. */
   requests: number
   /** Goes up when something has changed between this handler and another. */
@@ -98,6 +101,7 @@ const EMPTY: World = {
   fellows: {},
   fellow: null,
   leaders: null,
+  profile: null,
   requests: 0,
   tiesChanged: 0,
   homes: null,
@@ -324,6 +328,8 @@ export function useWorld(server: string, token: string) {
             return setWorld((w) => ({ ...w, fellow: withOlder(w.fellow, m.life) }))
           case 'leaders':
             return setWorld((w) => ({ ...w, leaders: m.board }))
+          case 'profile':
+            return setWorld((w) => ({ ...w, profile: m.profile }))
           case 'homes':
             return setWorld((w) => ({ ...w, homes: m.homes }))
           case 'indoors':

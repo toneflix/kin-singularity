@@ -27,7 +27,7 @@ async function open(names: string[] = ['Kofi', 'Mina']) {
   await add(ME, 'Legacy')
   for (const name of names) await add(`id-${name}`, name)
 
-  const fellows = new Fellows(game, store, accounts.fellows)
+  const fellows = new Fellows(game, store, accounts.fellows, accounts.profiles)
   const list = async (who: string, list: FellowList, search = '', after = '') =>
     fellows.list(who, { list, search, after })
   const namesIn = async (...a: Parameters<typeof list>) => (await list(...a)).handlers.map((h) => h.name)

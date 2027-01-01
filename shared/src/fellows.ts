@@ -16,6 +16,8 @@ export type Tie = 'none' | 'asked' | 'asking' | 'fellow'
 
 export interface HandlerView {
   name: string
+  /** The id of their picture. */
+  picture: string | null
   tie: Tie
   /** The ids of the living characters they watch over. Empty unless they're a fellow. */
   living: string[]
