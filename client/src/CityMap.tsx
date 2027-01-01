@@ -11,7 +11,7 @@ import {
   type Weather,
 } from '@singularity/shared'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Streets } from './city/Streets.tsx'
+import { Streets, still } from './city/Streets.tsx'
 import { Told } from './Told.tsx'
 import { Face } from './bits.tsx'
 import { Icon } from './icons.tsx'
@@ -215,7 +215,7 @@ export function CityMap({
                   {isWet(weather) && !isCovered(place) && p.wearing.umbrella && (
                     <Umbrella colour={p.wearing.umbrella.colour} size={62} />
                   )}
-                  {p.riding && <VehiclePicture {...p.riding} size={42} />}
+                  {p.riding && !p.asleep && still() && <VehiclePicture {...p.riding} size={42} />}
                   <b>{p.name}</b>
                   {p.low && !p.asleep && <em>!</em>}
                   {p.asleep && <em className="zz">z</em>}

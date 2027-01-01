@@ -5,7 +5,8 @@ import { Painter, type Look } from './Painter.ts'
 import { Pictures } from './Pictures.ts'
 import { StreetLife } from './StreetLife.ts'
 
-const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches
+/** Whether someone has asked for less movement, so nobody's shown on the streets. */
+export const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 
 /** How far above the ground someone's name goes, in metres. */
 const OVERHEAD = 2.6
@@ -64,11 +65,11 @@ export function Streets({
       painter?.draw(life.current!, view, sharp, night, weather)
 
       for (const [id, label] of labels.current) {
-        const mover = life.current!.travellers.get(id)
+        const journey = life.current!.journeys.get(id)
 
-        if (!mover) continue
+        if (!journey) continue
 
-        const on = pictured(mover.at, OVERHEAD)
+        const on = pictured(journey.now.at, OVERHEAD)
 
         label.style.transform = `translate(${view.x + on.x * view.zoom}px,${view.y + on.y * view.zoom}px)`
       }

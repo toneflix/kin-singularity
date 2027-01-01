@@ -12,11 +12,13 @@ import {
   type PersonGlance,
   type PlaceId,
   type Riding,
+  type Bay,
+  type Parks,
   type Point,
   type Weather,
 } from '@singularity/shared'
 import { dressed, stranger } from './dress.ts'
-import { Mover } from './movers.ts'
+import { Boarding, Hailing, Mover, Parked, type Stage } from './movers.ts'
 import type { Act, Dressed } from './Pictures.ts'
 
 /** The longest anyone takes to cross the city, in seconds. */
@@ -72,22 +74,81 @@ const riderAct = (vehicle: string): Act | null =>
 
 const pick = <T>(from: readonly T[]) => from[Math.floor(Math.random() * from.length)]!
 
+/** How long something stays at the kerb once its rider has gone on without it, in seconds. */
+const LEFT = 600
+
+/** How fast people walk when there's no hurry. */
+const STROLL = 1.9
+
+/** What people go out to sea in when they don't have a boat. */
+const ROWING: Riding = { model: 'motorboat', colour: 'white' }
+
+/** Which way something points when it gets to the end of its route. */
+function ending(way: readonly Point[]): Point {
+  const [a, b] = [way.at(-2)!, way.at(-1)!]
+
+  return { x: Math.sign(b.x - a.x) || 1, z: 0 }
+}
+
+const parksAs = (vehicle: string): Parks =>
+  /boat/.test(vehicle) ? 'boat' : /bicycle|scooter/.test(vehicle) ? 'bike' : 'car'
+
+const isBaby = (p: PersonGlance) => stageOf(p.age).id === 'baby'
+
+/** The taxi belongs to its driver. Anyone else in it is a passenger. */
+const isPassenger = (p: PersonGlance, ride: Riding) => ride.model === 'taxi' && !/taxi/.test(p.job)
+
 interface Known {
   place: PlaceId
   riding: Riding | null
 }
 
+/** A change of place that still has to be shown. */
+interface Trip {
+  p: PersonGlance
+  from: Known
+  babies: PersonGlance[]
+}
+
+interface Leg {
+  seconds: number
+  make: (hurry: number) => Stage
+  /** What happens once it's over. */
+  then?: () => unknown
+}
+
+/** Someone's way from one place to another, one part at a time. */
+interface Journey {
+  to: PlaceId
+  now: Stage
+  leg: Leg
+  next: Leg[]
+  /** How many times faster than usual they go, so it doesn't take all day. */
+  hurry: number
+  /** Where they'll park. */
+  end: Point | null
+  /** Nothing but walking, so it can change direction at any moment. */
+  walking: boolean
+}
+
 /** Everyone and everything on the move: characters on their way, passers-by, traffic, boats and the tram. */
 export class StreetLife {
-  readonly travellers = new Map<string, Mover>()
+  readonly journeys = new Map<string, Journey>()
+  /** What characters have left at the kerb or at a pier, by who left it. */
+  readonly parked = new Map<string, Parked>()
   readonly passersBy: Mover[] = []
   readonly traffic: Mover[] = []
   boats: Mover[] = []
   crawlers = new Map<string, Mover>()
   tram = 0
   private started = false
+  private gone: Parked[] = []
+  /** Taxis on their way to or from someone. */
+  private taxis: Mover[] = []
   private readonly streets = new Streets()
   private readonly known = new Map<string, Known>()
+  /** Trips that start once the one before is over. */
+  private readonly waiting = new Map<string, Trip>()
   /** Babies being carried, and who has them. */
   private readonly carried = new Map<string, string>()
   private clock = Math.random() * 60
@@ -96,28 +157,42 @@ export class StreetLife {
     this.boats = SAILING.map(({ vehicle, loop }) => this.sailing(vehicle, loop))
   }
 
+  /** Everyone and everything that's moving along. */
+  get movers(): Mover[] {
+    const travelling = [...this.journeys.values()].flatMap(({ now }) => (now instanceof Mover ? [now] : []))
+
+    return [...this.passersBy, ...this.traffic, ...this.taxis, ...this.boats, ...this.crawlers.values(), ...travelling]
+  }
+
+  get boarding(): Boarding[] {
+    return [...this.journeys.values()].flatMap(({ now }) => (now instanceof Boarding ? [now] : []))
+  }
+
+  get hailing(): Hailing[] {
+    return [...this.journeys.values()].flatMap(({ now }) => (now instanceof Hailing ? [now] : []))
+  }
+
+  get standing(): Parked[] {
+    return [...this.parked.values(), ...this.gone]
+  }
+
   /** Sends off anyone whose place has changed since the last time. */
   update(people: readonly PersonGlance[], still: boolean) {
-    const left: { p: PersonGlance; from: Known }[] = []
+    const left: Omit<Trip, 'babies'>[] = []
 
     for (const p of people) {
       const before = this.known.get(p.id)
 
       this.known.set(p.id, { place: p.place, riding: p.riding })
-      if (!p.alive) this.travellers.delete(p.id)
-      else if (before && before.place !== p.place && !still) left.push({ p, from: before })
+      if (!p.alive) this.forget(p.id)
+      else if (!before || (still && before.place !== p.place)) this.settle(p)
+      else if (before.place !== p.place) left.push({ p, from: before })
     }
-
-    const isBaby = (p: PersonGlance) => stageOf(p.age).id === 'baby'
 
     for (const { p, from } of left.filter((l) => !isBaby(l.p))) {
       const along = left.filter((l) => isBaby(l.p) && l.from.place === from.place && l.p.place === p.place)
 
-      this.send(
-        p,
-        from,
-        along.filter((l) => !this.carried.has(l.p.id)).map((l) => l.p),
-      )
+      this.send({ p, from, babies: along.filter((l) => !this.carried.has(l.p.id)).map((l) => l.p) })
     }
 
     this.crawl(people.filter((p) => p.alive && !p.asleep && p.place === 'beach' && isBaby(p)))
@@ -128,29 +203,54 @@ export class StreetLife {
     this.clock += seconds
     this.tram = tramAt(this.clock)
 
-    let arrived = false
-
-    for (const [id, mover] of this.travellers) {
-      this.advance(mover, seconds)
-      if (!mover.done) continue
-
-      this.travellers.delete(id)
-      arrived = true
-    }
-
-    if (arrived) this.tell()
+    for (const [id, journey] of this.journeys) this.carryOn(id, journey, seconds)
 
     const busy = this.business(time, weather)
 
     this.fill(this.passersBy, Math.round(26 * busy), () => this.passerBy())
     this.fill(this.traffic, Math.round(13 * busy), () => this.driver())
     this.started = true
-    for (const mover of [...this.passersBy, ...this.traffic]) this.advance(mover, seconds)
+    for (const mover of [...this.passersBy, ...this.traffic, ...this.taxis]) this.advance(mover, seconds)
 
     for (const mover of [...this.boats, ...this.crawlers.values()]) {
       mover.step(seconds)
       if (mover.done) mover.gone = 0
     }
+
+    for (const parked of this.standing) parked.step(seconds)
+    this.clear()
+
+    this.taxis = this.taxis.filter((t) => !t.done)
+    this.gone = this.gone.filter((p) => !p.gone)
+  }
+
+  private carryOn(id: string, journey: Journey, seconds: number) {
+    const { now } = journey
+
+    if (now instanceof Mover) this.advance(now, seconds)
+    else now.step(seconds)
+
+    if (!now.done) return
+
+    journey.leg.then?.()
+
+    const next = journey.next.shift()
+
+    if (next) {
+      journey.leg = next
+      journey.now = next.make(journey.hurry)
+
+      return
+    }
+
+    this.journeys.delete(id)
+
+    const trip = this.waiting.get(id)
+
+    this.waiting.delete(id)
+    if (trip && trip.p.place !== journey.to) this.send({ ...trip, from: { ...trip.from, place: journey.to } })
+
+    this.tell()
   }
 
   /** How full the streets are, from 0 to 1. */
@@ -174,6 +274,8 @@ export class StreetLife {
   }
 
   private advance(mover: Mover, seconds: number) {
+    if (mover.vehicle && !mover.afloat) mover.lean(this.room(mover), seconds)
+
     if (mover.afloat || !this.blocked(mover)) {
       mover.waited = 0
 
@@ -182,7 +284,23 @@ export class StreetLife {
 
     mover.age += seconds
     mover.waited += seconds
-    if (mover.waited > 4) mover.step(seconds)
+    if (mover.waited > 6) mover.step(seconds)
+  }
+
+  /** How far to pull out to get past whatever's parked along this side of the road. */
+  private room({ at, heading }: Mover) {
+    if (heading.x > -0.9) return 0
+
+    const near = [...this.standing, ...this.movers.filter((m) => m.leaving)].some(
+      (p) =>
+        p.at.z < at.z &&
+        at.z - p.at.z < 3 &&
+        at.x - p.at.x < 11 &&
+        at.x - p.at.x > -5 &&
+        /runabout|tourer|taxi/.test(p.vehicle ?? ''),
+    )
+
+    return near ? 1.5 : 0
   }
 
   /** Whether the tram, a car or someone crossing is in the way. */
@@ -196,39 +314,227 @@ export class StreetLife {
 
     if (!mover.vehicle) return false
 
-    const others = [...this.traffic, ...this.travellers.values(), ...this.passersBy]
+    const others: (Mover | Boarding)[] = [...this.movers, ...this.boarding]
     const long = /bicycle|scooter/.test(mover.vehicle) ? 3.5 : 6
 
     return others.some((o) => {
-      if (o === mover || o.afloat) return false
+      if (o === mover || (o instanceof Mover && o.afloat)) return false
+
+      const driven = o instanceof Mover && o.vehicle
 
       const [dx, dz] = [o.at.x - at.x, o.at.z - at.z]
+      const coming = driven && !o.leaving && dx * o.heading.x < 3
+
+      if (mover.leaving && coming && Math.hypot(dx, dz) < 10 && Math.abs(dz) < 4) return true
+
       const front = dx * heading.x + dz * heading.z
       const aside = Math.abs(dx * heading.z - dz * heading.x)
 
-      return front > 0.2 && front < (o.vehicle ? long + 1.5 : long) && aside < 1.5
+      return front > 0.2 && front < (driven ? long + 1.5 : long) && aside < 1.5
     })
   }
 
-  private send(p: PersonGlance, from: Known, babies: PersonGlance[]) {
-    const afloat = p.place === 'sea' || from.place === 'sea'
-    const riding = from.place === 'sea' ? (from.riding ?? p.riding) : p.riding
-    const ride = afloat ? (riding ?? { model: 'motorboat', colour: 'white' }) : riding
-    const vehicle = ride && `${ride.model}-${ride.colour}`
-    const now = this.travellers.get(p.id)
-    const start = now && now.afloat === afloat && !!now.vehicle === !!vehicle ? now.at : DOORS[from.place]
-    const walk = new Walk(this.streets.between(start, DOORS[p.place], afloat ? 'water' : vehicle ? 'road' : 'foot'))
+  private send(trip: Trip) {
+    const { p, from, babies } = trip
+    const ride = this.rideFor(p, from)
+    const now = this.journeys.get(p.id)
 
-    if (walk.length < 1) return void this.travellers.delete(p.id)
+    for (const baby of babies) this.carried.set(baby.id, p.id)
 
-    const usual = ride ? SPEEDS[ride.model] : 1.9
-    const speed = Math.max(usual, walk.length / LONGEST)
-    const baby = ride ? undefined : babies[0]
-    const act: Act = ride ? (riderAct(ride.model) ?? 'sit') : baby ? 'carry' : speed > 3 ? 'run' : 'walk'
-    const who = baby ? this.holding(dressed(p), baby) : dressed(p)
+    if (now && (ride || !now.walking)) return void this.waiting.set(p.id, trip)
 
-    this.travellers.set(p.id, new Mover(walk, speed, who, act, vehicle))
-    for (const b of babies) this.carried.set(b.id, p.id)
+    const who = babies[0] ? this.holding(dressed(p), babies[0]) : dressed(p)
+    const walk = () => [this.onFoot(this.streets.between(now?.now.at ?? DOORS[from.place], DOORS[p.place]), who)]
+    const { legs, end } = ride ? this.riding(p, from.place, ride, who) : { legs: walk(), end: null }
+    const hurry = Math.max(1, legs.reduce((sum, leg) => sum + leg.seconds, 0) / LONGEST)
+    const [first, ...next] = legs
+
+    this.journeys.set(p.id, { to: p.place, now: first!.make(hurry), leg: first!, next, hurry, end, walking: !ride })
+  }
+
+  private rideFor(p: PersonGlance, from: Known): Riding | null {
+    if (from.place === 'sea') return from.riding ?? ROWING
+
+    return p.riding ?? (p.place === 'sea' ? ROWING : null)
+  }
+
+  /** Walking to a vehicle, getting in, riding, parking, getting out and walking on. */
+  private riding(p: PersonGlance, from: PlaceId, ride: Riding, who: Dressed): { legs: Leg[]; end: Bay } {
+    const { streets } = this
+    const vehicle = `${ride.model}-${ride.colour}`
+    const rider = dressed(p)
+    const passenger = isPassenger(p, ride)
+    const key = this.keyOf(p.id, passenger ? 'taxi' : parksAs(vehicle))
+    const start = passenger ? this.called(from, vehicle) : this.fetched(key, from, vehicle)
+    const end = streets.bay(p.place, parksAs(vehicle), [...this.taken(), start.bay])
+    const way = parksAs(vehicle) === 'boat' ? streets.sail(start.bay, end) : streets.ride(start.bay, end)
+    const speed = SPEEDS[ride.model]
+
+    end.heading = ending(way)
+
+    const parked = new Parked(end, vehicle, false)
+    const legs: Leg[] = []
+
+    start.small = parked.small = rider.body === 'child'
+
+    if (from !== 'sea') {
+      legs.push(this.onFoot(this.toward(DOORS[from], start), who, { vanishes: false }))
+      if (passenger) legs.push(this.waitingFor(key, start, who))
+
+      legs.push({ seconds: 2, make: () => new Boarding(rider, start, false) })
+    }
+
+    legs.push({
+      seconds: new Walk(way).length / speed,
+      make: (hurry) => {
+        this.parked.delete(key)
+
+        return this.onRoad(way, speed * hurry, rider, vehicle)
+      },
+      then: () => this.parked.set(key, parked),
+    })
+
+    if (p.place === 'sea') {
+      parked.who = rider
+
+      return { legs, end }
+    }
+
+    legs.push({
+      seconds: 2,
+      make: () => new Boarding(rider, parked, true),
+      then: () => passenger && this.driveOff(key, parked),
+    })
+    legs.push(this.onFoot(this.toward(DOORS[p.place], parked).reverse(), who, { appears: false }))
+
+    return { legs, end }
+  }
+
+  /** From a door to where someone gets into something. */
+  private toward(door: Point, { beside: { at, round } }: Parked): Point[] {
+    return [...this.streets.between(door, round[0] ?? at), ...round.slice(1), ...(round.length ? [at] : [])]
+  }
+
+  private onFoot(way: Point[], who: Dressed, { appears = true, vanishes = true } = {}): Leg {
+    const walk = new Walk(way)
+    const carrying = who.layers.some((l) => l.name === 'bundle')
+
+    return {
+      seconds: walk.length / STROLL,
+      make: (hurry) => {
+        const speed = STROLL * hurry
+        const mover = new Mover(walk, speed, who, carrying ? 'carry' : speed > 3 ? 'run' : 'walk')
+
+        return Object.assign(mover, { appears, vanishes })
+      },
+    }
+  }
+
+  private onRoad(way: Point[], speed: number, rider: Dressed | null, vehicle: string) {
+    const mover = new Mover(new Walk(way), speed, rider, riderAct(vehicle) ?? 'sit', vehicle)
+
+    return Object.assign(mover, { appears: false, vanishes: false, parks: true })
+  }
+
+  /** A taxi that will stop outside. */
+  private called(from: PlaceId, vehicle: string) {
+    const bay = this.streets.bay(from, 'car', this.taken())
+
+    bay.heading = ending(this.streets.arrive(bay))
+
+    return new Parked(bay, vehicle, false)
+  }
+
+  private waitingFor(key: string, start: Parked, who: Dressed): Leg {
+    return {
+      seconds: 10,
+      make: () => {
+        const taxi = this.onRoad(this.streets.arrive(start.bay), SPEEDS.taxi * 1.4, null, start.vehicle)
+
+        this.taxis.push(taxi)
+
+        return new Hailing(who, start.beside.round[0]!, taxi)
+      },
+      then: () => this.parked.set(key, start),
+    }
+  }
+
+  private driveOff(key: string, { bay, vehicle }: Parked) {
+    this.parked.delete(key)
+    this.taxis.push(this.onRoad(this.streets.leave(bay), SPEEDS.taxi, null, vehicle))
+  }
+
+  /** Whatever someone parked last time, or the same thing at the nearest kerb if that's too far to walk. */
+  private fetched(key: string, from: PlaceId, vehicle: string) {
+    const known = this.parked.get(key)
+
+    if (known?.vehicle === vehicle && (from === 'sea' || gap(known.at, DOORS[from]) < 90)) return known
+
+    this.retire(key)
+
+    const parked = new Parked(this.streets.bay(from, parksAs(vehicle), this.taken()), vehicle, true)
+
+    this.parked.set(key, parked)
+
+    return parked
+  }
+
+  /** Puts someone straight where they are, with whatever they came in. */
+  private settle(p: PersonGlance) {
+    const ride = p.riding ?? (p.place === 'sea' ? ROWING : null)
+
+    this.journeys.delete(p.id)
+    this.waiting.delete(p.id)
+    if (!ride || isPassenger(p, ride)) return
+
+    const vehicle = `${ride.model}-${ride.colour}`
+    const key = this.keyOf(p.id, parksAs(vehicle))
+
+    this.parked.delete(key)
+
+    const parked = new Parked(this.streets.bay(p.place, parksAs(vehicle), this.taken()), vehicle, false)
+
+    parked.small = stageOf(p.age).id === 'child'
+    if (p.place === 'sea') parked.who = dressed(p)
+
+    this.parked.set(key, parked)
+  }
+
+  private forget(id: string) {
+    this.journeys.delete(id)
+    this.waiting.delete(id)
+    for (const parks of ['car', 'bike', 'boat', 'taxi'] as const) this.retire(this.keyOf(id, parks))
+  }
+
+  /** Takes away what's been left behind for a long time. */
+  private clear() {
+    for (const [id, { riding }] of this.known) {
+      if (riding || this.journeys.has(id)) continue
+
+      for (const parks of ['car', 'bike', 'boat'] as const) {
+        const key = this.keyOf(id, parks)
+        const parked = this.parked.get(key)
+
+        if (parked && !parked.who && parked.age > LEFT) this.retire(key)
+      }
+    }
+  }
+
+  private retire(key: string) {
+    const parked = this.parked.get(key)
+
+    if (!parked) return
+
+    parked.leave()
+    this.parked.delete(key)
+    this.gone.push(parked)
+  }
+
+  private keyOf = (id: string, parks: Parks | 'taxi') => `${id} ${parks}`
+
+  /** Every spot where something's parked, or about to be. */
+  private taken(): Point[] {
+    return [...this.standing.map((p) => p.at), ...[...this.journeys.values()].flatMap(({ end }) => (end ? [end] : []))]
   }
 
   private holding = (who: Dressed, baby: PersonGlance): Dressed => ({
@@ -267,7 +573,7 @@ export class StreetLife {
     const speed = SPEEDS[vehicle.split('-')[0] as Riding['model']] * (0.8 + Math.random() * 0.2)
     const mover = new Mover(new Walk(this.streets.drive()), speed, this.rider(), riderAct(vehicle) ?? 'sit', vehicle)
 
-    mover.passing = true
+    mover.appears = mover.vanishes = false
 
     return mover
   }
@@ -302,8 +608,8 @@ export class StreetLife {
   }
 
   private tell() {
-    for (const [baby, by] of this.carried) if (!this.travellers.has(by)) this.carried.delete(baby)
+    for (const [baby, by] of this.carried) if (!this.journeys.has(by)) this.carried.delete(baby)
 
-    this.changed(new Set([...this.travellers.keys(), ...this.carried.keys()]))
+    this.changed(new Set([...this.journeys.keys(), ...this.carried.keys()]))
   }
 }
