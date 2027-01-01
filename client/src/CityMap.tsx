@@ -272,7 +272,7 @@ export function CityMap({
                 ))}
               </div>
               {left > 0 && (
-                <button type="button" className={`more ${here.length ? 'under' : ''}`} onClick={() => onCrowd(place)}>
+                <button type="button" className={`more ${here.length || (!near && shown.has(place)) ? 'under' : ''}`} onClick={() => onCrowd(place)}>
                   {near && shown.has(place) ? `and ${number(left)} more` : `${capital(PLACES[place].name)}, ${number(left)}`}
                 </button>
               )}
