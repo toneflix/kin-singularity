@@ -117,6 +117,31 @@ Someone who signs in with Google or Kweela gets into the account that already ha
 
 If you give the server your own domain, set `PUBLIC_URL` to it and change both redirect URIs to match.
 
+## 7. Make yourself an admin
+
+1. Create your account in the game first.
+2. On Railway, add `FIRST_ADMIN` with your handler name, and let the server restart. Its log says `Your Name is an admin.`
+3. In the game, open **Settings**, then **Open admin**. The address is your client’s address with `/admin` at the end.
+4. Remove `FIRST_ADMIN` again. You can make other people admins from **Handlers**.
+
+A role is a set of things someone can do. Handler and Admin are built in, Manager and Support are there to start you off, and you can add your own under **Roles**. Nobody can give out a permission they don’t have themselves.
+
+## 8. Sell plans with Paddle
+
+A new world starts with three plans: Free, Household and Family. Check their prices under **Plans** in the admin area before you sell any. Without Paddle, people can see the plans but can’t buy one, and admins can still give them out for free.
+
+Start with a [sandbox account](https://sandbox-vendors.paddle.com), which takes no real money. In Paddle:
+
+1. Under **Developer tools**, **Authentication**, create an API key that can read and write transactions and subscriptions, and write customer portal sessions. This is `PADDLE_API_KEY`.
+2. On the same page, create a client-side token. This is `PADDLE_CLIENT_TOKEN`.
+3. Under **Developer tools**, **Notifications**, add a webhook to `https://your-server.up.railway.app/paddle/webhook`. Choose every `subscription` event, `transaction.completed`, `adjustment.created` and `adjustment.updated`. Its secret key is `PADDLE_WEBHOOK_SECRET`.
+4. Under **Checkout settings**, set the default payment link to your client’s address. The checkout won’t open without it.
+5. Add the three variables on Railway. The log says `Paddle takes test payments only.`
+
+Buy a plan with one of [Paddle’s test cards](https://developer.paddle.com/concepts/payment-methods/credit-debit-card) and check that it shows up under **Payments**. To take real money, do the same in your live account, where Paddle has to approve your website first, and swap all three variables.
+
+You don’t need to add anything to Paddle’s catalogue, because the game sends the name and price with each sale. If you change a price, people who already pay keep the old one until they switch.
+
 ## All the settings
 
 | Variable | Default | What it does |
@@ -134,10 +159,11 @@ If you give the server your own domain, set `PUBLIC_URL` to it and change both r
 | `KWEELA_API_URL` | `https://staging.kweela.com` | The address in Kweela’s own guide. Change it if theirs does. |
 | `KWEELA_ASK_EMAIL` | `true` | Whether to ask Kweela for people’s email addresses. |
 | `PUBLIC_URL` | your Railway address | Where Google and Kweela send people back to. |
-| `HANDLER_CHARACTER_LIMIT` | `3` | How many living characters one handler can watch over at once. |
-| `AI_FULL_PROVIDER`, `AI_FULL_MODEL` | Cloudflare's free model | Characters. |
+| `FIRST_ADMIN` | none | The name of a handler to make an admin when the server starts. |
+| `PADDLE_API_KEY`, `PADDLE_CLIENT_TOKEN`, `PADDLE_WEBHOOK_SECRET` | none | Selling plans. Set all three or none. |
+| `AI_FULL_PROVIDER`, `AI_FULL_MODEL` | Cloudflare's free model | Characters on a plan with full minds. |
 | `AI_REFLECTION_PROVIDER`, `AI_REFLECTION_MODEL` | same as full | Their yearly look back. |
-| `AI_BASIC_PROVIDER`, `AI_BASIC_MODEL` | Cloudflare's free model | Smart NPCs. |
+| `AI_BASIC_PROVIDER`, `AI_BASIC_MODEL` | Cloudflare's free model | Smart NPCs, and characters on a plan with basic minds. |
 | `AI_DAILY_NEURONS`, `AI_DAILY_CALLS` | `9000`, `1500` | Where the server stops for the day. |
 | `AI_ALLOW_PAID`, `ANTHROPIC_API_KEY` | off | The Claude API. It has no free tier, so it stays off unless `AI_ALLOW_PAID` is `true`. |
 
@@ -149,6 +175,7 @@ If you give the server your own domain, set `PUBLIC_URL` to it and change both r
 - **Starting again.** Change `WORLD_ID`. The old world stays in the database, and accounts work in both.
 - **Accounts.** They’re in the same database as the world, in `handlers`, `handler_sessions` and `handler_identities`. Passwords, recovery codes and sign-ins are only stored scrambled, so you can’t look them up for anyone. People with an email address can reset their password. Without one, someone who loses both their password and their recovery code can’t get back in. People stay signed in for 30 days after their last visit.
 - **Updating from a version without accounts.** Everyone in the world stays. Characters made before then have nobody watching over them, so sign up and take yours on again.
+- **Updating from a version without plans.** Everyone starts on Free, which lets them watch over one character. Anyone who already has more keeps them, but can’t add another until they’re on a bigger plan.
 - **Backups.** Everything is in Postgres. Switch on backups for the database in Railway. If the server crashes without warning, you lose 15 seconds at most.
 - **Going back.** Pick an earlier deployment in Railway or Cloudflare and redeploy it.
 
@@ -172,5 +199,7 @@ Put HTTPS in front of it (Caddy is the easiest), because a page on HTTPS can onl
 | `"world":"waiting"` for more than a minute | Another server is still running this world, or the database can't be reached. The log says which. |
 | "We couldn’t send you an email" | The log says why. It’s usually a sender address the service hasn’t confirmed, or SMTP being blocked. |
 | Google or Kweela says the redirect is wrong | The redirect URI there has to match your server’s address exactly. |
+| The checkout says "Something went wrong" | Paddle has no default payment link yet, or hasn’t approved your website. |
+| Someone has paid but their plan hasn’t changed | Look at the webhook’s log in Paddle. If it shows errors, check the address and `PADDLE_WEBHOOK_SECRET`. Paddle sends it again by itself. |
 | "AI is off" | The two Cloudflare variables are missing on the server. |
 | "The free allowance is resting" | It's used up, or Cloudflare asked us to slow down. The log says until when. |

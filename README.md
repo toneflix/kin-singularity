@@ -42,7 +42,9 @@ npx tsx server/src/week.ts 30 --all --seed=7   # 30 days, every event, a differe
 - **The city springs surprises.** About every day and a half something happens that nobody planned, such as a storm, a fire or a lost purse, and someone has to make a hard choice. The Brewing tab in Story shows what could come to a head next.
 - **It never needs AI to keep going.** If the free allowance runs out, everyone follows simple rules until it's back.
 - **Handsels are never made or lost.** Every payment moves money from one account to another, and the tests check the total. All handsels in this prototype are game-only.
-- **Everyone who plays has their own account.** A handler signs up with an email address and a password, or with Google or Kweela, and one account can use all three. Worlds without email give out recovery codes instead. Each has their own purse of 5,000 handsels, taken from a shared pot while it lasts, and can watch over three characters at once.
+- **Everyone who plays has their own account.** A handler signs up with an email address and a password, or with Google or Kweela, and one account can use all three. Worlds without email give out recovery codes instead. Each has their own purse of 5,000 handsels, taken from a shared pot while it lasts.
+- **Plans decide how many characters someone can watch over, and how well those characters think.** Admins create the plans, with discounts for paying longer at once, and Paddle takes the payments.
+- **Admins get their own area.** It has an overview, handlers, plans, payments and roles. Each role is a set of permissions, and people only see what theirs allows.
 - **What’s on a character’s mind is private.** Only their own handler sees their thoughts, secrets and money, or can whisper to them. `PERSONALITY.MD` is for their handler and that handler’s Fellow Watchers. Everyone else sees what the town sees. The first ten characters have nobody until a handler takes them on.
 - **It’s a game for adults, and you choose how much of that you see.** Nothing is blocked to begin with, though anything about self-harm or abuse waits behind a tap. In Settings, each handler can turn violence, swearing, slurs between tribes, and self-harm and abuse down or off. Everyone lives through the same events, and only the words on your screen change. The word lists are in `shared/src/content.ts`. Show people’s words and memories in the client with `<Told>`, and they follow these choices.
 - **Once a year** (one real day at normal speed) characters reflect, and one or two lines of their `PERSONALITY.MD` may change. Core and locked lines never do. You can undo anything.
@@ -78,4 +80,4 @@ npm run build
 
 ## Not here yet
 
-3D, empty lots to build on, wells and mines, the other two cities, and anything to do with real money.
+Empty lots to build on, wells and mines, the other two cities, and handsels you can buy with real money or cash out.
