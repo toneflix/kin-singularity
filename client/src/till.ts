@@ -46,7 +46,7 @@ class Till {
         currency,
         payment_options: 'card',
         customer: { email },
-        customizations: { title: 'Kin Singularity', description: about, logo: `${location.origin}/art/faces/ada.webp` },
+        customizations: { title: 'Kin Singularity', description: about, logo: `${location.origin}/apple-touch-icon.png` },
         meta: { app },
         callback: () => {
           checkout.close()
