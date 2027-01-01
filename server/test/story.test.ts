@@ -5,7 +5,7 @@ import { newCity } from '../src/seed.ts'
 import { Simulation } from '../src/sim.ts'
 import { bankOf, cashOf, savingsOf, type DilemmaTrigger, type Person } from '../src/world.ts'
 import { Views } from '../src/views.ts'
-import { CLOUD, makeGame, play, reply } from './fake.ts'
+import { CLOUD, ME, makeGame, makeMine, play, reply } from './fake.ts'
 
 function setUp() {
   const city = newCity('t')
@@ -151,11 +151,11 @@ describe('a city worth watching', () => {
     expect(old.state.secrets!.length).toBeGreaterThan(5)
   })
   it('shows a handler what their own people hide, and never an NPC’s secret', () => {
-    const g = makeGame()
+    const g = makeMine(['ada'])
     const views = new Views(g, g.cfg)
 
-    expect(views.detail(g.w.people.ada!).secrets[0]).toMatchObject({ knownBy: [], out: false })
-    expect(views.detail(g.w.people.bram!).secrets).toEqual([])
-    expect(JSON.stringify(views.everyone())).not.toContain('letters')
+    expect(views.detail(g.w.people.ada!, ME).secrets[0]).toMatchObject({ knownBy: [], out: false })
+    expect(views.detail(g.w.people.bram!, ME).secrets).toEqual([])
+    expect(JSON.stringify(views.seenBy(ME, views.snapshot()).people)).not.toContain('letters')
   })
 })

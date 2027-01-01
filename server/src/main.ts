@@ -1,8 +1,13 @@
+import { Accounts } from './accounts.ts'
+import { openAccountStore, type AccountStore } from './accountstore.ts'
 import { AiGateway } from './ai.ts'
 import { readConfig, type Config } from './config.ts'
+import { Doorway } from './doorway.ts'
 import { Game } from './game.ts'
+import { openMailer } from './mailer.ts'
 import { newCity } from './seed.ts'
 import { GameServer } from './server.ts'
+import { openServices } from './services.ts'
 import { openStore, type Store } from './store.ts'
 import { City } from './world.ts'
 
@@ -15,6 +20,7 @@ class Host {
   private readonly cfg: Config
   private readonly server: GameServer
   private readonly store: Store
+  private readonly accounts: AccountStore
   private game: Game | null = null
   private timers: NodeJS.Timeout[] = []
   private saving: Promise<void> = Promise.resolve()
@@ -25,6 +31,7 @@ class Host {
     this.cfg = cfg
     this.server = new GameServer(cfg)
     this.store = openStore(cfg)
+    this.accounts = openAccountStore(cfg)
   }
 
   async start() {
@@ -32,12 +39,13 @@ class Host {
     console.log(`Singularity Never is listening on port ${this.cfg.port}.`)
 
     await this.store.take()
+    await this.accounts.open()
 
     const saved = await this.store.load()
     const city = saved ? new City(saved) : newCity(this.cfg.worldId)
 
     this.game = new Game(city, this.cfg, new AiGateway(this.cfg))
-    this.server.start(this.game, this.store)
+    this.server.start(this.game, this.store, this.door())
     this.describe()
     this.run(this.game)
   }
@@ -53,6 +61,7 @@ class Host {
       await this.saving
       if (this.game) await this.store.save(this.game.city)
       await this.store.close()
+      await this.accounts.close()
       console.log('Saved. Goodbye.')
       process.exit(0)
     } catch (e) {
@@ -61,8 +70,18 @@ class Host {
     }
   }
 
+  private door() {
+    const { accessCode, allowedOrigins, mail, publicUrl } = this.cfg
+
+    return new Accounts(this.accounts, {
+      accessCode,
+      mailer: openMailer(mail),
+      doorway: new Doorway(openServices(this.cfg), publicUrl, allowedOrigins),
+    })
+  }
+
   private describe() {
-    const { databaseUrl, dataDir, full, speed } = this.cfg
+    const { databaseUrl, dataDir, full, mail, speed } = this.cfg
 
     if (!databaseUrl) console.log(`No DATABASE_URL, so the world is saved in the "${dataDir}" folder.`)
     console.log(
@@ -70,6 +89,7 @@ class Host {
         ? 'AI is off, so everyone follows simple rules.'
         : `Characters think with ${full.model}.`,
     )
+    console.log(mail ? `Emails go through ${mail.provider}.` : 'Email is off, so people get recovery codes instead.')
     console.log(speed ? `The world runs at ${speed} times normal speed.` : 'The world is paused.')
   }
 

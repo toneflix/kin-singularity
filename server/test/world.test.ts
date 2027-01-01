@@ -5,7 +5,7 @@ import { Decisions, spark } from '../src/moments.ts'
 import { newCity } from '../src/seed.ts'
 import { CHILDRENS_HOME, Simulation } from '../src/sim.ts'
 import { bankOf, warm } from '../src/world.ts'
-import { makeGame, play } from './fake.ts'
+import { ME, makeGame, makeMine, play } from './fake.ts'
 
 function setUp() {
   const city = newCity('t')
@@ -172,10 +172,10 @@ describe('children left alone', () => {
 
 describe('what a handler can do', () => {
   it('sends money to adults only, from their own purse', () => {
-    const g = makeGame()
+    const g = makeMine(['ada', 'sami', 'mei'])
     const before = g.city.moneyOf('ada')
 
-    expect(g.gift('ada', 100)).toContain('old refund')
+    expect(g.gift(ME, 'ada', 100)).toContain('old refund')
     expect(g.city.moneyOf('ada')).toBe(before + 100)
 
     for (const [id, n] of [
@@ -188,48 +188,48 @@ describe('what a handler can do', () => {
       ['ada', 1.5],
       ['ada', 5001],
     ] as const)
-      expect(() => g.gift(id, n)).toThrow(Sorry)
+      expect(() => g.gift(ME, id, n)).toThrow(Sorry)
 
     expect(g.city.totalSupply()).toBe(g.w.supply)
   })
   it('allows three whispers a real day, whatever the speed', () => {
     let now = Date.UTC(2027, 0, 5, 12)
-    const g = makeGame({ WORLD_SPEED: '60' }, { now: () => now })
+    const g = makeMine(['ada', 'sami', 'mei'], { WORLD_SPEED: '60' }, { now: () => now })
 
-    for (let i = 0; i < 3; i++) g.whisper('ada', `Look up ${i}`)
+    for (let i = 0; i < 3; i++) g.whisper(ME, 'ada', `Look up ${i}`)
 
     g.advance(DAY * 2)
-    expect(() => g.whisper('ada', 'again')).toThrow(/tomorrow/)
+    expect(() => g.whisper(ME, 'ada', 'again')).toThrow(/tomorrow/)
     now += 86_400_000
     g.w.people.ada!.waiting = []
-    expect(g.whisper('ada', 'again')).toBeTruthy()
-    expect(() => g.whisper('ada', 'x'.repeat(141))).toThrow(Sorry)
+    expect(g.whisper(ME, 'ada', 'again')).toBeTruthy()
+    expect(() => g.whisper(ME, 'ada', 'x'.repeat(141))).toThrow(Sorry)
   })
   it('cleans up text the database couldn’t store', () => {
-    const g = makeGame()
+    const g = makeMine(['ada', 'sami', 'mei'])
     const md = toMarkdown('Ada', g.w.people.ada!.personality!)
 
-    g.editPersonality('ada', md.replace('Keep Sami in school.', 'Broken \u0000 half \ud83d emoji'))
-    g.whisper('ada', `${'x'.repeat(100)}\ud83d`)
+    g.editPersonality(ME, 'ada', md.replace('Keep Sami in school.', 'Broken \u0000 half \ud83d emoji'))
+    g.whisper(ME, 'ada', `${'x'.repeat(100)}\ud83d`)
     expect(JSON.stringify(g.w)).not.toMatch(/\\u0000|\\ud83d/)
   })
   it('saves PERSONALITY.MD, explains mistakes, and can undo', () => {
-    const g = makeGame()
+    const g = makeMine(['ada', 'sami', 'mei'])
     const p = g.w.people.ada!
     const md = toMarkdown('Ada', p.personality!)
 
-    expect(g.editPersonality('ada', md)).toContain('Nothing')
-    g.editPersonality('ada', md.replace('Keep Sami in school.', 'Buy the corner shop. (locked)'))
+    expect(g.editPersonality(ME, 'ada', md)).toContain('Nothing')
+    g.editPersonality(ME, 'ada', md.replace('Keep Sami in school.', 'Buy the corner shop. (locked)'))
     expect(p.personality!.sections.goals.at(-1)).toMatchObject({ text: 'Buy the corner shop.', locked: true })
-    expect(() => g.editPersonality('ada', '# Ada\n\n## Secrets\n- x')).toThrow(/isn’t a section/)
-    expect(() => g.editPersonality('ada', '# Ada\n\n## Traits\n- x')).toThrow(/Core/)
+    expect(() => g.editPersonality(ME, 'ada', '# Ada\n\n## Secrets\n- x')).toThrow(/isn’t a section/)
+    expect(() => g.editPersonality(ME, 'ada', '# Ada\n\n## Traits\n- x')).toThrow(/Core/)
 
     const [removed, added] = p.personality!.changes.slice(-2)
 
-    g.undo('ada', added!.id)
-    g.undo('ada', removed!.id)
+    g.undo(ME, 'ada', added!.id)
+    g.undo(ME, 'ada', removed!.id)
     expect(p.personality!.sections.goals.map((l) => l.text)).toContain('Keep Sami in school.')
     expect(p.personality!.sections.goals.map((l) => l.text)).not.toContain('Buy the corner shop.')
-    expect(() => g.undo('ada', added!.id)).toThrow(/already/)
+    expect(() => g.undo(ME, 'ada', added!.id)).toThrow(/already/)
   })
 })

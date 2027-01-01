@@ -2,6 +2,7 @@ export const THEMES = {
   sky: {
     name: 'Candy Sky',
     about: 'Bright and breezy',
+    dark: true,
     colours: {
       bg: '#bfe8ff',
       tx: '#0b2f66',
@@ -27,6 +28,7 @@ export const THEMES = {
   sunset: {
     name: 'Sunset Arcade',
     about: 'Warm evening',
+    dark: true,
     colours: {
       bg: '#25091f',
       tx: '#fff4ea',
@@ -52,6 +54,7 @@ export const THEMES = {
   party: {
     name: 'Block Party',
     about: 'Loud comic',
+    dark: false,
     colours: {
       bg: '#ffd60a',
       tx: '#15112b',
@@ -77,6 +80,7 @@ export const THEMES = {
   night: {
     name: 'Electric Night',
     about: 'City after dark',
+    dark: true,
     colours: {
       bg: '#0a0d3a',
       tx: '#eef3ff',
