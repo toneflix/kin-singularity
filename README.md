@@ -51,6 +51,7 @@ npx tsx server/src/week.ts 30 --all --seed=7   # 30 days, every event, a differe
 - **A baby can have a hidden trust fund.** Whoever takes them in may find out about it. It opens when they turn 18.
 - **Everyone has a wardrobe.** You pick what someone arrives in. After that they get dressed from what they own, suit it to work or someone special, and buy new things with their own money.
 - **People notice clothes, if they're the type.** Outgoing, ambitious or bold people pay attention. Whether they pay a compliment, tease or turn nasty depends on their taste and how kind they are. It changes how close two people are, and how often someone wears that thing again.
+- **Homes are rented or bought.** There are 36 in Saltmere, from a studio to a four-floor house. People move when they can do better, save up for a front door of their own, and buy more to rent out. Landlords set the rent, within limits. They can be patient or ask for the keys back. Owners pay the city tax, and what they own goes to family or someone close when they die. The city keeps a few cheap homes that are never sold.
 - **Everyone has a standing in town,** from looked down on to looked up to. Being liked counts most, then work, money and how well someone dresses. It moves slowly, and it shapes votes, loans, who gets picked for a job, and first impressions with people who care about status. Children under 13 aren't judged.
 
 ## Checks
@@ -63,4 +64,4 @@ npm run build
 
 ## Not here yet
 
-Asking another handler to agree to a family tie, 3D, property, vehicles, wells and mines, the other two cities, and anything to do with real money.
+Asking another handler to agree to a family tie, 3D, empty lots to build on, vehicles, wells and mines, the other two cities, and anything to do with real money.

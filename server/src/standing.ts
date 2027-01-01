@@ -4,6 +4,8 @@ import { JOBS } from './jobs.ts'
 
 import { clamp, hasMind, type City, type Person } from './world.ts'
 
+import type { Homes } from './homes.ts'
+
 import type { Wardrobe } from './wardrobe.ts'
 
 /** How far someone's standing moves each day towards what their life deserves. */
@@ -12,13 +14,14 @@ const PACE = 0.2
 /** A new step only counts once someone is this far past the edge of it. */
 const MARGIN = 2
 
-type Part = 'people' | 'work' | 'money' | 'rent' | 'clothes'
+type Part = 'people' | 'work' | 'money' | 'rent' | 'home' | 'clothes'
 
 const REASONS: Record<Part, [good: string, bad: string]> = {
   people: ['Well liked', 'Not well liked'],
   work: ['Steady work', 'Out of work'],
   money: ['Doing well for money', 'Short of money'],
   rent: ['', 'Behind on rent'],
+  home: ['Owns their own home', 'Lives in a shared room'],
   clothes: ['Dresses well', 'Scruffy lately'],
 }
 
@@ -27,6 +30,7 @@ const NEWS: Record<Part, [good: string, bad: string]> = {
   work: ['Good work gets noticed.', 'People have noticed they’re out of work.'],
   money: ['They’re doing well for themselves.', 'Everyone can see money’s tight.'],
   rent: ['They’ve caught up on the rent.', 'Word’s got round about the rent.'],
+  home: ['They’ve got a place of their own.', 'Word’s got round that they live in a shared room.'],
   clothes: ['They’ve been looking sharp lately.', 'They’ve looked a bit scruffy lately.'],
 }
 
@@ -50,10 +54,12 @@ const OF_THEM: Record<StandingId, string> = {
 export class Standing {
   private readonly city: City
   private readonly wardrobe: Wardrobe
+  private readonly homes: Homes
 
-  constructor(city: City, wardrobe: Wardrobe) {
+  constructor(city: City, wardrobe: Wardrobe, homes: Homes) {
     this.city = city
     this.wardrobe = wardrobe
+    this.homes = homes
   }
 
   /** Children aren't judged, and everyone else starts in the middle. */
@@ -75,6 +81,7 @@ export class Standing {
       work: mayor + (job ? clamp((job.wage - 75) / 5, 0, 7) : !adult ? 0 : this.city.ageOf(p) >= 65 ? 4 : -6),
       money: adult ? clamp((Math.log10(1 + this.city.moneyOf(p.id)) - 2.7) * 8, -6, 8) : 0,
       rent: p.overdueRent ? -8 : 0,
+      home: adult ? this.homes.pride(p) : 0,
       clothes: clamp(smart, -12, 12),
     }
   }

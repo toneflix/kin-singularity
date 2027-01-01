@@ -1,10 +1,10 @@
 import {
-  PLACES,
   PLAIN_LOOK,
   WHISPERS_PER_DAY,
   awarenessStage,
   type Brewing,
   type CityGlance,
+  type HomeView,
   type NeedName,
   type PersonDetail,
   type PersonGlance,
@@ -131,7 +131,14 @@ export class Views {
   detail(p: Person, handler: string): PersonDetail {
     const all = this.everything(p, p.handler === handler)
 
-    return all.yours ? all : { ...all, ...PRIVATE, relationships: all.relationships.map(fromOutside) }
+    if (all.yours) return all
+
+    return {
+      ...all,
+      ...PRIVATE,
+      living: { ...all.living, overdue: 0 },
+      relationships: all.relationships.map(fromOutside),
+    }
   }
 
   private everything(p: Person, yours: boolean): PersonDetail {
@@ -154,7 +161,8 @@ export class Views {
       },
       bank: this.city.balance(bankOf(p.id)),
       cash: this.city.balance(cashOf(p.id)),
-      home: PLACES[p.home].name,
+      home: this.game.simulation.homes.addressOf(p),
+      living: this.game.simulation.homes.living(p),
       mind: mind === 'none' || this.cfg[mind].provider === 'none' ? 'none' : mind,
       awareness: awarenessStage(p.awareness),
       thought: p.thought,
@@ -204,6 +212,12 @@ export class Views {
         .filter((s) => !s.out)
         .map((s) => ({ id: s.id, about: s.owner, text: s.theirs })),
     }
+  }
+
+  homes(): HomeView[] {
+    const { homes } = this.game.simulation
+
+    return homes.all().map((h) => homes.view(h))
   }
 
   private cityNow(): Snapshot['city'] {

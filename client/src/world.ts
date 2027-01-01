@@ -2,6 +2,7 @@ import type {
   CityGlance,
   FromClient,
   FromServer,
+  HomeView,
   Methods,
   PersonDetail,
   PersonGlance,
@@ -20,6 +21,7 @@ export interface World {
   city: CityGlance | null
   events: StoryEvent[]
   person: PersonDetail | null
+  homes: HomeView[] | null
   /** The character who has just been created. */
   born: string | null
   /** The ways this handler can sign in, once they've asked. */
@@ -37,6 +39,7 @@ const EMPTY: World = {
   city: null,
   events: [],
   person: null,
+  homes: null,
   born: null,
   methods: null,
   beginning: false,
@@ -125,6 +128,8 @@ export function useWorld(server: string, token: string) {
             }))
           case 'person':
             return setWorld((w) => (m.person.id === opened.current ? { ...w, person: m.person } : w))
+          case 'homes':
+            return setWorld((w) => ({ ...w, homes: m.homes }))
           case 'older':
             return setWorld((w) => {
               const first = w.events[0]?.id ?? Infinity

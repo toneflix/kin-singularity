@@ -334,7 +334,7 @@ export class Arrivals {
     const [elder, younger] = FAMILY_WORDS[as]
 
     p.guardian = guardian.id
-    p.home = guardian.home
+    this.simulation.homes.join(p, guardian)
     this.know(p, guardian, elder[guardian.pronoun], 85)
     this.know(guardian, p, younger[p.pronoun], 85)
     this.city.remember(guardian, `${p.name} came to live with me.`, 9, [p.id], 'Someone needs me now.')
@@ -375,7 +375,8 @@ export class Arrivals {
     } else {
       const young = !this.city.isAdult(p)
 
-      if (young && this.city.ageOf(p) < 13) p.home = 'station'
+      if (!young) this.simulation.homes.settleIn(p)
+      else if (this.city.ageOf(p) < 13) p.home = 'station'
       this.simulation.start(p, 'idle', 'Looking around with a bag in one hand', 'station', 60)
       this.city.remember(p, 'I got off the train in Saltmere. I can’t remember anywhere before it.', 8)
       this.city.tell(

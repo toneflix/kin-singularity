@@ -80,12 +80,14 @@ describe('two handlers in one world', () => {
 
     g.greet(YOU)
     g.city.remember(ada, 'Something only Ada knows', 9, ['tomas'])
+    ada.overdueRent = 70
 
     const [mine, theirs] = [views.detail(ada, ME), views.detail(ada, YOU)]
 
-    expect(mine).toMatchObject({ yours: true, bank: g.city.balance('bank:ada') })
+    expect(mine).toMatchObject({ yours: true, bank: g.city.balance('bank:ada'), living: { overdue: 70 } })
     expect(JSON.stringify(mine)).toContain('Something only Ada knows')
     expect(theirs).toMatchObject({ yours: false, bank: 0, cash: 0, memories: [], personality: null, secrets: [] })
+    expect(theirs.living).toEqual({ ...mine.living, overdue: 0 })
     expect(JSON.stringify(theirs)).not.toContain('Something only Ada knows')
   })
   it('keeps another handler’s business out of Brewing', () => {

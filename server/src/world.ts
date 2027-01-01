@@ -2,6 +2,7 @@ import type {
   Clue,
   Debt,
   EventKind,
+  Home,
   Kind,
   Look,
   Memory,
@@ -105,7 +106,7 @@ export interface Secret {
 }
 
 export interface Aim {
-  kind: 'save' | 'mayor' | 'job' | 'bond'
+  kind: 'save' | 'home' | 'mayor' | 'job' | 'bond'
   text: string
   /** Handsels to save, or the closeness to reach. */
   target: number
@@ -139,7 +140,11 @@ export interface Person {
   /** When they came to the city. */
   arrived: number
   alive: boolean
+  /** The part of town they sleep in. */
   home: PlaceId
+  /** The home they live in, by id. Empty for a shared room, the children's home or nowhere. */
+  address?: string | null
+  movedAt?: number
   job: JobId | null
   guardian: string | null
   place: PlaceId
@@ -207,6 +212,7 @@ export interface World {
   accounts: Record<string, number>
   supply: number
   debts: Debt[]
+  homes?: Home[]
   secrets?: Secret[]
   /** The surprises that have happened lately, newest last. */
   surprises?: string[]
