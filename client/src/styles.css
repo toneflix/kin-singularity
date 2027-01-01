@@ -617,14 +617,14 @@ main {
   animation: pop 0.18s ease-out;
   margin: 0 -10px;
 }
-.wheel path {
+.wheel > svg path {
   fill: var(--panel);
   stroke: var(--line);
   stroke-width: 4;
   stroke-linejoin: round;
   cursor: pointer;
 }
-.wheel path.on {
+.wheel > svg path.on {
   fill: var(--pri);
 }
 .wheel > button {
