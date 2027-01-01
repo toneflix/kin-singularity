@@ -21,7 +21,7 @@ import type { Town } from './town/builder.worker.ts'
 import { tallAt, type Ground } from './town/ground.ts'
 import type { Block } from './town/Kit.ts'
 import { WATER } from './town/shape.ts'
-import { Troupe } from './Troupe.ts'
+import { FILES, Troupe } from './Troupe.ts'
 
 /** Further than this many metres, windows lose their frames and roofs their tiles. */
 const DETAILED = 110
@@ -42,6 +42,20 @@ const SOFTEST = 0.8
 const CHEST = 1.5
 const SIGHT_STEP = 0.8
 const TALLEST = 64
+
+/** The town and every file of figures. */
+const PARTS = 1 + FILES.length
+
+/** How many pictures to draw with everything in place before anyone sees them. */
+const REHEARSALS = 2
+
+/** What the city says while it's getting ready. */
+export interface Opening {
+  /** How much has arrived, from 0 to 1. */
+  progress: (share: number) => void
+  ready: () => void
+  failed: () => void
+}
 
 /** What the city looks like at the moment. */
 export interface Moment {
@@ -84,6 +98,8 @@ export class City {
   private pace = { spent: 0, frames: 0 }
   private over = false
   private settled = false
+  private arrived = 0
+  private rehearsed = 0
 
   constructor(
     private readonly canvas: HTMLCanvasElement,
@@ -91,7 +107,7 @@ export class City {
     private readonly now: () => Moment,
     private readonly still: boolean,
     start: PlaceId,
-    ready: () => void,
+    private readonly opening: Opening,
   ) {
     const at = pinOf(start)
     const roomy = !matchMedia('(pointer: coarse)').matches
@@ -109,15 +125,19 @@ export class City {
     this.builder = new Worker(new URL('./town/builder.worker.ts', import.meta.url), { type: 'module' })
     this.builder.onmessage = ({ data }: MessageEvent<Town>) => {
       this.raise(data)
-      ready()
+      this.arrive()
     }
+    this.builder.onerror = opening.failed
 
-    void Troupe.gather(this.scene, this.moverShades).then((troupe) => {
-      if (this.over) return troupe.dispose()
+    Troupe.gather(this.scene, this.moverShades, () => this.arrive()).then(
+      (troupe) => {
+        if (this.over) return troupe.dispose()
 
-      this.troupe = troupe
-      this.cast()
-    })
+        this.troupe = troupe
+        this.cast()
+      },
+      () => this.over || opening.failed(),
+    )
 
     canvas.addEventListener('webglcontextrestored', () => this.shadeCity())
     this.frame = requestAnimationFrame(this.draw)
@@ -174,6 +194,10 @@ export class City {
     for (const { mesh } of this.parts) mesh.geometry.dispose()
 
     this.pen.dispose()
+  }
+
+  private arrive() {
+    if (!this.over) this.opening.progress(++this.arrived / PARTS)
   }
 
   private cast() {
@@ -255,6 +279,7 @@ export class City {
 
     this.after()
     this.keepPace(spent)
+    if (this.ground && this.troupe && ++this.rehearsed === REHEARSALS) this.opening.ready()
   }
 
   private size() {

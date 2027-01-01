@@ -35,7 +35,7 @@ const UNKNOWN: Ways = { email: false, code: false, services: [] }
 const EMPTY = { name: '', email: '', password: '', code: '', recovery: '', digits: '', adult: false }
 
 /** The night view of the city that everything before the game sits on. */
-function Night({ children }: { children: ReactNode }) {
+export function Night({ children }: { children: ReactNode }) {
   return (
     <main className="gate">
       <img src="/art/saltmere-night.webp" alt="" />

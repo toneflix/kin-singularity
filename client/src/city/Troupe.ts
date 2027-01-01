@@ -25,6 +25,7 @@ const DRAUGHT = 0.2
 const CLOSE = 42
 
 const BODIES: Body[] = ['soft', 'strong', 'child', 'baby']
+export const FILES = ['vehicles', ...BODIES]
 
 /** Something on the stage, and whether it still belongs there. */
 interface Turn<T> {
@@ -66,8 +67,16 @@ export class Troupe {
     this.enter(this.tram)
   }
 
-  static async gather(scene: Scene, shades: Scene) {
-    const [vehicles, ...people] = await Promise.all(['vehicles', ...BODIES].map((name) => Figure.load(name)))
+  /** Loads everyone's figures, and calls `arrived` after each one. */
+  static async gather(scene: Scene, shades: Scene, arrived: () => void) {
+    const load = async (name: string) => {
+      const figure = await Figure.load(name)
+
+      arrived()
+
+      return figure
+    }
+    const [vehicles, ...people] = await Promise.all(FILES.map(load))
     const figures = Object.fromEntries(BODIES.map((body, i) => [body, people[i]!])) as Record<Body, Figure>
 
     return new Troupe(scene, shades, figures, new Garage(vehicles!))
