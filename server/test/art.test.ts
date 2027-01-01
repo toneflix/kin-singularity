@@ -1,4 +1,14 @@
-import { CLOTHES, FURNITURE, LOOKS, SHELLS, VEHICLES, furnitureOf, garmentOf, type FurnitureId, type Slot } from '@singularity/shared'
+import {
+  CLOTHES,
+  FURNITURE,
+  LOOKS,
+  SHELLS,
+  VEHICLES,
+  furnitureOf,
+  garmentOf,
+  type FurnitureId,
+  type Slot,
+} from '@singularity/shared'
 import { existsSync } from 'node:fs'
 import { expect, it } from 'vitest'
 
@@ -47,7 +57,30 @@ it('knows the name and price of everything in the shop', () => {
 })
 
 it('has a picture of every vehicle in every colour', () => {
-  const names = Object.entries(VEHICLES).flatMap(([model, { colours }]) => colours.map((c) => `../vehicles/${model}-${c}`))
+  const names = Object.entries(VEHICLES).flatMap(([model, { colours }]) =>
+    colours.map((c) => `../vehicles/${model}-${c}`),
+  )
 
   expect(missing(names)).toEqual([])
+})
+
+it('has everyone, and everything they wear, from every side of the street', () => {
+  const worn = (['top', 'bottom', 'jacket', 'hat', 'bag'] as const).flatMap(named)
+  const hair = LOOKS.hair.filter((h) => h !== 'none').map((h) => `hair-${h}`)
+  const parts = [...worn, ...hair, ...LOOKS.skin.map((s) => `skin-${s}`), 'shoes-trainers', 'shoes-boots', 'scarf']
+  const sheets = { child: ['walk', 'ride'], soft: ['walk', 'ride', 'carry'], strong: ['walk', 'ride', 'carry'] }
+  const grown = Object.entries(sheets).flatMap(([body, all]) =>
+    all.flatMap((sheet) => parts.map((part) => `${body}/${sheet}-${part}`)),
+  )
+  const babies = [...LOOKS.skin.map((s) => `skin-${s}`), 'romper', 'hair-fuzz'].map((part) => `baby/crawl-${part}`)
+
+  expect(missing([...grown, ...babies].map((name) => `../street/${name}`))).toEqual([])
+})
+
+it('has every vehicle from every side of the street', () => {
+  const names = Object.entries(VEHICLES).flatMap(([model, { colours }]) =>
+    colours.map((c) => `../street/${model}-${c}`),
+  )
+
+  expect(missing([...names, '../street/tram'])).toEqual([])
 })
