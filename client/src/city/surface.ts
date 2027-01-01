@@ -17,6 +17,9 @@ import { GROUND } from './town/ground.ts'
 /** Where the sun is. At night the moon takes its place. */
 export const SUN = new Vector3(-0.7, 1.1, 0.75).normalize()
 
+/** How far from the camera rings from raindrops still show, in metres. */
+const RINGS = 55
+
 const nothing = new DataTexture(new Uint8Array([255, 0, 0, 255]), 1, 1)
 
 nothing.needsUpdate = true
@@ -94,12 +97,46 @@ const LIGHT = /* glsl */ `
   }
 
   vec3 sunColour() {
-    vec3 day = mix(vec3(3.05, 2.62, 2.2), vec3(1.05, 1.08, 1.12), cloud) * (1.0 + hot * 0.12);
+    vec3 day = mix(vec3(3.05, 2.62, 2.2), vec3(1.05, 1.08, 1.12) * (1.0 - 0.62 * wet), cloud) * (1.0 + hot * 0.12);
     float dusk = night * (1.0 - night) * 4.0;
 
     day *= mix(vec3(1.0), vec3(1.05, 0.66, 0.42), dusk * (1.0 - cloud)) * (1.0 - 0.25 * wet);
 
     return mix(day, vec3(0.11, 0.14, 0.23) * (1.0 - cloud * 0.6), night);
+  }
+
+  float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+
+  float noise(vec2 p) {
+    vec2 i = floor(p), f = fract(p);
+
+    f = f * f * (3.0 - 2.0 * f);
+
+    return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
+  }
+
+  /** Where rain gathers in puddles, from 0 to 1. */
+  float pools(vec2 p) { return smoothstep(0.66, 0.71, noise(p * 0.38) * 0.75 + noise(p * 1.3) * 0.25); }
+
+  /** Which way rings from raindrops tip a wet surface. Each patch gets a drop of its own, again and again. */
+  vec2 rings(vec2 p) {
+    vec2 tip = vec2(0.0);
+
+    for (int i = 0; i < 2; i++) {
+      vec2 q = p * (i == 0 ? 2.9 : 4.3) + float(i) * 17.3;
+      vec2 patch_ = floor(q);
+      float luck = fract(sin(dot(patch_, vec2(127.1, 311.7))) * 43758.5453);
+      float round_ = clock * (1.1 + luck * 0.5) + luck * 9.0;
+      float age = fract(round_);
+      vec2 spot = vec2(0.5) + 0.28 * sin(vec2(1.0, 2.3) * (floor(round_) * 12.9 + luck * 78.0));
+      vec2 away = fract(q) - spot;
+      float far = length(away);
+      float ring = (far - age * 0.42) * 26.0;
+
+      tip += away / max(far, 0.01) * sin(ring) * exp(-ring * ring * 0.12) * (1.0 - age) * (1.0 - smoothstep(0.34, 0.5, max(abs(fract(q.x) - 0.5), abs(fract(q.y) - 0.5))));
+    }
+
+    return tip;
   }
 
   vec3 shone(vec3 base, vec3 where, vec3 normal, float shine, vec3 glow) {
@@ -110,25 +147,38 @@ const LIGHT = /* glsl */ `
     vec3 toEye = normalize(cameraPosition - where);
 
     base = mix(base, vec3(0.82, 0.87, 0.95), snow * smoothstep(0.45, 0.8, normal.y) * (1.0 - step(where.y, -2.0)));
-    base *= 1.0 - 0.28 * wet * smoothstep(0.5, 0.9, normal.y);
+
+    float pool = wet > 0.05 && where.y > -0.5 && where.y < 0.7 ? wet * pools(where.xz) * smoothstep(0.98, 1.0, normal.y) * smoothstep(0.35, 0.75, open) : 0.0;
+
+    base *= 1.0 - wet * (0.34 * smoothstep(0.5, 0.9, normal.y) + 0.2 * pool);
 
     float facing = max(dot(normal, sunWay), 0.0);
     vec3 sky = mix(mix(vec3(0.62, 0.78, 0.92), vec3(0.70, 0.74, 0.80), cloud), mix(vec3(0.085, 0.098, 0.165), vec3(0.075, 0.08, 0.115), cloud), night);
     vec3 bounce = mix(vec3(0.60, 0.52, 0.42), vec3(0.085, 0.072, 0.075), night);
-    vec3 light = mix(bounce, sky, normal.y * 0.5 + 0.5) * open * (1.0 - 0.2 * wet) + flash * vec3(0.9, 1.0, 1.3);
+    vec3 light = mix(bounce, sky, normal.y * 0.5 + 0.5) * open * (1.0 + 0.12 * wet) + flash * vec3(0.9, 1.0, 1.3);
 
     if (facing > 0.0) light += sunColour() * facing * sunlit(where, normal);
 
     light += vec3(2.5, 1.55, 0.78) * near.g * here * smoothstep(0.0, 0.5, night) * exp(-max(where.y, 0.0) * 0.13) * (0.55 + 0.45 * normal.y);
 
     vec3 colour = base * light;
-    float polish = max(shine, wet * 0.45 * smoothstep(0.9, 1.0, normal.y));
+    float polish = max(shine, smoothstep(0.9, 1.0, normal.y) * (wet * 0.5 + pool * 0.45));
+
+    #ifndef BENDS
+    if (wet > 0.05 && normal.y > 0.9) {
+      float close = 1.0 - smoothstep(${(RINGS / 3).toFixed(1)}, ${RINGS.toFixed(1)}, length(cameraPosition - where));
+      vec2 tip = close > 0.0 ? rings(where.xz) * close * wet * smoothstep(0.35, 0.75, open) : vec2(0.0);
+
+      normal = normalize(normal + vec3(tip.x, 0.0, tip.y) * (0.25 + 0.3 * pool));
+      colour += light * (0.07 + 0.07 * pool) * max(tip.x - tip.y, 0.0);
+    }
+    #endif
 
     if (polish > 0.01) {
       float edge = pow(1.0 - max(dot(normal, toEye), 0.0), 4.0);
       vec3 back = reflect(-toEye, normal);
 
-      colour = mix(colour, skyColour(back), polish * (0.10 + 0.75 * edge));
+      colour = mix(colour, skyColour(back), polish * (0.10 + 0.3 * pool + 0.75 * edge));
       colour += sunColour() * pow(max(dot(back, sunWay), 0.0), 60.0) * polish * 0.6 * (1.0 - cloud);
     }
 
@@ -266,18 +316,6 @@ const SHORE = /* glsl */ `
   }
 `
 
-const WAVES = /* glsl */ `
-  float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-
-  float noise(vec2 p) {
-    vec2 i = floor(p), f = fract(p);
-
-    f = f * f * (3.0 - 2.0 * f);
-
-    return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
-  }
-`
-
 /** The sea, with waves that roll up to the beach. */
 export function water() {
   const made = new ShaderMaterial({
@@ -292,7 +330,6 @@ export function water() {
     fragmentShader: /* glsl */ `
       ${LIGHT}
       ${SHORE}
-      ${WAVES}
 
       varying vec3 where;
 
@@ -363,7 +400,6 @@ export function heavens() {
     `,
     fragmentShader: /* glsl */ `
       ${LIGHT}
-      ${WAVES}
 
       varying vec3 way;
 
