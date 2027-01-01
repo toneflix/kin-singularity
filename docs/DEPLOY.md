@@ -17,11 +17,11 @@ Do the server first, because the client needs its address. You'll need this repo
    | --- | --- |
    | `RAILWAY_DOCKERFILE_PATH` | `server/Dockerfile` |
    | `DATABASE_URL` | `${{Postgres.DATABASE_URL}}` |
-   | `ACCESS_CODE` | A code of your own, at least 8 characters. People need it to create an account, so only share it with people you’d like to play with. |
+   | `ACCESS_CODE` | Optional. A code of your own, at least 8 characters, that people need to create an account. Leave it out and anyone can sign up and share your AI allowance. |
    | `RAILWAY_DEPLOYMENT_DRAINING_SECONDS` | `15`, so the old server has time to save before it stops |
    | `WORLD_SPEED` | `1` for normal, or `12`, `24` or `60` while you're testing |
 
-   `Postgres` has to match the database's name in your project. The server won't start in production without `ACCESS_CODE`.
+   `Postgres` has to match the database's name in your project.
 
 4. In **Settings**:
    - Leave **Root Directory** empty. The build needs the whole repository.
@@ -47,7 +47,7 @@ The settings are in [`client/wrangler.jsonc`](../client/wrangler.jsonc), so Clou
    | Deploy command | `npx wrangler deploy --config client/wrangler.jsonc` |
 
 3. Under **Build variables**, add `VITE_SERVER_URL` with your Railway address, such as `https://your-server.up.railway.app`. This is a build variable, not a secret: anyone can see it in the page. Whenever you change it, build again.
-4. Deploy, then open the address Cloudflare gives you and create your account, using your access code.
+4. Deploy, then open the address Cloudflare gives you and create your account. If you set an access code, you’ll need it here.
 5. Cloudflare can also build other branches. Either switch that off under **Settings**, **Build**, or set that command to `npx wrangler preview --config client/wrangler.jsonc`.
 
 To deploy from your own computer instead:
@@ -122,7 +122,7 @@ If you give the server your own domain, set `PUBLIC_URL` to it and change both r
 | Variable | Default | What it does |
 | --- | --- | --- |
 | `WORLD_SPEED` | `1` | `0` pauses time. `1` is a day every two hours and a year every real day. Goes up to `120`. Daily whispers and the AI allowance always use real days. |
-| `ACCESS_CODE` | none | Needed in production. People need it once, to create an account. Changing it doesn’t sign anyone out. |
+| `ACCESS_CODE` | none | Optional. When it’s set, people need it once, to create an account. Without it, anyone can sign up. At least 8 characters in production. Changing it doesn’t sign anyone out. |
 | `ALLOWED_ORIGINS` | anyone | Which websites may connect. |
 | `DATABASE_URL` | none | Postgres. Without it, the world is saved in a file in `DATA_DIR`. |
 | `WORLD_ID` | `saltmere` | Which world in the database to run. A new name starts a new world. |
@@ -158,7 +158,7 @@ The server is an ordinary container, so it runs anywhere Docker does:
 
 ```sh
 docker build -f server/Dockerfile -t singularity-server .
-docker run -p 8787:8787 -e ACCESS_CODE=... -e DATABASE_URL=... singularity-server
+docker run -p 8787:8787 -e DATABASE_URL=... singularity-server
 ```
 
 Put HTTPS in front of it (Caddy is the easiest), because a page on HTTPS can only talk to a server on HTTPS. The client's files in `client/dist` can go on any web host.

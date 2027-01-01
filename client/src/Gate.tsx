@@ -30,7 +30,7 @@ const STEPS = {
 } as const satisfies Record<Step, unknown>
 
 /** Before a world has said how it lets people in. */
-const UNKNOWN: Ways = { email: false, code: true, services: [] }
+const UNKNOWN: Ways = { email: false, code: false, services: [] }
 
 const EMPTY = { name: '', email: '', password: '', code: '', recovery: '', digits: '', adult: false }
 
