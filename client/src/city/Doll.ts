@@ -1,0 +1,189 @@
+import { Group, Matrix4, Mesh, Quaternion, Vector3, type BufferGeometry } from 'three'
+import type { Act, Body, Figure, Layer } from './Figures.ts'
+import { shadow, surface } from './surface.ts'
+
+export interface Dressed {
+  body: Body
+  layers: Layer[]
+  /** How big they are next to an average grown-up with this body. */
+  size: number
+  umbrella?: string
+}
+
+/** Anything in the city that can be seen, and throws a shadow. */
+export interface Visible {
+  readonly root: Group
+  /** What the sun sees of it. */
+  readonly shade: Group
+  /** Swaps to simpler shapes when it's small on screen. */
+  detail(near: boolean): void
+  fade(shown: number): void
+  dispose(): void
+}
+
+const UP = new Vector3(0, 1, 0)
+const ONE = new Vector3(1, 1, 1)
+
+/** How far an umbrella may follow the hand that holds it before it tips over the wrong way. */
+const LEAN = 0.3
+
+const turn = new Quaternion()
+const other = new Quaternion()
+const spot = new Vector3()
+const frame = new Matrix4()
+
+/** Someone with a skeleton, in their own clothes. */
+export class Doll implements Visible {
+  readonly root = new Group()
+  readonly shade = new Group()
+  private readonly bones: Matrix4[]
+  private readonly turns: Quaternion[]
+  private readonly spots: Vector3[]
+  private readonly shown = { value: 1 }
+  private readonly shapes: { near: BufferGeometry; far: BufferGeometry }
+  private readonly solid
+  private readonly fading
+  private readonly fadingCloth
+  private readonly dark
+  private readonly body: Mesh
+  private readonly cast: Mesh
+  private umbrella: Mesh | null = null
+  private readonly over = new Group()
+  private readonly overShade = new Group()
+
+  /** `grips` is whether their hands close round something, such as handlebars. */
+  constructor(
+    private readonly figure: Figure,
+    readonly who: Dressed,
+    private readonly sheltered: boolean,
+    grips: boolean,
+  ) {
+    const count = figure.about.bones!.length
+    const layers = who.layers.filter((l) => !(l.name === 'handR' && (sheltered || grips)) && !(l.name === 'handL' && grips))
+    const skin = who.layers.find((l) => l.name === 'handR')?.colour
+
+    if (sheltered || grips) layers.push({ name: 'gripR', colour: skin })
+    if (grips) layers.push({ name: 'gripL', colour: skin })
+
+    this.bones = Array.from({ length: count }, () => new Matrix4())
+    this.turns = this.bones.map(() => new Quaternion())
+    this.spots = this.bones.map(() => new Vector3())
+    this.shapes = { near: figure.join(layers, 'near'), far: figure.join(layers, 'far') }
+    this.solid = surface({ bones: this.bones })
+    this.fading = surface({ bones: this.bones, shown: this.shown })
+    this.fadingCloth = surface({ shown: this.shown })
+    this.dark = shadow(this.bones)
+    this.body = new Mesh(this.shapes.near, this.solid)
+    this.cast = new Mesh(this.shapes.far, this.dark)
+    this.body.frustumCulled = this.cast.frustumCulled = false
+    this.root.add(this.body, this.over)
+    this.shade.add(this.cast, this.overShade)
+    this.pose('stand', 0)
+
+    if (sheltered && who.umbrella) this.shelter(who.umbrella)
+  }
+
+  /** How tall they are, in metres. */
+  get tall() {
+    return this.figure.about.tall! * this.who.size
+  }
+
+  /** Whether they're under an umbrella. */
+  get open() {
+    return !!this.umbrella
+  }
+
+  /** How far one round of a movement carries them, in metres. */
+  stride = (act: Act) => this.figure.about.moves![act]?.stride || 1.4
+
+  /** Bends them into a moment of a movement, from 0 to 1. Some movements end, and others go round and round. */
+  pose(act: Act, share: number) {
+    const { bones, moves } = this.figure.about
+    const { frames } = moves![act] ?? moves!.stand ?? moves!.crawl
+    const ends = act === 'mount' || act === 'board'
+    const along = ends ? Math.min(1, Math.max(0, share)) * (frames.length - 1) : (((share % 1) + 1) % 1) * frames.length
+    const first = Math.min(frames.length - 1, Math.floor(along))
+    const [a, b, t] = [frames[first]!, frames[ends ? Math.min(frames.length - 1, first + 1) : (first + 1) % frames.length]!, along - first]
+    const held = this.sheltered ? moves![act === 'carry' ? 'shelter' : 'hold']?.frames[0] : undefined
+    const last = a.length - 2
+
+    for (const [i, { name, parent, at }] of bones!.entries()) {
+      const from = held && (/(arm|hand)R$/.test(name) || (act === 'carry' && /(arm|hand)L$/.test(name))) ? held : null
+
+      turn.fromArray(from ?? a, i * 4)
+      if (!from) turn.slerp(other.fromArray(b, i * 4), t)
+
+      if (parent < 0) {
+        this.turns[i]!.copy(turn)
+        this.spots[i]!.set(at[0], at[1] + a[last]! + (b[last]! - a[last]!) * t, at[2] + a[last + 1]! + (b[last + 1]! - a[last + 1]!) * t)
+      } else {
+        const up = bones![parent]!.at
+
+        this.turns[i]!.multiplyQuaternions(this.turns[parent]!, turn)
+        this.spots[i]!
+          .set(at[0] - up[0], at[1] - up[1], at[2] - up[2])
+          .applyQuaternion(this.turns[parent]!)
+          .add(this.spots[parent]!)
+      }
+
+      this.bones[i]!.compose(this.spots[i]!, this.turns[i]!, ONE).multiply(frame.makeTranslation(-at[0], -at[1], -at[2]))
+    }
+
+    if (this.umbrella) this.hold()
+  }
+
+  /** Stands or sits them somewhere, facing along x and z. */
+  put(x: number, y: number, z: number, way: { x: number; z: number }, scale: number) {
+    for (const group of [this.root, this.shade]) {
+      group.position.set(x, y, z)
+      group.rotation.y = Math.atan2(way.x, way.z)
+      group.scale.setScalar(scale * this.who.size)
+    }
+  }
+
+  detail(near: boolean) {
+    this.body.geometry = near ? this.shapes.near : this.shapes.far
+  }
+
+  fade(shown: number) {
+    this.shown.value = shown
+    this.root.visible = this.shade.visible = shown > 0.01
+    this.body.material = shown < 1 ? this.fading : this.solid
+    if (this.umbrella) this.umbrella.material = shown < 1 ? this.fadingCloth : CLOTH
+  }
+
+  dispose() {
+    for (const thing of [this.shapes.near, this.shapes.far, this.solid, this.fading, this.fadingCloth, this.dark]) thing.dispose()
+    this.umbrella?.geometry.dispose()
+  }
+
+  private shelter(colour: string) {
+    const shape = this.figure.join([{ name: 'umbrella', colour }, { name: 'umbrella-rod' }], 'near')
+
+    for (const name of ['joints', 'weights', 'band']) shape.deleteAttribute(name)
+
+    this.umbrella = new Mesh(shape, CLOTH)
+    this.over.add(this.umbrella)
+    this.overShade.add(new Mesh(shape, CLOTH_SHADE))
+    this.hold()
+  }
+
+  /** Runs the handle through the closed hand, leaning a little back over the head. */
+  private hold() {
+    const { bones, grip } = this.figure.about
+    const hand = this.bones[bones!.findIndex((b) => b.name === 'handR')]!
+
+    spot.set(...grip!.along).transformDirection(hand)
+    if (spot.y < 0) spot.negate()
+
+    turn.setFromUnitVectors(UP, spot)
+    other.identity().rotateTowards(turn, LEAN)
+    for (const group of [this.over, this.overShade]) {
+      group.position.set(...grip!.at).applyMatrix4(hand)
+      group.quaternion.copy(other)
+    }
+  }
+}
+
+const CLOTH = surface()
+const CLOTH_SHADE = shadow()
