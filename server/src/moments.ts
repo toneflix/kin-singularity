@@ -156,7 +156,7 @@ const wornWords = ({ piece }: Remark) => [pieceName(piece), garmentOf(piece).man
 
 const close = (p: Person, id: string) => p.relationships[id]?.closeness ?? 0
 
-const FAMILY = [
+export const FAMILY = [
   'son',
   'daughter',
   'mum',
