@@ -13,6 +13,8 @@ const HAIR: Record<Look['hairColour'], string> = {
 interface Layer {
   src: string
   colour?: string
+  /** Worn under a jacket, so only the middle shows. */
+  inner?: boolean
 }
 
 const urlOf = ({ src }: Layer) => `/art/looks/${src}.webp`
@@ -53,7 +55,11 @@ function Stack({ layers, className = '', style }: { layers: Layer[]; className?:
     <i className={`portrait ${className}`} style={style} aria-hidden="true">
       {useWhole(layers).map((l) =>
         l.colour ? (
-          <i key={l.src} style={{ '--art': `url(${urlOf(l)})`, backgroundColor: l.colour } as CSSProperties} />
+          <i
+            key={l.src}
+            className={l.inner ? 'inner' : undefined}
+            style={{ '--art': `url(${urlOf(l)})`, backgroundColor: l.colour } as CSSProperties}
+          />
         ) : (
           <img key={l.src} src={urlOf(l)} alt="" draggable={false} />
         ),
@@ -72,7 +78,9 @@ const dresser = (wearing: Outfit, pictures: string) => (slot: Slot) => {
 
   const named = piece.kind === 'apron' || !['top', 'bottom', 'shoes', 'jacket'].includes(slot)
 
-  return [{ src: `${pictures}${named ? '' : `${slot}-`}${piece.kind}`, colour: COLOURS[piece.colour].hex }]
+  const inner = slot === 'top' && !!wearing.jacket && wearing.jacket.kind !== 'apron'
+
+  return [{ src: `${pictures}${named ? '' : `${slot}-`}${piece.kind}`, colour: COLOURS[piece.colour].hex, inner }]
 }
 
 /** Someone's head and shoulders, put together from their look and their clothes. */

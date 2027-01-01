@@ -18,6 +18,14 @@
   background-blend-mode: multiply;
   mask: var(--art) 0 0 / 100% 100%;
 }
+.portrait > .inner {
+  clip-path: inset(0 25%);
+}
+
+.portrait.figure > .inner {
+  clip-path: inset(0 37%);
+}
+
 .portrait.figure {
   background: none;
   aspect-ratio: 0.62;
