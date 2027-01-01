@@ -1,8 +1,9 @@
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { asSeenInTown, type StoryEvent } from '@singularity/shared'
+import { asFellowsSee, type StoryEvent } from '@singularity/shared'
 import pg from 'pg'
 import type { Config } from './config.ts'
+import { canSee, type Sight } from './sight.ts'
 import type { City, World } from './world.ts'
 
 export interface Store {
@@ -10,16 +11,14 @@ export interface Store {
   take(): Promise<void>
   load(): Promise<World | null>
   save(city: City): Promise<void>
-  older(city: City, before: number): Promise<StoryEvent[]>
-  /** What the town saw any of these people do, oldest first. */
-  about(city: City, who: string[], before: number | null): Promise<StoryEvent[]>
+  older(city: City, before: number, sight: Sight): Promise<StoryEvent[]>
+  /** What any of these people did that a fellow can see, oldest first. */
+  about(city: City, who: string[], before: number | null, sight: Sight): Promise<StoryEvent[]>
   close(): Promise<void>
 }
 
 /** The most events in one page. */
 export const PAGE = 60
-const fromState = (city: City, before: number) => city.state.events.filter((e) => e.id < before).slice(-PAGE)
-
 /** For trying the game on your own computer. */
 class FileStore implements Store {
   private readonly file: string
@@ -48,13 +47,13 @@ class FileStore implements Store {
     await rename(`${this.file}.new`, this.file)
   }
 
-  async older(city: City, before: number) {
-    return fromState(city, before)
+  async older(city: City, before: number, sight: Sight) {
+    return city.state.events.filter((e) => e.id < before && canSee(e, sight)).slice(-PAGE)
   }
 
-  async about(city: City, who: string[], before: number | null) {
+  async about(city: City, who: string[], before: number | null, sight: Sight) {
     return city.state.events
-      .filter((e) => (!before || e.id < before) && asSeenInTown(e) && e.who.some((id) => who.includes(id)))
+      .filter((e) => (!before || e.id < before) && asFellowsSee(e) && canSee(e, sight) && e.who.some((id) => who.includes(id)))
       .slice(-PAGE)
   }
 
@@ -144,20 +143,23 @@ class PostgresStore implements Store {
     }
   }
 
-  async older(_city: City, before: number) {
+  async older(_city: City, before: number, { mine, readable }: Sight) {
     const { rows } = await this.db.query<{ body: StoryEvent }>(
-      'select body from events where world = $1 and id < $2 order by id desc limit $3',
-      [this.cfg.worldId, before, PAGE],
+      `select body from events where world = $1 and id < $2 and case body->>'private'
+        when 'secret' then body->'who' ?| $3 when 'personality' then body->'who' ?| $4 else true end
+      order by id desc limit $5`,
+      [this.cfg.worldId, before, mine, readable, PAGE],
     )
 
     return rows.map((r) => r.body).reverse()
   }
 
-  async about(_city: City, who: string[], before: number | null) {
+  async about(_city: City, who: string[], before: number | null, { readable }: Sight) {
     const { rows } = await this.db.query<{ body: StoryEvent }>(
       `select body from events where world = $1 and body->'who' ?| $2 and ($3::bigint is null or id < $3)
-      and body->>'kind' <> 'money' and not body ? 'private' order by id desc limit $4`,
-      [this.cfg.worldId, who, before, PAGE],
+      and body->>'kind' <> 'money' and (not body ? 'private' or (body->>'private' = 'personality' and body->'who' ?| $4))
+      order by id desc limit $5`,
+      [this.cfg.worldId, who, before, readable, PAGE],
     )
 
     return rows.map((r) => r.body).reverse()

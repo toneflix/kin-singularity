@@ -1498,6 +1498,16 @@ input::placeholder {
   display: flex;
   gap: 8px;
 }
+.sharing {
+  width: 100%;
+  text-align: left;
+}
+.sharing .switch {
+  flex: none;
+}
+.sharing[aria-pressed='false'] .switch {
+  background: var(--panel);
+}
 .card.watcher {
   display: grid;
   gap: 10px;

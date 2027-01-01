@@ -12,6 +12,7 @@ import type {
   Owned,
   Personality,
   PlaceId,
+  Privacy,
   Relationship,
   Skill,
   Sky,
@@ -180,6 +181,8 @@ export interface Person {
   health: number
   traits: Traits
   personality: Personality | null
+  /** Their handler doesn't want fellows to read PERSONALITY.MD. */
+  keepsPersonality?: boolean
   relationships: Record<string, Bond>
   aim?: Aim | null
   memories: StoredMemory[]
@@ -467,11 +470,11 @@ export class City {
     return event
   }
 
-  /** Tells a part of the story that other handlers' pages leave out. */
-  confide(...told: Parameters<City['tell']>) {
+  /** Tells a part of the story that isn't for everyone. */
+  confide(what: Privacy, ...told: Parameters<City['tell']>) {
     const event = this.tell(...told)
 
-    event.private = true
+    event.private = what
 
     return event
   }

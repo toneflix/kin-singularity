@@ -41,7 +41,7 @@ export interface FellowPage extends FellowQuery {
 export const TIE_ACTS = ['ask', 'accept', 'decline', 'takeBack', 'part'] as const
 export type TieAct = (typeof TIE_ACTS)[number]
 
-/** A fellow's characters, and what the town has seen them do. */
+/** A fellow's characters, and what they've been up to. */
 export interface FellowLife {
   name: string
   living: string[]
@@ -53,7 +53,9 @@ export interface FellowLife {
   more: boolean
 }
 
-/** An event the way the town saw it, or null when it's private. */
-export function asSeenInTown({ because: _, ...event }: StoryEvent): StoryEvent | null {
-  return event.private || event.kind === 'money' ? null : event
+/** An event the way a fellow sees it, or null when it's private. */
+export function asFellowsSee({ because: _, ...event }: StoryEvent): StoryEvent | null {
+  const hidden = event.kind === 'money' || (event.private && event.private !== 'personality')
+
+  return hidden ? null : event
 }

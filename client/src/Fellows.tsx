@@ -2,7 +2,7 @@ import {
   FELLOW_SEARCH_MIN,
   FELLOW_WORDS,
   HANDLER_NAME_MAX,
-  asSeenInTown,
+  asFellowsSee,
   type FellowLife,
   type FellowList,
   type FellowPage,
@@ -282,7 +282,7 @@ export function FellowPageOf({
   const events = useMemo(() => {
     const last = shown?.events.at(-1)?.id ?? 0
     const fresh = latest.flatMap((e) =>
-      e.id > last && e.who.some((id) => theirs.has(id)) ? (asSeenInTown(e) ?? []) : [],
+      e.id > last && e.who.some((id) => theirs.has(id)) ? (asFellowsSee(e) ?? []) : [],
     )
 
     return [...(shown?.events ?? []), ...fresh].reverse()

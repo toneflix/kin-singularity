@@ -428,7 +428,7 @@ export class Mind {
 
     p.lastReflection = this.w.time
 
-    for (const c of done) this.city.confide('change', [p.id], `Something changed in ${p.name}`, `“${c.after}”`, 4)
+    for (const c of done) this.city.confide('personality', 'change', [p.id], `Something changed in ${p.name}`, `“${c.after}”`, 4)
 
     return done
   }
