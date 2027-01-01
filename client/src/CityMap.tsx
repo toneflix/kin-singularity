@@ -5,11 +5,13 @@ import {
   hourOf,
   isCovered,
   isWet,
+  stageOf,
   type PersonGlance,
   type PlaceId,
   type Weather,
 } from '@singularity/shared'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Streets } from './city/Streets.tsx'
 import { Told } from './Told.tsx'
 import { Face } from './bits.tsx'
 import { Icon } from './icons.tsx'
@@ -22,6 +24,9 @@ interface View {
   y: number
   zoom: number
 }
+
+/** How close the map can get. */
+const CLOSEST = 3.2
 
 /** 0 is full day, 1 is full night, with an hour or two of dusk and dawn between. */
 function darkness(time: number) {
@@ -57,6 +62,9 @@ export function CityMap({
   const [first] = useState(focus)
   const hands = useRef(new Map<number, { x: number; y: number }>())
   const moved = useRef(false)
+  const labels = useRef(new Map<string, HTMLElement>())
+  const [travelling, setTravelling] = useState<ReadonlySet<string>>(new Set())
+  const [sharp, setSharp] = useState(false)
 
   useLayoutEffect(() => {
     const el = box.current!
@@ -69,7 +77,7 @@ export function CityMap({
 
   const least = Math.max(size.w / CITY_WIDTH, size.h / CITY_HEIGHT)
   const keep = (v: View): View => {
-    const zoom = Math.min(Math.max(v.zoom, least), Math.max(least, 1.6))
+    const zoom = Math.min(Math.max(v.zoom, least), Math.max(least, CLOSEST))
 
     return {
       zoom,
@@ -81,6 +89,12 @@ export function CityMap({
   const v = size.w
     ? keep(view ?? { zoom: least, x: size.w / 2 - PLACES[first].x * least, y: 0 })
     : { x: 0, y: 0, zoom: 1 }
+
+  const close = v.zoom * devicePixelRatio > 1.3
+
+  useEffect(() => {
+    if (close) setSharp(true)
+  }, [close])
 
   const zoomAt = (cx: number, cy: number, by: number) =>
     setView((old) => {
@@ -129,10 +143,10 @@ export function CityMap({
   const groups = useMemo(() => {
     const at = new Map<PlaceId, PersonGlance[]>()
 
-    for (const p of people) if (p.alive) at.set(p.place, [...(at.get(p.place) ?? []), p])
+    for (const p of people) if (p.alive && !travelling.has(p.id)) at.set(p.place, [...(at.get(p.place) ?? []), p])
 
     return at
-  }, [people])
+  }, [people, travelling])
 
   const night = darkness(time)
   const pin = Math.min(1.15, Math.max(0.8, v.zoom * 1.1))
@@ -156,8 +170,21 @@ export function CityMap({
         style={{ width: CITY_WIDTH, height: CITY_HEIGHT, transform: `translate(${v.x}px,${v.y}px) scale(${v.zoom})` }}
       >
         <img src="/art/saltmere-day.webp" alt="Saltmere, a harbour city, seen from above" draggable={false} />
+        {sharp && <img src="/art/saltmere-day-large.webp" alt="" draggable={false} />}
         <img src="/art/saltmere-night.webp" alt="" draggable={false} style={{ opacity: night }} />
+        {sharp && night > 0 && (
+          <img src="/art/saltmere-night-large.webp" alt="" draggable={false} style={{ opacity: night }} />
+        )}
       </div>
+      <Streets
+        people={people}
+        view={v}
+        time={time}
+        night={night}
+        weather={weather}
+        labels={labels}
+        onTravel={setTravelling}
+      />
       <Sky weather={weather} />
       {[...groups].map(([place, here]) => {
         const spot = PLACES[place]
@@ -209,6 +236,24 @@ export function CityMap({
           </div>
         )
       })}
+      {people
+        .filter((p) => travelling.has(p.id) && stageOf(p.age).id !== 'baby')
+        .map((p) => (
+          <button
+            key={p.id}
+            ref={(el) => {
+              if (el) labels.current.set(p.id, el)
+              else labels.current.delete(p.id)
+            }}
+            type="button"
+            className={`walker ${p.yours ? 'yours' : ''} ${p.id === chosen ? 'chosen' : ''}`}
+            onClick={() => onOpen(p.id)}
+            aria-label={`${p.name}, on the way to ${PLACES[p.place].name}`}
+          >
+            <Face id={p.id} name={p.name} size={26} />
+            <b>{p.name}</b>
+          </button>
+        ))}
       <div className="zoom">
         <button type="button" aria-label="Zoom in" onClick={() => zoomAt(size.w / 2, size.h / 2, 1.35)}>
           <Icon name="plus" size={18} />

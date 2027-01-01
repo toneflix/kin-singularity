@@ -68,7 +68,7 @@ function Stack({ layers, className = '', style }: { layers: Layer[]; className?:
   )
 }
 
-const hairTint = (look: Look, age: number) => HAIR[age >= 65 ? 'grey' : look.hairColour]
+export const hairTint = (look: Look, age: number) => HAIR[age >= 65 ? 'grey' : look.hairColour]
 
 /** Turns what someone's wearing into layers, leaving out what isn't there. Umbrellas are only drawn on the map. */
 const dresser = (wearing: Outfit, pictures: string) => (slot: Slot) => {

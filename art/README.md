@@ -16,6 +16,12 @@ The pictures in `client/public/art` are rendered for this game in Blender, in th
   - `…-tint`: the parts that take a colour, in plain grey.
   - `client/src/sprites.ts` says how big each picture is and where it touches the floor. Rendering makes it, so don't edit it by hand.
 - `vehicles/<model>-<colour>.webp`: every bicycle, car and boat, 240 by 208. Models and colours are listed in `shared/src/vehicles.ts`.
-- `saltmere-day.webp` and `saltmere-night.webp`: the city, 1800 by 1125. Places on it are listed in `shared/src/places.ts`, so if the picture changes, those positions need to change too. The beach is between the last two piers.
+- `street/`: what moves across the map. `client/src/city/` puts it together:
+  - `<body>/<sheet>-<part>.webp`: a person from eight sides, one side in each column and one moment in each row, 60 pixels to a metre. The first column faces the sea and the third faces east. Each part is trimmed to fit, and hair and clothes are plain grey with gaps where something is in front.
+  - The sheets are `walk` (standing once, walking 12 times, running 8 times), `ride` (cycling 6 times, a scooter, a seat), `carry` (walking with a baby, 6 times) and `crawl` (8 times). `bundle` is a wrapped baby.
+  - `<model>-<colour>.webp`: a vehicle from 32 sides, starting from the east and turning towards the hills.
+  - `tram.webp`: the tram every four metres along its track.
+  - `client/src/city/sizes.json` says where each part goes, and `outlines.json` has the edges of everything people can pass behind. Rendering makes both, so don't edit them by hand.
+- `saltmere-day.webp` and `saltmere-night.webp`: the city, 1800 by 1125, with empty streets. `…-large.webp` is the same at twice the size, for a closer look. Places on it are listed in `shared/src/places.ts`, and doors, pavements and roads in `shared/src/streets.ts`, so if the picture changes, those positions need to change too. The beach is between the last two piers.
 
-What people can own and the size of each room are listed in `shared/src/belongings.ts`. What people can wear is listed in `shared/src/clothes.ts`. A new garment needs a picture for every face and every build, and a test checks they're all there.
+What people can own and the size of each room are listed in `shared/src/belongings.ts`. What people can wear is listed in `shared/src/clothes.ts`. A new garment needs a picture for every face, every build and every body on the street, and a test checks they're all there.
