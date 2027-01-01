@@ -2,7 +2,7 @@
 
 The singularity is real, it made you a watcher.
 
-This is the first prototype, "Minds". Ten characters and seven NPCs live in the harbour city of Saltmere, and you can add your own. They work, eat, pay rent, fall out, make up, vote, fall in love, grow old and change. You can watch them on a map or read their story, whisper to them, send them money, and edit their `PERSONALITY.MD`.
+Imagine a city full of people who get up, go to work, fall in love, raise children, argue about politics and try to pay the rent, whether or not you’re watching. That’s Kin Singularity. It runs in the browser, and every person in it is an AI agent. Players, called handlers, bring people into the city and shape who they are, but never steer them.
 
 ## Try it on your own computer
 
