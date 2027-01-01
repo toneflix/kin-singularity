@@ -270,6 +270,16 @@ export class GameServer {
 
         return this.pulse()
       }
+      case 'methods':
+        return this.sendMethods(v, handler)
+      case 'connect':
+        this.done(v, m.t, await accounts.connect(handler, m.ticket, m.key))
+
+        return this.sendMethods(v, handler)
+      case 'disconnect':
+        this.done(v, m.t, await accounts.disconnect(handler, m.service))
+
+        return this.sendMethods(v, handler)
       case 'signout':
         await accounts.signOut(v.token)
 
@@ -285,6 +295,10 @@ export class GameServer {
       case 'undo':
         return this.done(v, m.t, game.undo(handler, text(m.id), Number(m.change)))
     }
+  }
+
+  private async sendMethods(v: Viewer, handler: string) {
+    this.send(v, { t: 'methods', methods: await this.running!.accounts.methods(handler) })
   }
 
   private done(v: Viewer, what: FromClient['t'], message: string) {

@@ -40,6 +40,8 @@ export interface Config {
   google: ServiceConfig | null
   kweela: ServiceConfig | null
   kweelaApi: string
+  /** Whether to ask Kweela for people's email addresses. */
+  kweelaEmail: boolean
 }
 
 export const FREE_MODEL = '@cf/google/gemma-4-26b-a4b-it'
@@ -187,6 +189,7 @@ export function readConfig(env: Env): Config {
     google: readService(env, 'GOOGLE'),
     kweela: readService(env, 'KWEELA'),
     kweelaApi: readUrl(env, 'KWEELA_API_URL', 'https://staging.kweela.com'),
+    kweelaEmail: env.KWEELA_ASK_EMAIL?.trim() !== 'false',
   }
 
   if (env.NODE_ENV === 'production' && (config.google || config.kweela)) {

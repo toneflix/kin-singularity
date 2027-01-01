@@ -5,14 +5,17 @@ import {
   HANDLER_NAME_MIN,
   PASSWORD_MAX,
   PASSWORD_MIN,
+  SERVICES,
   type Entry,
   type EntryAnswer,
+  type Methods,
+  type Service,
 } from '@singularity/shared'
 import type { AccountStore, Handler, Identity } from './accountstore.ts'
 import type { Doorway } from './doorway.ts'
 import { EmailCodes } from './emailcodes.ts'
 import { Guard } from './guard.ts'
-import { alreadyHereLetter, resetLetter, welcomeLetter } from './letters.ts'
+import { alreadyHereLetter, connectedLetter, resetLetter, welcomeLetter } from './letters.ts'
 import type { Mailer } from './mailer.ts'
 import { checkPassword, digest, hashPassword, newRecoveryCode, newToken, plainRecoveryCode, same } from './passwords.ts'
 import type { Stranger } from './services.ts'
@@ -92,6 +95,49 @@ export class Accounts {
 
   signOut(token: string) {
     return this.store.dropSession(digest(token))
+  }
+
+  /** The ways someone can sign in to their account. */
+  async methods(id: string): Promise<Methods> {
+    const [handler, services] = await Promise.all([this.store.get(id), this.store.servicesOf(id)])
+
+    return {
+      email: handler?.email ?? null,
+      password: !!handler?.password,
+      services: services as Service[],
+      offered: this.doorway?.open ?? [],
+    }
+  }
+
+  /** Adds the place someone has just signed in to the account they're already using. */
+  async connect(id: string, ticket: unknown, key: unknown): Promise<string> {
+    const stranger = this.door.meet(ticket, key)
+    const service = SERVICES[stranger.service]
+    const owner = await this.store.findByIdentity(stranger)
+
+    this.door.done(ticket)
+
+    if (owner && owner.id !== id) throw new Sorry(`That ${service} account already belongs to another handler.`)
+    if (!owner && (await this.store.servicesOf(id)).includes(stranger.service))
+      throw new Sorry(`You’ve already connected a different ${service} account. Remove that one first.`)
+
+    if (!owner) await this.store.link(id, stranger)
+    if (stranger.email) await this.store.giveEmail(id, stranger.email)
+
+    return `Done. You can sign in with ${service} now.`
+  }
+
+  async disconnect(id: string, service: unknown): Promise<string> {
+    const { password, services } = await this.methods(id)
+    const gone = services.find((s) => s === service)
+
+    if (!gone) throw new Sorry('That isn’t connected to your account.')
+    if (!password && services.length === 1)
+      throw new Sorry('That’s your only way in. Add another one before you remove it.')
+
+    await this.store.unlink(id, gone)
+
+    return `Done. ${SERVICES[gone]} can’t sign in to your account any more.`
   }
 
   /** Where to send a browser that has signed in somewhere else. */
@@ -238,11 +284,13 @@ export class Accounts {
 
   private async arrive(m: Ask<'arrive'>): Promise<Entered> {
     const stranger = this.door.meet(m.ticket, m.key)
-    const handler = (await this.store.findByIdentity(stranger)) ?? (await this.linkByEmail(stranger))
+    const known = await this.store.findByIdentity(stranger)
+    const handler = known ?? (await this.linkByEmail(stranger))
 
     if (!handler) return { answer: { t: 'newcomer', service: stranger.service, name: this.suggest(stranger.name) } }
 
     this.door.done(m.ticket)
+    if (known && !known.email && stranger.email) await this.store.giveEmail(known.id, stranger.email)
 
     return this.letIn(handler)
   }
@@ -268,11 +316,14 @@ export class Accounts {
     return this.letIn(handler)
   }
 
-  /** Someone who signed up by email can come back another way, if it's surely the same address. */
+  /** Adds a new way in to the account that already has this address, and lets its owner know. */
   private async linkByEmail(stranger: Stranger) {
     const handler = stranger.email ? await this.store.findByEmail(stranger.email) : null
 
-    if (handler) await this.store.link(handler.id, stranger)
+    if (!handler) return null
+
+    await this.store.link(handler.id, stranger)
+    this.mailer?.send(handler.email!, connectedLetter(handler.name, SERVICES[stranger.service])).catch(() => {})
 
     return handler
   }

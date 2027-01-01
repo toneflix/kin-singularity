@@ -44,6 +44,14 @@ export const alreadyHereLetter = (name: string) =>
     ['If it wasn’t you, you don’t need to do anything.'],
   )
 
+export const connectedLetter = (name: string, service: string) =>
+  letter(
+    `You can now sign in with ${service}`,
+    [`Hi ${name}. Someone just signed in with ${service} using this email address, so we’ve added it to your account.`],
+    null,
+    ['If it wasn’t you, remove it in Settings, then set a new password from the sign-in screen.'],
+  )
+
 export const resetLetter = (name: string, digits: string) =>
   letter(
     'Your code to set a new password',

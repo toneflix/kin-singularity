@@ -32,6 +32,16 @@ export interface Ways {
   services: Service[]
 }
 
+/** The ways one handler can sign in. */
+export interface Methods {
+  email: string | null
+  password: boolean
+  /** The ones they've connected. */
+  services: Service[]
+  /** The ones this world has. */
+  offered: Service[]
+}
+
 /** A way back in. `recovery` is only there when a new recovery code has been made. */
 export interface Pass {
   name: string

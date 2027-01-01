@@ -69,7 +69,7 @@ async function setUp() {
     return { url, asked, back: back!, key: go.key, ticket: back!.split('#arrive=')[1]! }
   }
 
-  return { accounts, enter, post, digits, signUp, visit }
+  return { accounts, store, enter, post, digits, signUp, visit }
 }
 
 describe('signing up by email', () => {
@@ -184,7 +184,7 @@ describe('signing in somewhere else', () => {
 
     await expect(enter({ t: 'arrive', ticket: mine.ticket, key: theirs.key })).rejects.toThrow(/too long/)
   })
-  it('knows a Gmail address that signed up by email, but not an address Google doesn’t run', async () => {
+  it('knows a Gmail address that signed up by email, and any other address Google has checked', async () => {
     const { enter, digits, signUp, visit } = await setUp()
 
     await enter({ t: 'confirm', ticket: await signUp('Ada', 'ada@gmail.com'), digits: digits() })
@@ -196,16 +196,61 @@ describe('signing in somewhere else', () => {
 
     const other = await visit('google', { ...ada, sub: '2', email: 'bo@example.com' })
 
-    expect(await enter({ t: 'arrive', ...other })).toMatchObject({ t: 'newcomer' })
+    expect(await enter({ t: 'arrive', ...other })).toMatchObject({ t: 'pass', pass: { name: 'Bobo' } })
+
+    const unsure = await visit('google', { ...ada, sub: '3', email_verified: false })
+
+    expect(await enter({ t: 'arrive', ...unsure })).toMatchObject({ t: 'newcomer' })
   })
   it('meets people from Kweela', async () => {
     const { enter, visit } = await setUp()
     const { url, asked, ticket, key } = await visit('kweela', { data: { id: 'k1', username: 'amara' } })
 
     expect(url.href).toContain('https://kweela.com/oauth/authorize?')
-    expect(url.searchParams.get('scope')).toBe('profile:read')
+    expect(url.searchParams.get('scope')).toBe('profile:read email:read')
     expect(asked[0]!.url).toBe('https://staging.kweela.com/api/v1/oauth/token')
     expect(await enter({ t: 'arrive', ticket, key })).toEqual({ t: 'newcomer', service: 'kweela', name: 'amara' })
+  })
+  it('lets one account use a password, Google and Kweela, and tells its owner', async () => {
+    const { accounts, store, enter, post, digits, signUp, visit } = await setUp()
+
+    await enter({ t: 'confirm', ticket: await signUp('Ada', 'ada@gmail.com'), digits: digits() })
+    await enter({ t: 'arrive', ...(await visit('google', ada)) })
+
+    const amara = { data: { id: 'k1', username: 'amara', email: 'ADA@gmail.com' } }
+
+    expect(await enter({ t: 'arrive', ...(await visit('kweela', amara)) })).toMatchObject({ pass: { name: 'Ada' } })
+    expect(post.at(-1)).toMatchObject({ to: 'ada@gmail.com', letter: { subject: 'You can now sign in with Kweela' } })
+    await enter({ t: 'signin', name: 'Ada', password: PASSWORD })
+
+    const { id } = (await store.find('ada'))!
+
+    expect(await accounts.methods(id)).toMatchObject({ password: true, services: ['google', 'kweela'] })
+  })
+  it('connects and removes ways in, but never the last one', async () => {
+    const { accounts, store, enter, visit } = await setUp()
+    const first = await visit('kweela', { data: { id: 'k1', username: 'amara', email: null } })
+
+    await enter({ t: 'join', ...first, name: 'Amara', code: '', adult: true })
+
+    const { id } = (await store.find('amara'))!
+
+    await expect(accounts.disconnect(id, 'kweela')).rejects.toThrow(/only way in/)
+
+    const google = await visit('google', ada)
+
+    await accounts.connect(id, google.ticket, google.key)
+    expect(await accounts.methods(id)).toMatchObject({ email: 'ada@gmail.com', services: ['kweela', 'google'] })
+
+    const second = await visit('google', { ...ada, sub: '9', email: 'x@gmail.com' })
+
+    await expect(accounts.connect(id, second.ticket, second.key)).rejects.toThrow(/different Google/)
+
+    const taken = await visit('google', ada)
+
+    await expect(accounts.connect('someone else', taken.ticket, taken.key)).rejects.toThrow(/another handler/)
+    await accounts.disconnect(id, 'kweela')
+    expect((await accounts.methods(id)).services).toEqual(['google'])
   })
   it('brings people back when they change their mind, and nobody it wasn’t expecting', async () => {
     const { accounts, enter } = await setUp()

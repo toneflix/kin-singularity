@@ -1,4 +1,4 @@
-import type { Entry, EntryAnswer } from './accounts.ts'
+import type { Entry, EntryAnswer, Methods, Service } from './accounts.ts'
 import type { NewLife } from './creation.ts'
 import type { CityGlance, PersonDetail, PersonGlance, StoryEvent } from './types.ts'
 
@@ -10,6 +10,9 @@ export type FromClient =
   | Entry
   | { t: 'hello'; token: string }
   | { t: 'signout' }
+  | { t: 'methods' }
+  | { t: 'connect'; ticket: string; key: string }
+  | { t: 'disconnect'; service: Service }
   | { t: 'open'; id: string | null }
   | { t: 'story'; before: number }
   | { t: 'whisper'; id: string; text: string }
@@ -21,6 +24,7 @@ export type FromClient =
 
 export type FromServer =
   | EntryAnswer
+  | { t: 'methods'; methods: Methods }
   | { t: 'welcome'; world: string; handler: string; people: PersonGlance[]; city: CityGlance; events: StoryEvent[] }
   | { t: 'pulse'; people: PersonGlance[]; city: CityGlance; events: StoryEvent[] }
   | { t: 'person'; person: PersonDetail }

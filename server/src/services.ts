@@ -9,7 +9,7 @@ export interface Stranger {
   /** Their id there, which never changes. */
   subject: string
   name: string
-  /** Only set when that place runs the address itself, so nobody else could hold it. */
+  /** Only set when that place has checked the address is theirs. */
   email: string | null
 }
 
@@ -89,13 +89,12 @@ class Google extends OAuthService {
   protected read(profile: Json): Stranger {
     const email = text(profile.email).toLowerCase()
     const verified = profile.email_verified === true || profile.email_verified === 'true'
-    const theirs = email.endsWith('@gmail.com') || !!text(profile.hd)
 
     return {
       service: 'google',
       subject: text(profile.sub),
       name: text(profile.given_name) || text(profile.name),
-      email: verified && theirs ? email : null,
+      email: verified && email ? email : null,
     }
   }
 }
@@ -104,10 +103,11 @@ class Kweela extends OAuthService {
   protected readonly authorize = 'https://kweela.com/oauth/authorize'
   protected readonly token: string
   protected readonly profile: string
-  protected readonly scope = 'profile:read'
+  protected readonly scope: string
 
-  constructor(cfg: ServiceConfig, api: string) {
+  constructor(cfg: ServiceConfig, api: string, askEmail: boolean) {
     super(cfg)
+    this.scope = askEmail ? 'profile:read email:read' : 'profile:read'
     this.token = `${api}/api/v1/oauth/token`
     this.profile = `${api}/api/v1/me`
   }
@@ -115,7 +115,12 @@ class Kweela extends OAuthService {
   protected read({ data }: Json): Stranger {
     const person = (data ?? {}) as Json
 
-    return { service: 'kweela', subject: text(person.id), name: text(person.username), email: null }
+    return {
+      service: 'kweela',
+      subject: text(person.id),
+      name: text(person.username),
+      email: text(person.email).toLowerCase() || null,
+    }
   }
 }
 
@@ -125,7 +130,8 @@ export const openServices = (cfg: {
   google: ServiceConfig | null
   kweela: ServiceConfig | null
   kweelaApi: string
+  kweelaEmail: boolean
 }): Services => ({
   ...(cfg.google ? { google: new Google(cfg.google) } : {}),
-  ...(cfg.kweela ? { kweela: new Kweela(cfg.kweela, cfg.kweelaApi) } : {}),
+  ...(cfg.kweela ? { kweela: new Kweela(cfg.kweela, cfg.kweelaApi, cfg.kweelaEmail) } : {}),
 })

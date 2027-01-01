@@ -38,6 +38,12 @@ export interface AccountStore {
   /** Returns what somebody else already has, or null once it's done. */
   add(handler: Handler, identity?: Identity): Promise<Taken | null>
   link(id: string, identity: Identity): Promise<void>
+  unlink(id: string, service: string): Promise<void>
+  /** The services someone has connected. */
+  servicesOf(id: string): Promise<string[]>
+  get(id: string): Promise<Handler | null>
+  /** Gives an address to someone who doesn't have one, unless it's somebody else's. */
+  giveEmail(id: string, email: string): Promise<void>
   /** Sets a new password and signs out everywhere. */
   setPassword(id: string, password: string): Promise<void>
   /** Swaps the password and recovery code, and signs out everywhere. Returns false if the old code was already used. */
@@ -111,6 +117,28 @@ class FileAccounts implements AccountStore {
 
   async link(id: string, { service, subject }: Identity) {
     this.identities.push({ service, subject, handler: id })
+    await this.write()
+  }
+
+  async unlink(id: string, service: string) {
+    this.identities = this.identities.filter((i) => i.handler !== id || i.service !== service)
+    await this.write()
+  }
+
+  async servicesOf(id: string) {
+    return [...new Set(this.identities.filter((i) => i.handler === id).map((i) => i.service))]
+  }
+
+  async get(id: string) {
+    return this.handlers.find((h) => h.id === id) ?? null
+  }
+
+  async giveEmail(id: string, email: string) {
+    const handler = this.handlers.find((h) => h.id === id)
+
+    if (!handler || handler.email || this.handlers.some((h) => h.email === email)) return
+
+    handler.email = email
     await this.write()
   }
 
@@ -245,6 +273,30 @@ class PostgresAccounts implements AccountStore {
     await this.pool.query(
       'insert into handler_identities (service, subject, handler) values ($1, $2, $3) on conflict do nothing',
       [service, subject, id],
+    )
+  }
+
+  async unlink(id: string, service: string) {
+    await this.pool.query('delete from handler_identities where handler = $1 and service = $2', [id, service])
+  }
+
+  async servicesOf(id: string) {
+    const { rows } = await this.pool.query<{ service: string }>(
+      'select distinct service from handler_identities where handler = $1',
+      [id],
+    )
+
+    return rows.map((r) => r.service)
+  }
+
+  get(id: string) {
+    return this.one('id = $1', [id])
+  }
+
+  async giveEmail(id: string, email: string) {
+    await this.pool.query(
+      'update handlers set email = $2 where id = $1 and email is null and not exists (select 1 from handlers where email = $2)',
+      [id, email],
     )
   }
 
