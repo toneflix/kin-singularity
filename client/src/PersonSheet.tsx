@@ -18,6 +18,7 @@ import { useState, type FormEvent } from 'react'
 import { AskForm } from './Asks.tsx'
 import { Button, Face, NEEDS, Need, daysAgo, number } from './bits.tsx'
 import { Icon } from './icons.tsx'
+import { VehiclePicture } from './Vehicles.tsx'
 import { Figure } from './Portrait.tsx'
 import { capital, realTime } from './create/words.ts'
 import { Told } from './Told.tsx'
@@ -225,6 +226,7 @@ function Life({
         </p>
       )}
       {p.alive && <Living p={p} />}
+      {p.alive && p.vehicles.length > 0 && <Wheels p={p} />}
       {p.standing && <Standing standing={p.standing} />}
       {p.age >= 3 && <Clothes p={p} />}
       {p.trust && (
@@ -312,6 +314,40 @@ function Living({ p }: { p: PersonDetail }) {
           </>
         )}
       </div>
+    </div>
+  )
+}
+
+/** What someone gets about in, and what they hire out. */
+function Wheels({ p }: { p: PersonDetail }) {
+  return (
+    <div className="card wheels">
+      <h3>Getting around</h3>
+      <ul>
+        {p.vehicles.map((v) => (
+          <li key={v.id}>
+            <VehiclePicture model={v.model} colour={v.colour} size={60} />
+            <div>
+              <b>{capital(v.name)}</b>
+              <span>
+                {v.owner.id !== p.id
+                  ? v.hired
+                    ? 'On hire for the day'
+                    : `From ${v.owner.name}`
+                  : v.broken
+                    ? 'Needs fixing'
+                    : !v.user
+                      ? `For hire at ${number(v.rent)} a day`
+                      : v.user.id === p.id
+                        ? `${p.name}’s own`
+                        : v.hired
+                          ? `On hire to ${v.user.name}`
+                          : `For ${v.user.name}`}
+              </span>
+            </div>
+          </li>
+        ))}
+      </ul>
     </div>
   )
 }

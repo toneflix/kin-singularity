@@ -126,13 +126,24 @@ export class Climate {
     return isHot(this.now) && comfort > TOO_HOT ? 'hot' : null
   }
 
+  /** How fast the rain is getting through to someone outdoors, in points an hour. */
+  private soaking(p: Person) {
+    const { sky } = this.now
+
+    return (SOAKS[sky] ?? 0) * (1 - this.cover(p, sky))
+  }
+
+  /** Gets someone wet on a trip this many minutes long. */
+  outFor(p: Person, minutes: number) {
+    p.wet = clamp((p.wet ?? 0) + (this.soaking(p) * minutes) / 60, 0, 100)
+  }
+
   /** Ten minutes of weather. */
   live(p: Person) {
     if (this.city.ageOf(p) < 3 || inWater(p)) return
 
     const before = p.wet ?? 0
-    const { sky } = this.now
-    const soaks = isCovered(p.place) ? 0 : (SOAKS[sky] ?? 0) * (1 - this.cover(p, sky))
+    const soaks = isCovered(p.place) ? 0 : this.soaking(p)
     const change = soaks || -(isOutdoors(p.place) ? DRIES.outdoors : DRIES.indoors)
 
     p.wet = clamp(before + change / 6, 0, 100)

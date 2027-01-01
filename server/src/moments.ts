@@ -14,6 +14,7 @@ import {
 
 import { Aims } from './aims.ts'
 import { Dilemmas } from './dilemmas.ts'
+import { Garage, type Ride } from './garage.ts'
 import { Housing, type Deal } from './housing.ts'
 import { JOBS } from './jobs.ts'
 import { Secrets } from './secrets.ts'
@@ -77,6 +78,7 @@ export type Act =
   | { do: 'beg' }
   | { do: 'childrens_home' }
   | { do: 'housing'; deal: Deal }
+  | { do: 'ride'; ride: Ride }
   | { do: 'carry_on' }
 
 export interface Option {
@@ -294,6 +296,7 @@ export class Decisions {
   readonly secrets: Secrets
   readonly aims: Aims
   readonly housing: Housing
+  readonly garage: Garage
   readonly dilemmas: Dilemmas
 
   constructor(city: City, simulation: Simulation) {
@@ -302,6 +305,7 @@ export class Decisions {
     this.secrets = new Secrets(city, simulation)
     this.aims = new Aims(city)
     this.housing = new Housing(city, simulation.homes, this.aims)
+    this.garage = new Garage({ city, simulation, aims: this.aims })
     this.dilemmas = new Dilemmas({ city, simulation, secrets: this.secrets })
   }
 
@@ -353,16 +357,20 @@ export class Decisions {
     return a.guardian === b.id || b.guardian === a.id || FAMILY.includes(a.relationships[b.id]?.label ?? '')
   }
 
-  /** Going to the beach alone, or asking someone along. */
+  /** Where an outing goes, following "come". */
+  trip(activity: ActivityId) {
+    return this.simulation.beach.trip(activity)
+  }
+
+  /** Going to the beach or out on a boat alone, or asking someone along. */
   private beachOptions(p: Person, people: Person[], add: (act: Act, label: string, pull: number) => void) {
     const { beach, spirits } = this.simulation
     const low = spirits.isLow(p)
-    const there = p.place === 'beach' ? '' : 'go to the beach and '
     const tired = p.played && this.w.time - p.played.at < 6 * HOUR ? 1.5 : 0
     const dull = (1 - Math.min(1, this.simulation.weather.appeal())) * 2
 
     for (const { id, pull } of beach.ideas(p).slice(0, 2)) {
-      const plan = `${there}${beach.plan(id)}`
+      const plan = `${beach.place(id) === 'beach' && p.place !== 'beach' ? 'go to the beach and ' : ''}${beach.plan(id)}`
 
       add({ do: 'play', activity: id }, `${plan[0]!.toUpperCase()}${plan.slice(1)}`, pull - tired - dull + (low ? 0.8 : 0))
     }
@@ -377,7 +385,7 @@ export class Decisions {
     if (!friend || !idea) return
     add(
       { do: 'invite', to: friend.id, activity: idea.id },
-      `Ask ${friend.name} to come to the beach ${beach.asking(idea.id)}`,
+      `Ask ${friend.name} to come ${beach.trip(idea.id)} ${beach.asking(idea.id)}`,
       p.traits.social + idea.pull * 0.5 - tired - dull + (low ? 0.5 : 0) + (spirits.isLow(friend) ? p.traits.kind * 1.5 : 0),
     )
   }
@@ -508,10 +516,10 @@ export class Decisions {
     if (why.type === 'invited') {
       const by = this.w.people[why.by]
 
-      if (by?.alive && this.simulation.beach.ideas(p, by).some((i) => i.id === why.activity))
+      if (by?.alive && this.simulation.beach.ideas(by, p).some((i) => i.id === why.activity))
         add(
           { do: 'come_along', to: why.by, activity: why.activity },
-          `Go to the beach with ${by.name}`,
+          `Go ${this.trip(why.activity)} with ${by.name}`,
           0.8 + t.social + close(p, why.by) / 40,
         )
       add(
@@ -675,7 +683,7 @@ export class Decisions {
 
       const missed = this.city
         .living()
-        .filter((o) => o !== p && awake(o) && o.place !== p.place && (close(p, o.id) > 25 || o.id === wanted))
+        .filter((o) => o !== p && awake(o) && o.place !== p.place && o.place !== 'sea' && (close(p, o.id) > 25 || o.id === wanted))
         .sort((a, b) => matters(b) - matters(a))
         .slice(0, 2)
 
@@ -734,6 +742,9 @@ export class Decisions {
 
     if (adult && !busy && !hungry && hour >= 9 && hour < 18)
       this.housing.options(p, (deal, label, pull) => add({ do: 'housing', deal }, label, pull))
+
+    if (!p.alone && !busy && !hungry && hour >= 9 && hour < 18)
+      this.garage.options(p, (ride, label, pull) => add({ do: 'ride', ride }, label, pull))
 
     add({ do: 'carry_on' }, 'Carry on with what you’re doing', busy ? 1.2 : 0.4)
 
@@ -820,6 +831,13 @@ export class Decisions {
         return this.say(REPLIES[act.tone])
       }
       case 'invite':
+        if (act.activity === 'sail')
+          return this.say([
+            'Come out on the boat. No phones, no rent, just water.',
+            'I’ve got room for one more, and you look like you need it.',
+            'Can you swim? You won’t need to. I’m only asking.',
+          ])
+
         return this.say([
           `Come to the beach with me. We could go ${this.simulation.beach.asking(act.activity).replace(/^and /, 'and just ')}.`,
           'Leave all that. The sea’s right there.',
@@ -830,7 +848,7 @@ export class Decisions {
       case 'stay_behind':
         return this.say([
           'Not today. Ask me again, though.',
-          'I can’t face sand today.',
+          'I can’t face it today.',
           'You go. Tell me about it after.',
         ])
       case 'ask_loan':
@@ -867,6 +885,8 @@ export class Decisions {
         return this.say(['Here. Don’t argue, just put it on.', 'You need this more than I do.', 'Take it. I’ve got another.'])
       case 'housing':
         return this.say(this.housing.lines(act.deal))
+      case 'ride':
+        return this.say(this.garage.lines(act.ride))
       case 'take_in':
         return 'You’re coming home with me. That’s settled.'
       case 'not_now':
@@ -936,6 +956,8 @@ export class Decisions {
       }
       case 'housing':
         return this.housing.settle(p, act.deal, words)
+      case 'ride':
+        return this.garage.settle(p, act.ride, words)
       case 'put_aside':
         return this.aims.putAside(p, act.amount)
       case 'dip_in':
@@ -1046,6 +1068,7 @@ export class Decisions {
         return true
       }
       case 'visit':
+        if (other!.place === 'sea') return false
         this.simulation.start(p, 'visit', `Looking for ${other!.name}`, other!.place, 70)
         p.nextMoment = Math.min(p.nextMoment, this.w.time + 10)
 
@@ -1081,7 +1104,7 @@ export class Decisions {
         this.city.tell(
           'fun',
           [other!.id, p.id],
-          `${other!.name} gets ${p.name} to the beach`,
+          `${other!.name} gets ${p.name} ${this.trip(act.activity)}`,
           words ? `“${words}”` : 'It didn’t take much.',
           2,
         )
@@ -1089,7 +1112,7 @@ export class Decisions {
         return true
       }
       case 'stay_behind':
-        this.city.remember(other!, `I asked ${p.name} to the beach, but they weren’t up to it.`, 3, [p.id])
+        this.city.remember(other!, `I asked ${p.name} to come out with me, but they weren’t up to it.`, 3, [p.id])
 
         return true
       case 'ask_loan':

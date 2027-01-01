@@ -258,6 +258,13 @@ export class GameServer {
         return this.sendOpen(v)
       case 'homes':
         return this.send(v, { t: 'homes', homes: this.running!.views.homes() })
+      case 'vehicles':
+        return this.send(v, { t: 'vehicles', vehicles: this.running!.views.vehicles() })
+      case 'treat':
+        this.done(v, m.t, game.treat(handler, text(m.id), text(m.vehicle)))
+        this.send(v, { t: 'vehicles', vehicles: this.running!.views.vehicles() })
+
+        return this.pulse()
       case 'story':
         return this.send(v, { t: 'older', events: await store.older(game.city, Number(m.before) || 0) })
       case 'whisper':

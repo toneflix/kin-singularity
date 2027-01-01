@@ -848,6 +848,68 @@ form.card h3 {
 .chips[hidden] {
   display: none;
 }
+.vehicle {
+  display: block;
+  object-fit: contain;
+  pointer-events: none;
+}
+.vehicle-row .chips {
+  margin: 6px 0 4px;
+}
+.vehicle-row small {
+  display: block;
+}
+.vehicle-row .button,
+.vehicle-row .sure {
+  margin-top: 8px;
+}
+.vehicle-row .sure {
+  display: flex;
+  gap: 8px;
+}
+.vehicle-row .sure .button {
+  margin: 0;
+  padding-inline: 12px;
+}
+.buy-for .options {
+  display: flex;
+  flex-wrap: wrap;
+  margin: 10px 0;
+}
+.buy-for .options button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 3px 12px 3px 5px;
+  background: var(--panel);
+}
+.buy-for .options [aria-pressed='true'] {
+  background: var(--pri);
+  color: var(--on);
+}
+.wheels ul {
+  display: grid;
+  gap: 8px;
+  margin-top: 8px;
+}
+.wheels li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.wheels b,
+.wheels span {
+  display: block;
+}
+.wheels span {
+  color: var(--mut);
+}
+.pin .vehicle {
+  position: absolute;
+  top: 14px;
+  left: -24px;
+  filter: drop-shadow(0 1px 0 #fff) drop-shadow(0 0 1px #fff) drop-shadow(0 1px 2px rgb(0 0 0 / 45%));
+}
 .spirits,
 .standing {
   display: grid;

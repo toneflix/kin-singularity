@@ -28,6 +28,7 @@ import { ContentPage } from './ContentPage.tsx'
 import { Shown, Told } from './Told.tsx'
 import { useSettings, type Settings } from './settings.ts'
 import { THEMES, wear, type ThemeName } from './themes.ts'
+import { VehiclesPage } from './Vehicles.tsx'
 import { Welcome } from './Welcome.tsx'
 import { Wheel, type Slice } from './Wheel.tsx'
 import { useWorld, type World } from './world.ts'
@@ -37,6 +38,7 @@ type Page =
   | 'people'
   | 'city'
   | 'homes'
+  | 'vehicles'
   | 'theme'
   | 'settings'
   | 'content'
@@ -348,11 +350,30 @@ function Play({ settings, change }: { settings: Settings; change: (s: Partial<Se
             onClose={shut}
           />
         )}
-        {page === 'city' && <City world={world} onClose={shut} onHomes={() => setPage('homes')} />}
+        {page === 'city' && (
+          <City
+            world={world}
+            onClose={shut}
+            onHomes={() => setPage('homes')}
+            onVehicles={() => setPage('vehicles')}
+          />
+        )}
         {page === 'homes' && (
           <HomesPage
             homes={world.homes}
             latest={world.events.at(-1)?.id ?? 0}
+            send={send}
+            onOpen={show}
+            onClose={shut}
+          />
+        )}
+        {page === 'vehicles' && (
+          <VehiclesPage
+            vehicles={world.vehicles}
+            latest={world.events.at(-1)?.id ?? 0}
+            mine={mine.filter((p) => p.alive && p.age >= 18)}
+            star={starId}
+            funds={world.city!.handlerCash}
             send={send}
             onOpen={show}
             onClose={shut}
@@ -581,7 +602,17 @@ function Forecast({ city: { weather, time } }: { city: CityGlance }) {
   )
 }
 
-function City({ world, onClose, onHomes }: { world: World; onClose: () => void; onHomes: () => void }) {
+function City({
+  world,
+  onClose,
+  onHomes,
+  onVehicles,
+}: {
+  world: World
+  onClose: () => void
+  onHomes: () => void
+  onVehicles: () => void
+}) {
   const c = world.city!
   const share = c.ai.limit ? Math.min(100, (c.ai.used / c.ai.limit) * 100) : 0
 
@@ -612,6 +643,9 @@ function City({ world, onClose, onHomes }: { world: World; onClose: () => void; 
       </div>
       <Button main icon="home" className="wide" onClick={onHomes}>
         Homes to rent and buy
+      </Button>
+      <Button main icon="wheels" className="wide" onClick={onVehicles}>
+        Bikes, cars and boats
       </Button>
       <p className="card">
         There are <strong>{number(c.supply)}</strong> handsels in this world, and there always will be. Money only moves

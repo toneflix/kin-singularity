@@ -10,6 +10,7 @@ import {
   type NeedName,
   type PersonDetail,
   type PersonGlance,
+  type VehicleView,
 } from '@singularity/shared'
 import type { AiGateway } from './ai.ts'
 import type { Config } from './config.ts'
@@ -130,6 +131,7 @@ export class Views {
       exposure: p.alive ? this.game.simulation.weather.exposure(p) : null,
       alone: p.alone ? { until: this.game.untilLost(p) } : null,
       single: !Object.values(p.relationships).some((r) => r.label === 'partner' && this.w.people[r.id]?.alive),
+      riding: p.alive && p.doing.what !== 'sleep' ? (p.riding ?? null) : null,
     }
   }
 
@@ -168,6 +170,7 @@ export class Views {
       cash: this.city.balance(cashOf(p.id)),
       home: this.game.simulation.homes.addressOf(p),
       living: this.game.simulation.homes.living(p),
+      vehicles: this.game.simulation.vehicles.garage(p),
       mind: mind === 'none' || this.cfg[mind].provider === 'none' ? 'none' : mind,
       awareness: awarenessStage(p.awareness),
       thought: p.thought,
@@ -224,6 +227,12 @@ export class Views {
     const { homes } = this.game.simulation
 
     return homes.all().map((h) => homes.view(h))
+  }
+
+  vehicles(): VehicleView[] {
+    const { vehicles } = this.game.simulation
+
+    return vehicles.all().map((v) => vehicles.view(v))
   }
 
   private cityNow(): Snapshot['city'] {

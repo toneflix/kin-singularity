@@ -20,6 +20,9 @@ import type {
   StoryEvent,
   TieAs,
   Tribe,
+  Vehicle,
+  VehicleModelId,
+  Riding,
 } from '@singularity/shared'
 
 import { YEAR } from '@singularity/shared'
@@ -49,9 +52,11 @@ export type JobId =
   | 'barkeep'
   | 'tram'
   | 'courier'
+  | 'taxi'
+  | 'seller'
   | 'helper'
 
-export type ActivityId = 'waves' | 'swim' | 'surf' | 'volleyball' | 'sandcastle' | 'bonfire'
+export type ActivityId = 'waves' | 'swim' | 'surf' | 'volleyball' | 'sandcastle' | 'bonfire' | 'sail'
 
 export interface Doing {
   what: 'sleep' | 'work' | 'eat' | 'school' | 'idle' | 'visit' | 'pray' | 'rest' | 'heal' | 'travel' | 'play'
@@ -120,11 +125,12 @@ export interface Secret {
 }
 
 export interface Aim {
-  kind: 'save' | 'home' | 'mayor' | 'job' | 'bond'
+  kind: 'save' | 'home' | 'vehicle' | 'mayor' | 'job' | 'bond'
   text: string
   /** Handsels to save, or the closeness to reach. */
   target: number
   job?: JobId
+  model?: VehicleModelId
   to?: string
   /** Closeness when they started. */
   from?: number
@@ -159,6 +165,8 @@ export interface Person {
   /** The home they live in, by id. Empty for a shared room, the children's home or nowhere. */
   address?: string | null
   movedAt?: number
+  /** What they came in, or null when they walked. */
+  riding?: Riding | null
   job: JobId | null
   guardian: string | null
   place: PlaceId
@@ -260,6 +268,7 @@ export interface World {
   supply: number
   debts: Debt[]
   homes?: Home[]
+  vehicles?: Vehicle[]
   asks?: Ask[]
   secrets?: Secret[]
   /** The surprises that have happened lately, newest last. */

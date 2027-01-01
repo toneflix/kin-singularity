@@ -1,4 +1,5 @@
 import {
+  CITY_OWNER,
   DAY,
   HOUR,
   GAME_MINUTES_PER_REAL_MINUTE,
@@ -67,6 +68,7 @@ export class Game {
       this.decisions,
       this.simulation.wardrobe,
       this.simulation.homes,
+      this.simulation.vehicles,
       this.simulation.standing,
       this.simulation.weather,
     )
@@ -296,6 +298,43 @@ export class Game {
     )
 
     return `Done. ${p.name} thinks it’s an old refund from the bank.`
+  }
+
+  /** Buys a character something from the showroom. They hear about it by phone. */
+  treat(handler: string, id: string, vehicle: string) {
+    const p = this.mine(handler, id)
+    const { vehicles } = this.simulation
+    const v = vehicles.deeds.find(vehicle)
+
+    if (!this.city.isAdult(p)) throw new Sorry(`${p.name} is too young to own one. Only adults can.`)
+    if (!v || v.owner !== CITY_OWNER || !vehicles.forSale(v)) throw new Sorry('Somebody else has just bought that one.')
+    if (!vehicles.deeds.mayBuy(p, v)) throw new Sorry(`${p.name} has nowhere to put another one.`)
+
+    const price = v.asking!
+
+    if (!vehicles.buyFor(p, v, purseOf(handler))) throw new Sorry('You don’t have that many handsels left.')
+
+    const place = vehicles.model(v).on === 'water' ? 'boatyard' : 'showroom'
+
+    this.city.remember(
+      p,
+      `The ${place} rang. ${v.name[0]!.toUpperCase()}${v.name.slice(1)} is paid for, and it’s in my name. I never ordered it.`,
+      price >= 400 ? 9 : 7,
+      [],
+      'Some days the phone rings and it’s good news.',
+    )
+    p.needs.calm = clamp(p.needs.calm + 15, 0, 100)
+    this.simulation.spirits.move(p, 8)
+    this.decisions.aware(p, p.traits.faith > 0.5 ? 4 : 2)
+    this.city.tell(
+      'money',
+      [p.id],
+      `${p.name} gets a call from the ${place}`,
+      `${v.name[0]!.toUpperCase()}${v.name.slice(1)} is ready to collect. ${p.traits.faith > 0.5 ? `${p.name} didn’t order it, and has a good idea who did.` : `${p.name} asks them to check the name again.`}`,
+      4,
+    )
+
+    return `Done. ${p.name} has just had a call from the ${place}.`
   }
 
   create(handler: string, life: NewLife) {

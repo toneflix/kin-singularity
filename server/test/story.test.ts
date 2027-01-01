@@ -72,14 +72,14 @@ describe('secrets', () => {
 describe('aims', () => {
   it('saves up, then spends it, without making or losing a handsel', () => {
     const { city, decisions, people, w } = setUp()
-    const tomas = people.tomas!
+    const ada = people.ada!
 
-    city.transfer('handler', bankOf('tomas'), 3000, 'test')
-    expect(decisions.perform(tomas, { act: { do: 'put_aside', amount: 800 }, say: '', thought: '' })).toBe(true)
-    expect(decisions.aims.glance(tomas)).toMatchObject({ progress: 1, done: false })
+    city.transfer('handler', bankOf('ada'), 4000, 'test')
+    expect(decisions.perform(ada, { act: { do: 'put_aside', amount: 1200 }, say: '', thought: '' })).toBe(true)
+    expect(decisions.aims.glance(ada)).toMatchObject({ progress: 1, done: false })
     decisions.aims.daily()
-    expect(decisions.aims.glance(tomas)).toMatchObject({ done: true })
-    expect(city.balance(savingsOf('tomas'))).toBe(0)
+    expect(decisions.aims.glance(ada)).toMatchObject({ done: true })
+    expect(city.balance(savingsOf('ada'))).toBe(0)
     expect(city.totalSupply()).toBe(w.supply)
   })
   it('leaves savings to the family', () => {

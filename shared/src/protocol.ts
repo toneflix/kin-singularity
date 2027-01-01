@@ -3,6 +3,7 @@ import type { Entry, EntryAnswer, Methods, Service } from './accounts.ts'
 import type { ContentSettings } from './content.ts'
 import type { NewLife } from './creation.ts'
 import type { HomeView } from './property.ts'
+import type { VehicleView } from './vehicles.ts'
 import type { CityGlance, PersonDetail, PersonGlance, StoryEvent } from './types.ts'
 
 export const WHISPER_MAX = 140
@@ -19,6 +20,9 @@ export type FromClient =
   | { t: 'content'; content: ContentSettings }
   | { t: 'open'; id: string | null }
   | { t: 'homes' }
+  | { t: 'vehicles' }
+  /** Buys a vehicle from the showroom for a character. */
+  | { t: 'treat'; id: string; vehicle: string }
   | { t: 'story'; before: number }
   | { t: 'whisper'; id: string; text: string }
   | { t: 'gift'; id: string; amount: number }
@@ -47,6 +51,7 @@ export type FromServer =
   | { t: 'pulse'; people: PersonGlance[]; city: CityGlance; events: StoryEvent[] }
   | { t: 'person'; person: PersonDetail }
   | { t: 'homes'; homes: HomeView[] }
+  | { t: 'vehicles'; vehicles: VehicleView[] }
   | { t: 'older'; events: StoryEvent[] }
   | { t: 'born'; id: string; message: string }
   | { t: 'draft'; life: NewLife }

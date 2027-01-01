@@ -28,6 +28,9 @@ export const PLACES = {
   chapel: { name: 'the chapel of the Unseen Hand', x: 1690, y: 560, home: false },
   pier: { name: 'the pier', x: 925, y: 850, home: false, outdoors: true },
   beach: { name: 'the beach', x: 1205, y: 872, home: false, outdoors: true },
+  showroom: { name: 'the showroom', x: 130, y: 470, home: false },
+  boatyard: { name: 'the boatyard', x: 1470, y: 905, home: false, outdoors: true },
+  sea: { name: 'the open water', x: 640, y: 950, home: false, outdoors: true },
   station: { name: 'the tram stop', x: 495, y: 595, home: false, outdoors: true, covered: true },
 } as const satisfies Record<string, Place>
 

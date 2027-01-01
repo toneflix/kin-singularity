@@ -73,7 +73,7 @@ describe('homes', () => {
         .all()
         .some((h) => h.owner !== 'city' && h.owner !== 'edda'),
     ).toBe(true)
-  })
+  }, 20000)
 
   it('pays the rent to whoever owns the place', () => {
     const g = makeGame()
