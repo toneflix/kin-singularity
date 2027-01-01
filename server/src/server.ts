@@ -1,13 +1,19 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import type { Duplex } from 'node:stream'
-import { FELLOW_WORDS, WHOLE_CITY, WHO_MAX, type Entry, type FromClient, type FromServer, type Gaze } from '@singularity/shared'
+import { FELLOW_WORDS, WHOLE_CITY, WHO_MAX, type Account, type AdminAsk, type Entry, type FromClient, type FromServer, type Gaze } from '@singularity/shared'
 import { WebSocketServer, type RawData, type WebSocket } from 'ws'
 import type { Accounts } from './accounts.ts'
 import type { Handler } from './accountstore.ts'
+import { Cashier, TooEarly } from './cashier.ts'
 import type { Config } from './config.ts'
 import { Directory } from './directory.ts'
 import { Fellows } from './fellows.ts'
 import { Sorry, type Game } from './game.ts'
+import type { Memberships } from './memberships.ts'
+import { Office } from './office.ts'
+import { Paddle } from './paddle.ts'
+import type { Plans } from './plans.ts'
+import { Roles } from './roles.ts'
 import type { Store } from './store.ts'
 import { Views } from './views.ts'
 
@@ -19,6 +25,10 @@ const BURST = 20
 const REFILL = 4
 /** Bytes that can wait for a slow connection before it misses a message. */
 const MOST_WAITING = 1_000_000
+/** How often to look up who's on which plan, in case another server has changed it. */
+const PLANS_EVERY = 60_000
+/** The largest message Paddle can send us. */
+const MOST_NEWS = 512 * 1024
 
 const ENTRIES = {
   ways: true,
@@ -61,6 +71,10 @@ interface Running {
   views: Views
   directory: Directory
   fellows: Fellows
+  plans: Plans
+  memberships: Memberships
+  cashier: Cashier
+  office: Office
 }
 
 /** Answers /health, and connects people to the world once it's running. */
@@ -77,15 +91,18 @@ export class GameServer {
   constructor(cfg: Config) {
     this.cfg = cfg
     this.http.on('upgrade', (req, socket, head) => this.upgrade(req, socket, head))
-    this.timers = [setInterval(() => this.pulse(), 1000), setInterval(() => this.dropSilent(), 30_000)]
+    this.timers = [setInterval(() => this.pulse(), 1000), setInterval(() => this.dropSilent(), 30_000), setInterval(() => void this.lookUpPlans(), PLANS_EVERY)]
   }
 
   listen() {
     return new Promise<void>((done) => this.http.listen(this.cfg.port, done))
   }
 
-  start(game: Game, store: Store, accounts: Accounts) {
+  start(game: Game, store: Store, accounts: Accounts, plans: Plans, memberships: Memberships) {
     const views = new Views(game, this.cfg)
+    const { stores } = accounts
+    const { paddle } = this.cfg
+    const cashier = new Cashier(plans, memberships, stores.plans, paddle && new Paddle(paddle))
 
     this.running = {
       game,
@@ -94,6 +111,10 @@ export class GameServer {
       views,
       directory: new Directory(game, views, accounts),
       fellows: new Fellows(game, store, accounts.fellows),
+      plans,
+      memberships,
+      cashier,
+      office: new Office({ game, roles: new Roles(stores.roles), plans, memberships, cashier, stores }),
     }
   }
 
@@ -109,7 +130,8 @@ export class GameServer {
     const [path, query] = (req.url ?? '').split('?')
     const service = req.method === 'GET' ? /^\/auth\/([a-z]+)\/callback$/.exec(path!)?.[1] : undefined
 
-    if (service) void this.comeBack(service, new URLSearchParams(query), res)
+    if (req.method === 'POST' && path === '/paddle/webhook') void this.hearPaddle(req, res)
+    else if (service) void this.comeBack(service, new URLSearchParams(query), res)
     else this.health(req, res)
   }
 
@@ -125,6 +147,38 @@ export class GameServer {
       'x-content-type-options': 'nosniff',
     })
     res.end(to ? '' : 'That sign-in has run out. Go back to the game and try again.')
+  }
+
+  /** Takes in news from Paddle. Anything but a 200 makes Paddle send it again later. */
+  private async hearPaddle(req: IncomingMessage, res: ServerResponse) {
+    const answer = (status: number) => res.writeHead(status, { 'content-type': 'text/plain' }).end()
+
+    if (!this.running) return answer(503)
+
+    try {
+      const body = await this.bodyOf(req)
+      const handler = await this.running.cashier.hear(String(req.headers['paddle-signature'] ?? ''), body)
+
+      answer(200)
+      if (handler) await this.accountChanged(handler)
+    } catch (e) {
+      if (!(e instanceof Sorry)) console.error(e instanceof TooEarly ? e.message : e)
+      if (!res.headersSent) answer(e instanceof Sorry ? 401 : 503)
+    }
+  }
+
+  private async bodyOf(req: IncomingMessage) {
+    const parts: Buffer[] = []
+    let size = 0
+
+    for await (const part of req as AsyncIterable<Buffer>) {
+      size += part.length
+      if (size > MOST_NEWS) throw new Sorry('Too long.')
+
+      parts.push(part)
+    }
+
+    return Buffer.concat(parts).toString('utf8')
   }
 
   private health(req: IncomingMessage, res: ServerResponse) {
@@ -252,7 +306,14 @@ export class GameServer {
 
   private async hello(v: Viewer, handler: Handler, token: string) {
     const { game, views, accounts, fellows } = this.running!
-    const [requests, known] = await Promise.all([fellows.requests(handler.id), fellows.idsOf(handler.id)])
+
+    await this.running!.memberships.refresh([handler.id])
+
+    const [requests, known, account] = await Promise.all([
+      fellows.requests(handler.id),
+      fellows.idsOf(handler.id),
+      this.accountOf(handler.id),
+    ])
     const events = views.story(game.w.events, handler.id, known).slice(-RECENT_EVENTS)
 
     game.greet(handler.id)
@@ -265,6 +326,7 @@ export class GameServer {
       world: 'Saltmere',
       handler: handler.name,
       content: accounts.contentOf(handler),
+      account,
       ...views.seenBy(handler.id, views.snapshot()),
       events,
       requests,
@@ -394,6 +456,78 @@ export class GameServer {
         return this.done(v, m.t, game.share(handler, text(m.id), m.on === true))
       case 'undo':
         return this.done(v, m.t, game.undo(handler, text(m.id), Number(m.change)))
+      case 'plans':
+        return this.send(v, { t: 'shop', shop: this.running!.cashier.shop(handler) })
+      case 'buy':
+        return this.send(v, {
+          t: 'checkout',
+          transaction: await this.running!.cashier.buy(handler, m.plan, m.cycles),
+        })
+      case 'switch': {
+        const { cashier } = this.running!
+
+        if (m.sure !== true) return this.send(v, { t: 'quote', quote: await cashier.quote(handler, m.plan, m.cycles) })
+
+        this.done(v, m.t, await cashier.switch(handler, m.plan, m.cycles))
+
+        return this.accountChanged(handler)
+      }
+      case 'renew':
+        this.done(v, m.t, await this.running!.cashier.renew(handler, m.on === true))
+
+        return this.accountChanged(handler)
+      case 'receipts':
+        return this.send(v, { t: 'visit', url: await this.running!.cashier.receipts(handler) })
+      case 'admin':
+        return this.administer(v, handler, m.ask)
+    }
+  }
+
+  private async administer(v: Viewer, handler: string, ask: AdminAsk) {
+    const { answer, message, changed, everyone, dismiss } = await this.running!.office.answer(handler, ask)
+
+    this.send(v, { t: 'admin', answer })
+    if (message) this.done(v, 'admin', message)
+    if (dismiss) this.dismiss((x) => x.handler === dismiss)
+
+    const affected = everyone ? this.present() : changed ? [changed] : []
+
+    for (const id of affected) await this.accountChanged(id)
+  }
+
+  private async accountOf(handler: string): Promise<Account> {
+    const { office, memberships } = this.running!
+
+    return { permissions: await office.allowed(handler), membership: memberships.of(handler) }
+  }
+
+  /** Lets a handler know, wherever they're signed in, that their plan or role has changed. */
+  private async accountChanged(handler: string) {
+    const here = [...this.viewers].filter((v) => v.handler === handler)
+
+    if (!here.length) return
+
+    const account = await this.accountOf(handler)
+
+    for (const v of here) this.send(v, { t: 'account', account })
+  }
+
+  /** The ids of the handlers who are here now. */
+  private present() {
+    return [...new Set([...this.viewers].flatMap((v) => v.handler ?? []))]
+  }
+
+  private async lookUpPlans() {
+    if (!this.running) return
+
+    const { game, plans, memberships } = this.running
+    const watching = game.city.living().flatMap((p) => p.handler ?? [])
+
+    try {
+      await plans.refresh()
+      await memberships.tidy([...new Set([...watching, ...this.present()])])
+    } catch (e) {
+      console.error('Could not look up plans:', e)
     }
   }
 

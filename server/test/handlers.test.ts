@@ -61,8 +61,8 @@ describe('two handlers in one world', () => {
   it('limits how many someone can watch over, until one of them dies', () => {
     const g = makeMine(['ada', 'tomas', 'edda'])
 
-    expect(() => g.claim(ME, 'mei')).toThrow(/as many/)
-    expect(() => g.create(ME, life())).toThrow(/as many/)
+    expect(() => g.claim(ME, 'mei')).toThrow(/your plan lets you/i)
+    expect(() => g.create(ME, life())).toThrow(/your plan lets you/i)
     g.w.people.edda!.alive = false
     g.claim(ME, 'mei')
   })

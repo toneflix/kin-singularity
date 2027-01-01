@@ -1,11 +1,14 @@
 import type { Kinship } from './asks.ts'
 import type { Entry, EntryAnswer, Methods, Service } from './accounts.ts'
+import type { AdminAnswer, AdminAsk } from './admin.ts'
 import type { ContentSettings } from './content.ts'
 import type { CrowdView, Gaze } from './crowd.ts'
 import type { NewLife } from './creation.ts'
 import type { FellowLife, FellowPage, FellowQuery, HandlerView, TieAct } from './fellows.ts'
 import type { PeoplePage, PeopleQuery } from './people.ts'
+import type { Membership, Quote, Shop } from './plans.ts'
 import type { HomeView } from './property.ts'
+import type { Permission } from './roles.ts'
 import type { VehicleView } from './vehicles.ts'
 import type { CityGlance, PersonDetail, PersonGlance, StoryEvent } from './types.ts'
 
@@ -48,6 +51,22 @@ export type FromClient =
   /** Changes what this handler and another one are to each other. */
   | { t: 'tie'; name: string; act: TieAct }
   | { t: 'fellow'; name: string; before: number | null }
+  | { t: 'plans' }
+  /** Starts paying for a plan. */
+  | { t: 'buy'; plan: string; cycles: number }
+  /** Moves someone who's already paying to another plan, or only says what it would cost. */
+  | { t: 'switch'; plan: string; cycles: number; sure: boolean }
+  /** Cancels a plan at the end of what's been paid for, or carries on with it after all. */
+  | { t: 'renew'; on: boolean }
+  /** Asks where to change a card and find receipts. */
+  | { t: 'receipts' }
+  | { t: 'admin'; ask: AdminAsk }
+
+/** What a handler has and may do. */
+export interface Account {
+  permissions: Permission[]
+  membership: Membership
+}
 
 export type FromServer =
   | EntryAnswer
@@ -58,6 +77,7 @@ export type FromServer =
       world: string
       handler: string
       content: ContentSettings
+      account: Account
       crowd: CrowdView
       city: CityGlance
       events: StoryEvent[]
@@ -80,5 +100,14 @@ export type FromServer =
   | { t: 'fellow'; life: FellowLife }
   /** Who watches over the character whose page is open. */
   | { t: 'watcher'; of: string; watcher: HandlerView }
+  /** Their plan or what they may do has changed. */
+  | { t: 'account'; account: Account }
+  | { t: 'shop'; shop: Shop }
+  /** Opens the checkout for this transaction. */
+  | { t: 'checkout'; transaction: string }
+  | { t: 'quote'; quote: Quote }
+  /** An address to open, such as Paddle's page for cards and receipts. */
+  | { t: 'visit'; url: string }
+  | { t: 'admin'; answer: AdminAnswer }
   | { t: 'done'; what: FromClient['t']; message: string }
   | { t: 'sorry'; what: FromClient['t']; message: string }

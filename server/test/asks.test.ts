@@ -208,7 +208,7 @@ describe('asking for someone new', () => {
     g.create(ME, life({ name: 'Pip', age: 8, guardian: { id: 'ada', as: 'aunt' } }))
     for (const id of ['tomas', 'edda', 'mei']) g.claim(ME, id)
     expect(() => answered(g, true)).toThrow(/can’t happen any more/)
-    expect(g.asks.seenBy(ME)[0]!.problem).toMatch(/as many/)
+    expect(g.asks.seenBy(ME)[0]!.problem).toMatch(/your plan lets you/i)
     expect(g.city.living().some((p) => p.name === 'Pip')).toBe(false)
   })
   it('keeps one handler’s questions away from everyone else', () => {

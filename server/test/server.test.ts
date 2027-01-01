@@ -20,6 +20,8 @@ import { WebSocket } from 'ws'
 import { Accounts } from '../src/accounts.ts'
 import { openAccountStore } from '../src/accountstore.ts'
 import { readConfig } from '../src/config.ts'
+import { Memberships } from '../src/memberships.ts'
+import { Plans } from '../src/plans.ts'
 import { GameServer } from '../src/server.ts'
 import type { Store } from '../src/store.ts'
 import { makeGame } from './fake.ts'
@@ -36,15 +38,18 @@ afterEach(() => {
 async function serve(env: Record<string, string> = {}) {
   const cfg = readConfig({ DATA_DIR: await mkdtemp(join(tmpdir(), 'singularity-')), ...env })
   const s = new GameServer({ ...cfg, port: 0 })
-  const game = makeGame(env)
   const accounts = openAccountStore(cfg)
+  const plans = new Plans(accounts.plans)
+  const memberships = new Memberships(plans, accounts.plans)
+  const game = makeGame(env, {}, undefined, memberships)
 
   await accounts.open()
+  await plans.open()
   await s.listen()
-  s.start(game, store, new Accounts(accounts, { accessCode: cfg.accessCode }))
+  s.start(game, store, new Accounts(accounts, { accessCode: cfg.accessCode }), plans, memberships)
   stops.push(() => s.close())
 
-  return { port: (s.http.address() as { port: number }).port, game }
+  return { port: (s.http.address() as { port: number }).port, game, accounts }
 }
 
 async function connect(port: number, headers = {}) {
@@ -175,7 +180,7 @@ describe('playing', () => {
     const { port } = await serve()
     const { ask, welcome } = await arrive(port, 'Legacy')
 
-    expect(welcome).toMatchObject({ world: 'Saltmere', handler: 'Legacy', city: { handlerCash: 5000, slots: 3 } })
+    expect(welcome).toMatchObject({ world: 'Saltmere', handler: 'Legacy', city: { handlerCash: 5000, slots: 1 } })
     expect(await ask({ t: 'gift', id: 'ada', amount: 5 })).toMatchObject({ t: 'sorry', message: /isn’t one of your/ })
     expect(await ask({ t: 'claim', id: 'sami' })).toMatchObject({ t: 'done' })
     expect(await ask({ t: 'gift', id: 'sami', amount: 5 })).toMatchObject({ t: 'sorry', message: /too young/ })
