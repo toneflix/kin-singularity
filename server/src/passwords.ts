@@ -23,7 +23,7 @@ export async function hashPassword(password: string): Promise<string> {
 const NOBODY = `scrypt$${COST.N}$${COST.r}$${COST.p}$${randomBytes(16).toString('base64')}$${randomBytes(LENGTH).toString('base64')}`
 
 /** Takes just as long when there's no such account, so names can't be found by timing. */
-export async function checkPassword(password: string, stored: string | undefined): Promise<boolean> {
+export async function checkPassword(password: string, stored: string | null | undefined): Promise<boolean> {
   const [, N, r, p, salt, key] = (stored ?? NOBODY).split('$')
   const got = await derive(password, Buffer.from(salt!, 'base64'), { N: Number(N), r: Number(r), p: Number(p) })
 

@@ -1,4 +1,4 @@
-import type { Entry, Pass } from './accounts.ts'
+import type { Entry, EntryAnswer } from './accounts.ts'
 import type { NewLife } from './creation.ts'
 import type { CityGlance, PersonDetail, PersonGlance, StoryEvent } from './types.ts'
 
@@ -20,8 +20,7 @@ export type FromClient =
   | { t: 'create'; life: NewLife }
 
 export type FromServer =
-  | { t: 'denied'; reason: string }
-  | { t: 'pass'; pass: Pass }
+  | EntryAnswer
   | { t: 'welcome'; world: string; handler: string; people: PersonGlance[]; city: CityGlance; events: StoryEvent[] }
   | { t: 'pulse'; people: PersonGlance[]; city: CityGlance; events: StoryEvent[] }
   | { t: 'person'; person: PersonDetail }
