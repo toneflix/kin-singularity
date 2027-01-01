@@ -64,9 +64,7 @@ export function SignInMethods({
           <ServiceMark service={s} onDark={dark} />
           <span>
             <strong>{SERVICES[s]}</strong>
-            <small>
-              {services.includes(s) ? (only ? 'Connected. It’s your only way in.' : 'Connected') : 'Not connected'}
-            </small>
+            {services.includes(s) && <small>{only ? 'Connected. It’s your only way in.' : 'Connected'}</small>}
           </span>
           {services.includes(s) ? (
             !only && (

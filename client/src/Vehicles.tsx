@@ -106,15 +106,13 @@ export function VehiclesPage({
               </button>
             ))}
           </div>
-          <p className="dim">
-            {forWhom.name} will get a call to say it’s ready. You’ve got {number(funds)} handsels to spend.
-          </p>
+          <p className="dim">You’ve got {number(funds)} handsels to spend.</p>
         </div>
       ) : (
         <p className="dim">
           {show === 'hire'
-            ? 'Your characters hire what they like, by the day. Children can only have bicycles.'
-            : 'Anyone can take a taxi too, as long as the driver’s at work.'}
+            ? 'Your characters hire what they like. Children can only have bicycles.'
+            : 'Taxis run while the driver’s at work.'}
         </p>
       )}
       {!vehicles && <p className="dim">One moment…</p>}

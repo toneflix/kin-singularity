@@ -53,13 +53,9 @@ export function ContentPage({
           onPick={(level) => (setTopic(t), pick({ ...content, [t]: level }))}
         />
       ))}
-      <div className="card">
-        <h3>This only changes what you see</h3>
-        <p>Life goes on the same way for everyone. You’ll still know what happened, just not the details.</p>
-      </div>
       <p className="dim small">
-        It follows your account to every device. It works by spotting words, so now and then something may slip through.
-        PERSONALITY.MD always opens in full when you edit it.
+        This only changes the words on your screen. It works by spotting them, so now and then something may slip
+        through. PERSONALITY.MD always opens in full when you edit it.
       </p>
       <p className="dim small">
         Some things don’t belong in the game at any setting: sexual content with anyone under 18, slurs about real

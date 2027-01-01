@@ -125,8 +125,8 @@ function Carer({ life, set, people, city }: StepProps) {
           </div>
           {carer && asksFirst(carer) && (
             <AskFirst>
-              {carer.name} has another handler. We’ll ask them, and your {stageName(age)} will arrive once they say yes.
-              Your handsels stay with you until then.
+              Your {stageName(age)} will arrive once {carer.name}’s handler says yes.
+              {life.trust && ' Your handsels stay with you until then.'}
             </AskFirst>
           )}
         </>
@@ -188,8 +188,8 @@ function TrustFund({ life, set, city }: StepProps) {
   return (
     <Panel title="A hidden trust fund">
       <p className="dim">
-        Nobody in the city is told. Whoever takes the baby in might find out one day, and most of it stays locked until
-        the baby turns 18. If the baby dies, it goes to the city.
+        Whoever takes the baby in might find out one day. Most of it stays locked until the baby turns 18. If the baby
+        dies, it goes to the city.
       </p>
       <label className="slider">
         <strong>{number(trust.amount)} handsels</strong>

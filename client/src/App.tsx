@@ -452,7 +452,7 @@ function Story({
           ))}
         </ul>
       ) : (
-        <p className="card dim">It’s quiet so far. Give them a little time.</p>
+        <p className="card dim">It’s quiet so far.</p>
       )}
       {view !== 'brewing' && !world.beginning && (
         <Button className="wide" onClick={older}>
@@ -472,7 +472,7 @@ function BrewingList({
   names: Map<string, string>
   onOpen: (id: string) => void
 }) {
-  if (!list.length) return <p className="card dim">Nothing’s about to blow up. Give it a day.</p>
+  if (!list.length) return <p className="card dim">Nothing’s about to blow up.</p>
 
   return (
     <ul className="list">
@@ -648,15 +648,12 @@ function City({
         Bikes, cars and boats
       </Button>
       <p className="card">
-        There are <strong>{number(c.supply)}</strong> handsels in this world, and there always will be. Money only moves
-        from one person to another.
+        There will only ever be <strong>{number(c.supply)}</strong> handsels in this world.
       </p>
       <div className="card">
         <h3>Their minds</h3>
         {c.ai.provider === 'none' ? (
-          <p>
-            AI is off, so everyone’s following simple rules. Add your Cloudflare details on the server to switch it on.
-          </p>
+          <p>AI is off. Add your Cloudflare details on the server to switch it on.</p>
         ) : (
           <>
             <p className="dim">{c.ai.model}</p>
@@ -665,7 +662,7 @@ function City({
             </div>
             <p>
               {c.ai.resting
-                ? 'The free allowance is resting. Until it’s back, they’ll follow simple rules.'
+                ? 'The free allowance is resting for now.'
                 : `${number(c.ai.used)} of today’s ${number(c.ai.limit)} Neurons used.`}
             </p>
           </>
@@ -675,7 +672,7 @@ function City({
         {c.speed === 0
           ? 'Time is paused.'
           : c.speed === 1
-            ? 'Time’s at normal speed. A day here takes two hours, and a year takes one of your days.'
+            ? 'A day here takes two hours, and a year takes one of your days.'
             : `Time’s running ${c.speed} times faster than normal.`}
       </p>
     </Sheet>
@@ -685,7 +682,6 @@ function City({
 function Themes({ now, pick, onClose }: { now: ThemeName; pick: (t: ThemeName) => void; onClose: () => void }) {
   return (
     <Sheet title="Theme" onClose={onClose}>
-      <p className="dim">Pick whichever you like. Only you will see it.</p>
       <div className="themes">
         {(Object.keys(THEMES) as ThemeName[]).map((t) => {
           const { name, about, colours: c } = THEMES[t]
@@ -758,10 +754,7 @@ function SettingsPage({
         onSubmit={(e) => (e.preventDefault(), change({ server: server.trim(), token: '' }), onClose())}
       >
         <h3>Visit another world</h3>
-        <p className="dim">
-          Every world has its own people, rules and money. Each one needs its own account, so you’ll be asked to sign
-          in. Leave this empty to come back home.
-        </p>
+        <p className="dim">You’ll need an account there. Leave this empty to come back home.</p>
         <label className="sr" htmlFor="address">
           World address
         </label>
@@ -777,9 +770,7 @@ function SettingsPage({
           Go there
         </Button>
       </form>
-      <p className="dim small">
-        This is an early version of the game. Ten characters were here before you, and you can add your own.
-      </p>
+      <p className="dim small">This is an early version of the game.</p>
     </Sheet>
   )
 }

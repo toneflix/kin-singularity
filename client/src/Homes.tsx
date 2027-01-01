@@ -49,7 +49,7 @@ export function HomesPage({
           </button>
         ))}
       </div>
-      <p className="dim">Your characters choose for themselves. A whisper might get them looking.</p>
+      <p className="dim">Your characters find their own homes. A whisper might get them looking.</p>
       {!homes && <p className="dim">One moment…</p>}
       {homes && !shown.length && <p className="card dim">{TABS.find((t) => t.id === show)!.none}</p>}
       {streets.map((name) => (

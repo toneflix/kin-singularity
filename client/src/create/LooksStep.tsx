@@ -86,9 +86,7 @@ export function LooksStep({ life, set }: StepProps) {
           <>
             <Clothes outfit={outfit} whole={grown} change={(outfit) => set({ outfit })} />
             <p className="dim centre">
-              {grown
-                ? `This is what ${words.they} arrive${words.s} in. After that, ${words.they} choose${words.s} what to wear and buy${words.s} ${words.their} own.`
-                : `This is what ${words.they} start${words.s} in. After that, ${words.they} choose${words.s} what to wear.`}
+              After this, {words.they} choose{words.s} what to wear.
             </p>
           </>
         )}
@@ -151,8 +149,8 @@ export function LooksStep({ life, set }: StepProps) {
             />
             <p className="dim centre">
               {grown
-                ? `Build decides what ${words.they} can lift, how far ${words.they} can go and how quickly ${words.they} get${words.s} hungry.`
-                : `${capital(words.they)}’ll grow into this. Strength comes with age.`}
+                ? `Build also decides how quickly ${words.they} get${words.s} hungry.`
+                : `${capital(words.they)}’ll grow into this.`}
             </p>
           </>
         )}

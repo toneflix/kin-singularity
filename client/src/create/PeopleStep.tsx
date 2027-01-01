@@ -56,12 +56,12 @@ export function PeopleStep({ life, set, people }: StepProps) {
         ))}
         {asking.length > 0 && (
           <AskFirst>
-            {asking.map((p) => p.name).join(' and ')} {asking.length === 1 ? 'has' : 'have'} another handler. We’ll ask
-            once your character arrives, and they’ll meet if the answer is yes.
+            We’ll ask {asking.map((p) => `${p.name}’s`).join(' and ')} {asking.length === 1 ? 'handler' : 'handlers'} once
+            your character arrives.
           </AskFirst>
         )}
         {!life.ties.length && !life.guardian && (
-          <p className="dim">Nobody yet. That’s fine, they’ll meet people. It just makes the first weeks harder.</p>
+          <p className="dim">Nobody yet. Their first weeks will be harder.</p>
         )}
       </Panel>
       {life.ties.length < TIES_MAX && (

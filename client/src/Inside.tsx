@@ -131,7 +131,7 @@ export function Inside({ p, now }: { p: PersonDetail; now: number }) {
 
   const rooms = ROOMS[home.model]
   const shown = Math.min(room, rooms.length - 1)
-  const { kind, name } = rooms[shown]!
+  const { kind } = rooms[shown]!
   const { width, height, at, box } = plan(kind)
   const here = farthestFirst(placed.filter((t) => t.spot.room === shown))
   const thing = here.find((t) => t.id === chosen)
@@ -218,11 +218,7 @@ export function Inside({ p, now }: { p: PersonDetail; now: number }) {
           </span>
         )}
       </div>
-      <p className="dim">
-        {here.length
-          ? `Tap anything to see whose it is. ${p.name} decides what goes where.`
-          : `There’s nothing in the ${name} yet.`}
-      </p>
+      <p className="dim">{here.length ? 'Tap anything to see whose it is.' : 'Nothing here yet.'}</p>
       {packed.length > 0 && <Packed things={packed} name={p.name} />}
     </div>
   )

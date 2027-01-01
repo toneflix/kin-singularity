@@ -22,8 +22,7 @@ export function Welcome({
   return (
     <Sheet title={`Hello, ${handler}`} onClose={onClose}>
       <p className="card">
-        Everyone here is living their own life. Pick someone to watch over, and you’ll hear what they think, whisper to
-        them and help them out.{' '}
+        Pick someone to watch over, and you’ll hear what they think, whisper to them and help them out.{' '}
         {city.slots === 1 ? 'You can watch over one person.' : `You can watch over up to ${city.slots} people at once.`}
       </p>
       <Button main icon="plus" className="wide" onClick={onCreate}>
