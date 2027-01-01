@@ -1,0 +1,36 @@
+import { CLOTHES, LOOKS, garmentOf, type Slot } from '@singularity/shared'
+import { existsSync } from 'node:fs'
+import { expect, it } from 'vitest'
+
+const pictures = new URL('../../client/public/art/looks/', import.meta.url)
+
+const missing = (names: string[]) => names.filter((name) => !existsSync(new URL(`${name}.webp`, pictures)))
+
+const kinds = (slot: Slot) => Object.keys(CLOTHES[slot])
+
+const named = (slot: Slot) =>
+  kinds(slot).map((kind) =>
+    kind === 'apron' || !['top', 'bottom', 'shoes', 'jacket'].includes(slot) ? kind : `${slot}-${kind}`,
+  )
+
+it('has a picture of every garment on every face', () => {
+  const faces = ['child', 'teen', 'soft', 'strong', 'eldersoft', 'elderstrong']
+  const worn = (['top', 'jacket', 'hat', 'neck', 'glasses', 'bag'] as const).flatMap(named)
+  const hair = LOOKS.hair.flatMap((h) => [`hair-${h}`, ...(h === 'none' ? [] : [`hathair-${h}`])])
+
+  expect(missing(faces.flatMap((f) => [...worn, ...hair].map((x) => `${f}/${x}`)))).toEqual([])
+})
+
+it('has a picture of every garment on every body', () => {
+  const worn = (['top', 'bottom', 'shoes', 'jacket', 'neck', 'bag'] as const).flatMap(named)
+  const skin = LOOKS.skin.flatMap((s) => [`skin-${s}`, `arms-${s}`])
+  const bodies = LOOKS.face.flatMap((f) => LOOKS.build.map((b) => `${f}/${b}`))
+  const heads = LOOKS.face.flatMap((f) => ['glasses', 'cap', 'beanie'].map((x) => `${f}/body${x}`))
+
+  expect(missing([...bodies.flatMap((b) => [...worn, ...skin, 'soles'].map((x) => `${b}-${x}`)), ...heads])).toEqual([])
+})
+
+it('knows the name and price of everything in the shop', () => {
+  for (const slot of Object.keys(CLOTHES) as Slot[])
+    for (const kind of kinds(slot)) expect(garmentOf({ slot, kind, colour: 'red' }).price).toBeGreaterThan(0)
+})
