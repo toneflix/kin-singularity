@@ -341,7 +341,11 @@ export class StreetLife {
 
     for (const baby of babies) this.carried.set(baby.id, p.id)
 
-    if (now && (ride || !now.walking)) return void this.waiting.set(p.id, trip)
+    if (now && (ride || !now.walking)) {
+      const first = this.waiting.get(p.id)?.from ?? from
+
+      return void this.waiting.set(p.id, { ...trip, from: first })
+    }
 
     const who = babies[0] ? this.holding(dressed(p), babies[0]) : dressed(p)
     const walk = () => [this.onFoot(this.streets.between(now?.now.at ?? DOORS[from.place], DOORS[p.place]), who)]
