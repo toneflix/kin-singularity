@@ -83,14 +83,23 @@ export class Unfinished {
       .slice(0, 2)
   }
 
+  /** Every two people whose feelings for each other fit, whoever feels which way. */
   private pairs(fits: (a: number, b: number) => boolean) {
     const people = this.city.living()
+    const order = new Map(people.map((p, i) => [p.id, i]))
 
     return people.flatMap((a, i) =>
-      people.slice(i + 1).flatMap((b) => {
-        const [x, y] = [a.relationships[b.id]?.closeness ?? 0, b.relationships[a.id]?.closeness ?? 0]
+      Object.keys(a.relationships).flatMap((id) => {
+        const at = order.get(id)
 
+        if (at === undefined || at === i) return []
+
+        const b = people[at]!
+
+        if (at < i && b.relationships[a.id]) return []
         if (!hasMind(a) && !hasMind(b)) return []
+
+        const [x, y] = [a.relationships[b.id]!.closeness, b.relationships[a.id]?.closeness ?? 0]
 
         return fits(x, y) ? [{ a, b, sum: x + y }] : fits(y, x) ? [{ a: b, b: a, sum: x + y }] : []
       }),
