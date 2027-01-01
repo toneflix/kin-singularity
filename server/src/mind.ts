@@ -229,6 +229,11 @@ export class Mind {
           text: `${this.city.nameOf(why.by)} tells you they have feelings for you: “${why.text}”`,
           about: [why.by],
         }
+      case 'invited':
+        return {
+          text: `${this.city.nameOf(why.by)} asks you to come along to the beach: “${why.text}”`,
+          about: [why.by],
+        }
       case 'hungry_and_broke':
         return { text: 'You’re very hungry and you can’t afford food.', about: [] }
       case 'dilemma':

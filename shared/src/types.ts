@@ -47,7 +47,7 @@ export interface Debt {
   at: number
 }
 
-export type EventKind = 'talk' | 'money' | 'work' | 'faith' | 'trouble' | 'change' | 'news' | 'love'
+export type EventKind = 'talk' | 'money' | 'work' | 'faith' | 'trouble' | 'change' | 'news' | 'love' | 'fun'
 export interface StoryEvent {
   id: number
   at: number
