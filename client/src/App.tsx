@@ -7,25 +7,38 @@ import {
   type PersonDetail,
   type StoryEvent,
 } from '@singularity/shared'
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Button, EventRow, Face, Looks, NEEDS, Need, Sheet, number } from './bits.tsx'
 import { CityMap } from './CityMap.tsx'
 import { Creator } from './create/Creator.tsx'
+import { Gate, Waiting } from './Gate.tsx'
 import { Icon } from './icons.tsx'
 import { PersonBody, type Tab } from './PersonSheet.tsx'
 import { useSettings, type Settings } from './settings.ts'
 import { THEMES, wear, type ThemeName } from './themes.ts'
+import { Welcome } from './Welcome.tsx'
 import { Wheel, type Slice } from './Wheel.tsx'
 import { useWorld, type World } from './world.ts'
 
-type Page = 'story' | 'people' | 'city' | 'theme' | 'settings' | 'away' | 'create' | null
+type Page = 'story' | 'people' | 'city' | 'theme' | 'settings' | 'away' | 'create' | 'welcome' | null
 
 const SEEN = 'singularity-never-seen'
 
 export function App() {
   const [settings, change] = useSettings()
-  const [attempt, setAttempt] = useState(0)
-  const { world, note, send, open } = useWorld(settings.server, settings.code, attempt)
+
+  useEffect(() => wear(settings.theme), [settings.theme])
+
+  return settings.token ? (
+    <Play key={`${settings.server} ${settings.token}`} settings={settings} change={change} />
+  ) : (
+    <Gate settings={settings} change={change} />
+  )
+}
+
+/** The game itself, for one handler in one world. */
+function Play({ settings, change }: { settings: Settings; change: (s: Partial<Settings>) => void }) {
+  const { world, note, send, open } = useWorld(settings.server, settings.token)
   const [page, setPage] = useState<Page>(null)
   const [person, setPerson] = useState<string | null>(null)
   const [tab, setTab] = useState<Tab>('life')
@@ -33,15 +46,16 @@ export function App() {
   const [star, setStar] = useState<PersonDetail | null>(null)
   const [away, setAway] = useState<StoryEvent[]>([])
 
-  useEffect(() => wear(settings.theme), [settings.theme])
-
-  const wanted = person ?? settings.star
+  const mine = world.people.filter((p) => p.yours)
+  const starred = mine.find((p) => p.id === settings.star) ?? mine.find((p) => p.alive) ?? mine[0]
+  const starId = starred?.id ?? ''
+  const wanted = person ?? (starId || null)
 
   useEffect(() => open(wanted), [wanted, open, world.state])
   useEffect(() => {
-    if (world.person?.id === settings.star) setStar(world.person)
-  }, [world.person, settings.star])
-  useEffect(() => setStar((s) => (s?.id === settings.star ? s : null)), [settings.star])
+    if (world.person?.id === starId) setStar(world.person)
+  }, [world.person, starId])
+  useEffect(() => setStar((s) => (s?.id === starId ? s : null)), [starId])
 
   // Shows what mattered since the last visit.
   const greeted = useRef(false)
@@ -70,6 +84,16 @@ export function App() {
     }
   }, [world.state, world.events])
 
+  // Points a handler with nobody towards someone to watch over.
+  const welcomed = useRef(false)
+
+  useEffect(() => {
+    if (world.state !== 'live' || welcomed.current) return
+
+    welcomed.current = true
+    if (!world.people.some((p) => p.yours && p.alive)) setPage('welcome')
+  }, [world.state])
+
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLElement && e.target.matches('input,textarea')) return
@@ -94,11 +118,11 @@ export function App() {
 
   const names = useMemo(() => new Map(world.people.map((p) => [p.id, p.name])), [world.people])
 
-  if (world.state === 'code' || (world.state !== 'live' && !world.city))
-    return <Gate world={world} settings={settings} change={change} retry={() => setAttempt((n) => n + 1)} />
+  if (world.state === 'door') return <Gate problem={world.problem} settings={settings} change={change} />
+  if (!world.city) return <Waiting lost={world.state === 'lost'} onLeave={() => change({ server: '', token: '' })} />
 
   const now = world.city!.time
-  const starName = names.get(settings.star) ?? 'Ada'
+  const starName = starred?.name ?? ''
   const show = (id: string, t: Tab = 'life') => {
     setPage(null)
     setPerson(id)
@@ -107,10 +131,17 @@ export function App() {
 
   const pick = (s: Slice) => {
     setMenu(false)
-    if (s === 'mind') return show(settings.star, 'mind')
+
+    if (!starred && (s === 'mind' || s === 'whisper' || s === 'money')) {
+      setPerson(null)
+
+      return setPage('welcome')
+    }
+
+    if (s === 'mind') return show(starId, 'mind')
 
     if (s === 'whisper' || s === 'money') {
-      show(settings.star)
+      show(starId)
 
       return void setTimeout(
         () => document.getElementById(s === 'whisper' ? 'whisper-text' : 'gift-amount')?.focus(),
@@ -133,18 +164,24 @@ export function App() {
           time={now}
           bubbles={settings.bubbles}
           chosen={person}
-          focus={world.people.find((p) => p.id === settings.star)?.place ?? 'square'}
+          focus={starred?.place ?? 'square'}
           onOpen={show}
         />
         {settings.overlay && (
           <>
-            <button type="button" className="me" onClick={() => show(settings.star)}>
-              <Face id={settings.star} name={starName} size={64} />
-              <span>
-                <strong>{starName}</strong>
-                {star?.alive === false ? 'Rest in peace' : star?.doing}
-              </span>
-            </button>
+            {starred ? (
+              <button type="button" className="me" onClick={() => show(starId)}>
+                <Face id={starId} name={starName} size={64} />
+                <span>
+                  <strong>{starName}</strong>
+                  {starred.alive ? starred.doing : 'Rest in peace'}
+                </span>
+              </button>
+            ) : (
+              <Button main icon="eye" className="find" onClick={() => setPage('welcome')}>
+                Find someone to watch over
+              </Button>
+            )}
             <div className="corner">
               {star && (
                 <div className="cash">
@@ -189,8 +226,9 @@ export function App() {
                 setTab={setTab}
                 send={send}
                 onOpen={show}
-                star={settings.star === person}
+                star={starId === person}
                 onStar={() => change({ star: person })}
+                slots={world.city!.slots}
                 funds={world.city!.handlerCash}
                 speed={world.city!.speed}
               />
@@ -222,6 +260,16 @@ export function App() {
           </Sheet>
         )}
         {page === 'people' && <People world={world} onOpen={show} onClose={shut} onCreate={() => setPage('create')} />}
+        {page === 'welcome' && (
+          <Welcome
+            handler={world.handler}
+            people={world.people}
+            city={world.city!}
+            onOpen={show}
+            onCreate={() => setPage('create')}
+            onClose={shut}
+          />
+        )}
         {page === 'create' && (
           <Creator
             people={world.people}
@@ -234,7 +282,14 @@ export function App() {
         {page === 'city' && <City world={world} onClose={shut} />}
         {page === 'theme' && <Themes now={settings.theme} pick={(theme) => change({ theme })} onClose={shut} />}
         {page === 'settings' && (
-          <SettingsPage settings={settings} change={change} onClose={shut} onTheme={() => setPage('theme')} />
+          <SettingsPage
+            handler={world.handler}
+            settings={settings}
+            change={change}
+            onClose={shut}
+            onTheme={() => setPage('theme')}
+            onSignOut={() => (send({ t: 'signout' }), change({ token: '' }))}
+          />
         )}
 
         <div className="note-place" role="status">
@@ -247,74 +302,6 @@ export function App() {
         {world.state === 'lost' && <p className="lost">We’ve lost Saltmere for a moment. Reconnecting…</p>}
       </main>
     </Looks>
-  )
-}
-
-function Gate({
-  world,
-  settings,
-  change,
-  retry,
-}: {
-  world: World
-  settings: Settings
-  change: (s: Partial<Settings>) => void
-  retry: () => void
-}) {
-  const [code, setCode] = useState(settings.code)
-  const [server, setServer] = useState(settings.server)
-  const waiting = world.state !== 'code'
-  const go = (e: FormEvent) => {
-    e.preventDefault()
-    change({ server: server.trim(), code: code.trim() })
-    retry()
-  }
-
-  return (
-    <main className="gate">
-      <img src="/art/saltmere-night.webp" alt="" />
-      <div className="gate-box">
-        <h1>Singularity Never</h1>
-        <p className="tagline">An alternate life. They live it. You watch over them.</p>
-        {waiting ? (
-          <div className="card">
-            <p>
-              {world.state === 'lost'
-                ? 'We can’t reach this world right now. We’ll keep trying.'
-                : 'Opening the gates…'}
-            </p>
-            {world.state === 'lost' && (
-              <Button onClick={() => change({ server: '', code: '' })}>Try another world</Button>
-            )}
-          </div>
-        ) : (
-          <form className="card" onSubmit={go}>
-            <label htmlFor="code">Your access code</label>
-            <input
-              id="code"
-              type="password"
-              value={code}
-              onChange={(e) => setCode(e.target.value)}
-              autoComplete="current-password"
-              autoFocus
-            />
-            <label htmlFor="server">Got an address for another world?</label>
-            <input
-              id="server"
-              value={server}
-              onChange={(e) => setServer(e.target.value)}
-              placeholder="play.example.com"
-              autoCapitalize="none"
-              autoComplete="off"
-            />
-            {world.problem && <p className="problem">{world.problem}</p>}
-            <Button main type="submit" className="wide">
-              Step inside
-            </Button>
-          </form>
-        )}
-      </div>
-    </main>
   )
 }
 
@@ -456,6 +443,14 @@ function People({
         alive.filter((p) => p.yours),
       )}
       {group(
+        'Nobody’s watching over them',
+        alive.filter((p) => p.free),
+      )}
+      {group(
+        'Other handlers’ characters',
+        alive.filter((p) => p.kind === 'character' && !p.yours && !p.free),
+      )}
+      {group(
         'Smart NPCs',
         alive.filter((p) => p.kind === 'smart_npc'),
       )}
@@ -565,29 +560,44 @@ function Themes({ now, pick, onClose }: { now: ThemeName; pick: (t: ThemeName) =
 }
 
 function SettingsPage({
+  handler,
   settings,
   change,
   onClose,
   onTheme,
+  onSignOut,
 }: {
+  handler: string
   settings: Settings
   change: (s: Partial<Settings>) => void
   onClose: () => void
   onTheme: () => void
+  onSignOut: () => void
 }) {
   const [server, setServer] = useState(settings.server)
 
   return (
     <Sheet title="Settings" onClose={onClose}>
+      <div className="card row">
+        <p>
+          You’re signed in as <strong>{handler}</strong>
+        </p>
+        <Button icon="key" onClick={onSignOut}>
+          Sign out
+        </Button>
+      </div>
       <Button icon="brush" className="wide" onClick={onTheme}>
         Change your theme
       </Button>
       <form
         className="card"
-        onSubmit={(e) => (e.preventDefault(), change({ server: server.trim(), code: '' }), onClose())}
+        onSubmit={(e) => (e.preventDefault(), change({ server: server.trim(), token: '' }), onClose())}
       >
         <h3>Visit another world</h3>
-        <p className="dim">Every world has its own people, rules and money. Leave this empty to come back home.</p>
+        <p className="dim">
+          Every world has its own people, rules and money. Each one needs its own account, so you’ll be asked to sign
+          in. Leave this empty to come back home.
+        </p>
         <label className="sr" htmlFor="address">
           World address
         </label>
@@ -603,9 +613,6 @@ function SettingsPage({
           Go there
         </Button>
       </form>
-      <Button icon="key" className="wide" onClick={() => change({ code: '' })}>
-        Forget my access code
-      </Button>
       <p className="dim small">
         This is an early version of the game. Ten characters were here before you, and you can add your own.
       </p>

@@ -42,6 +42,7 @@ export function PersonBody({
   star,
   onStar,
   funds,
+  slots,
   speed,
 }: {
   p: PersonDetail
@@ -53,9 +54,10 @@ export function PersonBody({
   star: boolean
   onStar: () => void
   funds: number
+  slots: number
   speed: number
 }) {
-  const tabs = p.kind === 'npc' ? TABS.filter((t) => t.id === 'life' || t.id === 'people') : TABS
+  const tabs = !p.yours ? TABS.filter((t) => t.id === 'life' || t.id === 'people') : TABS
   const shown = tabs.some((t) => t.id === tab) ? tab : 'life'
 
   return (
@@ -90,7 +92,7 @@ export function PersonBody({
           </button>
         ))}
       </div>
-      {shown === 'life' && <Life p={p} send={send} star={star} onStar={onStar} funds={funds} />}
+      {shown === 'life' && <Life p={p} send={send} star={star} onStar={onStar} funds={funds} slots={slots} />}
       {shown === 'mind' && <Mind key={p.id} p={p} now={now} send={send} />}
       {shown === 'people' && <Bonds p={p} onOpen={onOpen} />}
       {shown === 'memories' && (
@@ -134,15 +136,23 @@ function Life({
   star,
   onStar,
   funds,
+  slots,
 }: {
   p: PersonDetail
   send: (m: FromClient) => void
   star: boolean
   onStar: () => void
   funds: number
+  slots: number
 }) {
   return (
     <>
+      {p.free && <Free p={p} slots={slots} onClaim={() => (send({ t: 'claim', id: p.id }), onStar())} />}
+      {p.kind === 'character' && p.alive && !p.yours && !p.free && (
+        <p className="card dim">
+          Another handler is watching over {p.name}. You can follow along, but what’s on their mind stays private.
+        </p>
+      )}
       {p.alive && p.thought && (
         <p className="thought">
           <small>On {p.name}’s mind</small>“{p.thought}”
@@ -168,18 +178,20 @@ function Life({
           <small>{p.aim.detail}</small>
         </div>
       )}
-      <div className="pair">
-        <div className="card">
-          <Icon name="bank" />
-          <span>In the bank</span>
-          <strong>{number(p.bank)}</strong>
+      {p.yours && (
+        <div className="pair">
+          <div className="card">
+            <Icon name="bank" />
+            <span>In the bank</span>
+            <strong>{number(p.bank)}</strong>
+          </div>
+          <div className="card">
+            <Icon name="wallet" />
+            <span>In their pocket</span>
+            <strong>{number(p.cash)}</strong>
+          </div>
         </div>
-        <div className="card">
-          <Icon name="wallet" />
-          <span>In their pocket</span>
-          <strong>{number(p.cash)}</strong>
-        </div>
-      </div>
+      )}
       {p.traits.length > 0 && (
         <p className="chips">
           {p.traits.map((t) => (
@@ -209,6 +221,25 @@ function Life({
         <p className="card dim">{p.name} is an NPC. They follow simple rules and don’t use any AI.</p>
       )}
     </>
+  )
+}
+
+/** Offers a character nobody is watching over. */
+function Free({ p, slots, onClaim }: { p: PersonDetail; slots: number; onClaim: () => void }) {
+  return (
+    <div className="card free">
+      <h3>Nobody’s watching over {p.name}</h3>
+      <p>
+        {slots
+          ? 'Take them on and you’ll see what they think and hide. You can whisper to them, and send them money once they’re grown up.'
+          : 'You’re already watching over as many people as you can.'}
+      </p>
+      {slots > 0 && (
+        <Button main icon="eye" className="wide" onClick={onClaim}>
+          Watch over {p.name}
+        </Button>
+      )}
+    </div>
   )
 }
 
@@ -256,10 +287,12 @@ function Clothes({ p }: { p: PersonDetail }) {
             </li>
           ))}
         </ul>
-        <p className="dim">
-          {p.wardrobe.length} things in the wardrobe.
-          {favourite && favourite.liked > 1 && ` Favourite: the ${pieceName(favourite)}.`}
-        </p>
+        {p.yours && (
+          <p className="dim">
+            {p.wardrobe.length} things in the wardrobe.
+            {favourite && favourite.liked > 1 && ` Favourite: the ${pieceName(favourite)}.`}
+          </p>
+        )}
       </div>
     </div>
   )

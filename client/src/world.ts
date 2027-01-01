@@ -3,9 +3,11 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { socketAddress } from './settings.ts'
 
 export interface World {
-  state: 'connecting' | 'code' | 'lost' | 'live'
+  state: 'connecting' | 'door' | 'lost' | 'live'
   problem: string
   name: string
+  /** The name of the handler who's signed in. */
+  handler: string
   people: PersonGlance[]
   city: CityGlance | null
   events: StoryEvent[]
@@ -20,6 +22,7 @@ const EMPTY: World = {
   state: 'connecting',
   problem: '',
   name: '',
+  handler: '',
   people: [],
   city: null,
   events: [],
@@ -34,7 +37,7 @@ export interface Note {
   id: number
 }
 
-export function useWorld(server: string, code: string, attempt: number) {
+export function useWorld(server: string, token: string) {
   const [world, setWorld] = useState<World>(EMPTY)
   const [note, setNote] = useState<Note | null>(null)
   const socket = useRef<WebSocket | null>(null)
@@ -61,7 +64,7 @@ export function useWorld(server: string, code: string, attempt: number) {
     if (!address)
       return setWorld({
         ...EMPTY,
-        state: 'code',
+        state: 'door',
         problem: server ? 'That address doesn’t look right.' : 'Type in the address of the world you’d like to visit.',
       })
 
@@ -75,7 +78,7 @@ export function useWorld(server: string, code: string, attempt: number) {
 
       let denied = false
 
-      ws.onopen = () => ws.send(JSON.stringify({ t: 'hello', code } satisfies FromClient))
+      ws.onopen = () => ws.send(JSON.stringify({ t: 'hello', token } satisfies FromClient))
 
       ws.onmessage = (e) => {
         const m = JSON.parse(String(e.data)) as FromServer
@@ -83,7 +86,7 @@ export function useWorld(server: string, code: string, attempt: number) {
         switch (m.t) {
           case 'denied':
             denied = true
-            setWorld({ ...EMPTY, state: 'code', problem: m.reason })
+            setWorld({ ...EMPTY, state: 'door', problem: m.reason })
 
             return ws.close()
           case 'welcome':
@@ -93,6 +96,7 @@ export function useWorld(server: string, code: string, attempt: number) {
               state: 'live',
               problem: '',
               name: m.world,
+              handler: m.handler,
               people: m.people,
               city: m.city,
               events: m.events,
@@ -142,7 +146,7 @@ export function useWorld(server: string, code: string, attempt: number) {
       clearTimeout(again)
       socket.current?.close()
     }
-  }, [server, code, attempt])
+  }, [server, token])
 
   useEffect(() => {
     if (!note) return
