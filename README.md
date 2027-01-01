@@ -15,7 +15,7 @@ npm run dev
 
 Open http://localhost:5173. Create an account with any name and password. It stays on your computer. There’s no access code, and no email to confirm, unless you set them up.
 
-To speed things up, or to switch on AI, copy `.env.example` to `.env` and change what you need. `WORLD_SPEED=60` makes a day pass in two minutes.
+To speed things up, or to switch on AI, copy `server/.env.example` to `server/.env` and change what you need. `WORLD_SPEED=60` makes a day pass in two minutes. The client has its own `client/.env.example`, which you only need to connect to a server somewhere else.
 
 To read a week of the story in your terminal, without a browser:
 

@@ -4,10 +4,10 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "tsx watch --env-file-if-exists=../.env src/main.ts",
+    "dev": "tsx watch --env-file-if-exists=.env src/main.ts",
     "build": "esbuild src/main.ts --bundle --platform=node --target=node22 --format=esm --outfile=dist/main.js --external:pg --external:ws --external:nodemailer --external:nodemailer-sendpulse-transport --external:@anthropic-ai/sdk",
     "start": "node dist/main.js",
-    "week": "tsx --env-file-if-exists=../.env src/week.ts"
+    "week": "tsx --env-file-if-exists=.env src/week.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.25.0",
