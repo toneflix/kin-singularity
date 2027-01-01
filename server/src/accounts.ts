@@ -104,6 +104,11 @@ export class Accounts {
     return this.store.dropSession(digest(token))
   }
 
+  /** The address someone's account has, if any. */
+  async emailOf(id: string) {
+    return (await this.store.get(id))?.email ?? null
+  }
+
   /** The ways someone can sign in to their account. */
   async methods(id: string): Promise<Methods> {
     const [handler, services] = await Promise.all([this.store.get(id), this.store.servicesOf(id)])
@@ -241,7 +246,7 @@ export class Accounts {
       return this.letIn(handler, recovery)
     }
 
-    const email = this.newEmail(m.email)
+    const email = this.readEmail(m.email)
 
     if (await this.store.find(handler.key)) throw new Sorry('Someone already has that name. Try another one.')
     this.checkPost(email)
@@ -282,7 +287,7 @@ export class Accounts {
   private async forgot(m: Ask<'forgot'>): Promise<Entered> {
     if (!this.mailer) throw new Sorry('This world can’t send emails. Use your recovery code instead.')
 
-    const email = this.newEmail(m.email)
+    const email = this.readEmail(m.email)
 
     this.checkPost(email)
 
@@ -406,7 +411,8 @@ export class Accounts {
     return [...tidy].slice(0, HANDLER_NAME_MAX).join('').trim()
   }
 
-  private newEmail(typed: unknown) {
+  /** Checks an address someone typed in. */
+  readEmail(typed: unknown) {
     const email = text(typed).trim().toLowerCase()
 
     if (email.length > EMAIL_MAX || !EMAIL.test(email)) throw new Sorry('That email address doesn’t look right.')

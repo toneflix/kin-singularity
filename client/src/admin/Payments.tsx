@@ -41,7 +41,7 @@ export function Payments({ ask, live, pages }: SectionProps & { pages: AdminPage
                 <td>{dateText(p.at)}</td>
                 <td className="right">{moneyText(p.amount, p.currency)}</td>
                 <td>
-                  <em className={`chip ${p.state === 'refunded' ? 'hot' : ''}`}>{PAYMENT_STATES[p.state]}</em>
+                  <em className={`chip ${p.state === 'refunded' || p.state === 'failed' ? 'hot' : ''}`}>{PAYMENT_STATES[p.state]}</em>
                 </td>
               </tr>
             ))}

@@ -15,14 +15,14 @@ import {
 import { WebSocketServer, type RawData, type WebSocket } from 'ws'
 import type { Accounts } from './accounts.ts'
 import type { Handler } from './accountstore.ts'
-import { Cashier, TooEarly } from './cashier.ts'
+import { Cashier } from './cashier.ts'
 import type { Config } from './config.ts'
 import { Directory } from './directory.ts'
 import { Fellows } from './fellows.ts'
 import { Sorry, type Game } from './game.ts'
 import type { Memberships } from './memberships.ts'
 import { Office } from './office.ts'
-import { Paddle } from './paddle.ts'
+import { Paystack } from './paystack.ts'
 import type { Plans } from './plans.ts'
 import { Roles } from './roles.ts'
 import type { Store } from './store.ts'
@@ -36,9 +36,9 @@ const BURST = 20
 const REFILL = 4
 /** Bytes that can wait for a slow connection before it misses a message. */
 const MOST_WAITING = 1_000_000
-/** How often to look up who's on which plan, in case another server has changed it. */
+/** How often to look up who's on which plan, in case another server has changed it, and who has to pay. */
 const PLANS_EVERY = 60_000
-/** The largest message Paddle can send us. */
+/** The largest message Paystack can send us. */
 const MOST_NEWS = 512 * 1024
 
 const ENTRIES = {
@@ -115,8 +115,8 @@ export class GameServer {
   start(game: Game, store: Store, accounts: Accounts, plans: Plans, memberships: Memberships) {
     const views = new Views(game, this.cfg)
     const { stores } = accounts
-    const { paddle } = this.cfg
-    const cashier = new Cashier(plans, memberships, stores.plans, paddle && new Paddle(paddle))
+    const { paystack } = this.cfg
+    const cashier = new Cashier(plans, memberships, stores.plans, paystack && new Paystack(paystack))
 
     this.running = {
       game,
@@ -144,7 +144,7 @@ export class GameServer {
     const [path, query] = (req.url ?? '').split('?')
     const service = req.method === 'GET' ? /^\/auth\/([a-z]+)\/callback$/.exec(path!)?.[1] : undefined
 
-    if (req.method === 'POST' && path === '/paddle/webhook') void this.hearPaddle(req, res)
+    if (req.method === 'POST' && path === '/paystack/webhook') void this.hearPaystack(req, res)
     else if (service) void this.comeBack(service, new URLSearchParams(query), res)
     else this.health(req, res)
   }
@@ -163,20 +163,20 @@ export class GameServer {
     res.end(to ? '' : 'That sign-in has run out. Go back to the game and try again.')
   }
 
-  /** Takes in news from Paddle. Anything but a 200 makes Paddle send it again later. */
-  private async hearPaddle(req: IncomingMessage, res: ServerResponse) {
+  /** Takes in news from Paystack. Anything but a 200 makes Paystack send it again later. */
+  private async hearPaystack(req: IncomingMessage, res: ServerResponse) {
     const answer = (status: number) => res.writeHead(status, { 'content-type': 'text/plain' }).end()
 
     if (!this.running) return answer(503)
 
     try {
       const body = await this.bodyOf(req)
-      const handler = await this.running.cashier.hear(String(req.headers['paddle-signature'] ?? ''), body)
+      const handler = await this.running.cashier.hear(String(req.headers['x-paystack-signature'] ?? ''), body)
 
       answer(200)
       if (handler) await this.accountChanged(handler)
     } catch (e) {
-      if (!(e instanceof Sorry)) console.error(e instanceof TooEarly ? e.message : e)
+      if (!(e instanceof Sorry)) console.error(e)
       if (!res.headersSent) answer(e instanceof Sorry ? 401 : 503)
     }
   }
@@ -478,11 +478,19 @@ export class GameServer {
       case 'undo':
         return this.done(v, m.t, game.undo(handler, text(m.id), Number(m.change)))
       case 'plans':
-        return this.send(v, { t: 'shop', shop: this.running!.cashier.shop(handler) })
+        return this.send(v, {
+          t: 'shop',
+          shop: { ...this.running!.cashier.shop(handler), email: await accounts.emailOf(handler) },
+        })
       case 'buy':
         return this.send(v, {
           t: 'checkout',
-          transaction: await this.running!.cashier.buy(handler, m.plan, m.cycles),
+          checkout: await this.running!.cashier.buy(
+            handler,
+            m.plan,
+            m.cycles,
+            (await accounts.emailOf(handler)) ?? accounts.readEmail(m.email),
+          ),
         })
       case 'switch': {
         const { cashier } = this.running!
@@ -497,8 +505,12 @@ export class GameServer {
         this.done(v, m.t, await this.running!.cashier.renew(handler, m.on === true))
 
         return this.accountChanged(handler)
-      case 'receipts':
-        return this.send(v, { t: 'visit', url: await this.running!.cashier.receipts(handler) })
+      case 'card':
+        return this.send(v, { t: 'checkout', checkout: await this.running!.cashier.changeCard(handler) })
+      case 'paid':
+        if (await this.running!.cashier.look(text(m.reference), handler)) await this.accountChanged(handler)
+
+        return
       case 'admin':
         return this.administer(v, handler, m.ask)
     }
@@ -541,11 +553,12 @@ export class GameServer {
   private async lookUpPlans() {
     if (!this.running) return
 
-    const { game, plans, memberships } = this.running
+    const { game, plans, memberships, cashier } = this.running
     const watching = game.city.living().flatMap((p) => p.handler ?? [])
 
     try {
       await plans.refresh()
+      for (const id of await cashier.collect()) await this.accountChanged(id)
       await memberships.tidy([...new Set([...watching, ...this.present()])])
     } catch (e) {
       console.error('Could not look up plans:', e)

@@ -97,6 +97,8 @@ export class Memberships implements Perks {
         until: ends,
         closed: false,
         at: now,
+        next: null,
+        deal: null,
       })
     }
 

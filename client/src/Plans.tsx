@@ -30,7 +30,7 @@ export function everyText(plan: Pick<Plan, 'interval' | 'every'>, cycles = 1) {
 }
 
 function standing({ from, until, ending, late }: Membership) {
-  if (late) return 'Your last payment didn’t go through. Update your card to keep this plan.'
+  if (late) return 'Your last payment didn’t go through. We’ll try again, or you can pay with another card.'
   if (!until) return ''
   if (ending) return `${from === 'given' ? 'A gift, yours' : 'Yours'} until ${dateText(until)}.`
 
@@ -38,11 +38,24 @@ function standing({ from, until, ending, late }: Membership) {
 }
 
 /** What someone has now, and how to stop paying for it. */
-function Mine({ mine, send }: { mine: Membership; send: (m: FromClient) => void }) {
-  const [leaving, setLeaving] = useState(false)
+function Mine({
+  mine,
+  selling,
+  busy,
+  send,
+  onCard,
+}: {
+  mine: Membership
+  selling: boolean
+  busy: boolean
+  send: (m: FromClient) => void
+  onCard: () => void
+}) {
+  const [doing, setDoing] = useState<'leaving' | 'card' | null>(null)
   const text = standing(mine)
+  const until = mine.until && dateText(mine.until)
 
-  useEffect(() => setLeaving(false), [mine.ending])
+  useEffect(() => setDoing(null), [mine])
 
   return (
     <div className="card mine">
@@ -50,30 +63,46 @@ function Mine({ mine, send }: { mine: Membership; send: (m: FromClient) => void 
       <h2>{mine.plan.name}</h2>
       {text && <p className={mine.late ? 'owing' : ''}>{text}</p>}
       {mine.from === 'paid' &&
-        (leaving ? (
+        (doing ? (
           <>
             <p>
-              You’ll keep {mine.plan.name} until {mine.until && dateText(mine.until)}. Everyone you watch over stays
-              with you after that, but you can’t add more than your plan allows.
+              {doing === 'leaving'
+                ? `You’ll keep ${mine.plan.name} until ${until}. Everyone you watch over stays with you after that, but you can’t add more than your plan allows.`
+                : mine.late
+                  ? 'You’ll pay what’s due with the new card, and we’ll use that one from now on.'
+                  : `You’ll pay for the time after ${until} now, and we’ll use the new card from then on.`}
             </p>
             <div className="choices">
-              <Button onClick={() => send({ t: 'renew', on: false })}>Cancel it</Button>
-              <Button main onClick={() => setLeaving(false)}>
-                Keep it
-              </Button>
+              {doing === 'leaving' ? (
+                <>
+                  <Button onClick={() => send({ t: 'renew', on: false })}>Cancel it</Button>
+                  <Button main onClick={() => setDoing(null)}>
+                    Keep it
+                  </Button>
+                </>
+              ) : (
+                <>
+                  <Button onClick={() => setDoing(null)}>Never mind</Button>
+                  <Button main disabled={busy} onClick={onCard}>
+                    Carry on
+                  </Button>
+                </>
+              )}
             </div>
           </>
         ) : (
           <div className="choices">
-            <Button icon="wallet" onClick={() => send({ t: 'receipts' })}>
-              Card and receipts
-            </Button>
+            {selling && (
+              <Button icon="wallet" main={mine.late} onClick={() => setDoing('card')}>
+                Pay with another card
+              </Button>
+            )}
             {mine.ending ? (
               <Button main onClick={() => send({ t: 'renew', on: true })}>
                 Keep this plan
               </Button>
             ) : (
-              <Button onClick={() => setLeaving(true)}>Cancel plan</Button>
+              <Button onClick={() => setDoing('leaving')}>Cancel plan</Button>
             )}
           </div>
         ))}
@@ -174,11 +203,11 @@ function Offer({
           <p>
             {quote.due > 0 ? (
               <>
-                You’ll pay <strong>{moneyText(quote.due, quote.currency)}</strong> today. That includes tax, and we’ve
-                taken off what’s left of your current plan.
+                You’ll pay <strong>{moneyText(quote.due, quote.currency)}</strong> today, and again on{' '}
+                {dateText(quote.until)}. We’ve taken off what’s left of your current plan.
               </>
             ) : (
-              'There’s nothing to pay today, because what’s left of your current plan covers it.'
+              `There’s nothing to pay today. What’s left of your current plan covers this one until ${dateText(quote.until)}.`
             )}
           </p>
           <div className="choices">
@@ -206,47 +235,45 @@ function Offer({
 export function PlansPage({
   world: { shop, account, checkout, quote },
   problem,
-  dark,
   send,
   onClose,
 }: {
   world: World
   /** The last thing that went wrong, if it was the last thing that happened. */
   problem: number | null
-  dark: boolean
   send: (m: FromClient) => void
   onClose: () => void
 }) {
   const [wanted, setWanted] = useState<{ plan: string; cycles: number } | null>(null)
   const [busy, setBusy] = useState(false)
   const [told, setTold] = useState<'paid' | 'stuck' | null>(null)
+  const [email, setEmail] = useState('')
   const old = useRef({ checkout, quote })
-  const key = shop?.checkout ?? null
+  const box = useRef<HTMLInputElement>(null)
   const mine = account?.membership ?? shop?.mine ?? null
+  const selling = !!shop && shop.checkout !== 'off'
 
   useEffect(() => send({ t: 'plans' }), [send, account])
   useEffect(() => (setBusy(false), setWanted(null)), [problem, account])
+  useEffect(() => setTold((t) => (t === 'paid' ? null : t)), [account])
   useEffect(() => {
-    if (mine?.from === 'paid') setTold((t) => (t === 'paid' ? null : t))
-  }, [mine])
-
-  useEffect(() => {
-    if (!key) return
-
-    till.onEvent = (event) => {
-      setBusy(false)
-      if (event === 'paid') setTold('paid')
-    }
-    till.ready(key, dark).catch(() => setTold('stuck'))
-
-    return () => void (till.onEvent = () => {})
-  }, [key?.token])
+    if (selling) till.ready().catch(() => setTold('stuck'))
+  }, [selling])
 
   useEffect(() => {
-    if (!checkout || !key || checkout === old.current.checkout) return
+    if (!checkout || checkout === old.current.checkout) return
 
     old.current.checkout = checkout
-    till.open(key, dark, checkout.transaction).catch(() => (setBusy(false), setTold('stuck')))
+    till
+      .open(checkout)
+      .then((paid) => {
+        if (!paid) return
+
+        setTold('paid')
+        send({ t: 'paid', reference: checkout.reference })
+      })
+      .catch(() => setTold('stuck'))
+      .finally(() => setBusy(false))
   }, [checkout])
 
   useEffect(() => {
@@ -254,10 +281,14 @@ export function PlansPage({
   }, [quote])
 
   const pick = (plan: string, cycles: number) => {
+    const paying = mine?.from === 'paid'
+
+    if (!paying && box.current && !box.current.reportValidity()) return
+
     setBusy(true)
     setTold(null)
 
-    if (mine?.from !== 'paid') return send({ t: 'buy', plan, cycles })
+    if (!paying) return send({ t: 'buy', plan, cycles, email })
 
     old.current.quote = quote
     setWanted({ plan, cycles })
@@ -273,7 +304,7 @@ export function PlansPage({
         <>
           {told === 'paid' && (
             <p className="card" role="status">
-              Thank you! Your plan will change as soon as Paddle confirms the payment, usually within a minute.
+              Thank you! Your plan will change as soon as the payment is confirmed, usually within a minute.
             </p>
           )}
           {told === 'stuck' && (
@@ -281,11 +312,33 @@ export function PlansPage({
               The checkout didn’t open. Check your connection or ad blocker, then try again.
             </p>
           )}
-          <Mine mine={mine} send={send} />
-          {!key ? (
+          <Mine
+            mine={mine}
+            selling={selling}
+            busy={busy}
+            send={send}
+            onCard={() => (setBusy(true), setTold(null), send({ t: 'card' }))}
+          />
+          {!selling ? (
             <p className="card dim">You can’t buy a plan in this world yet.</p>
           ) : (
-            key.sandbox && <p className="card dim">Payments are in test mode, so no real money is taken.</p>
+            shop.checkout === 'sandbox' && (
+              <p className="card dim">Payments are in test mode, so no real money is taken.</p>
+            )
+          )}
+          {selling && !shop.email && mine.from !== 'paid' && (
+            <div className="card receipts">
+              <label htmlFor="receipts">Your email, for receipts</label>
+              <input
+                id="receipts"
+                ref={box}
+                type="email"
+                autoComplete="email"
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+              />
+            </div>
           )}
           <ul className="offers">
             {shop.plans.map((plan) => (
@@ -293,7 +346,7 @@ export function PlansPage({
                 key={plan.id}
                 plan={plan}
                 mine={mine}
-                selling={!!key}
+                selling={selling}
                 quote={fresh && wanted.plan === plan.id ? quote : null}
                 busy={busy}
                 onPick={(cycles) => pick(plan.id, cycles)}
@@ -314,10 +367,10 @@ export function PlansPage({
               They live by the same rules either way, and they’ll still remember everything if you change plan.
             </p>
           </div>
-          {key && (
+          {selling && (
             <p className="dim small">
-              Paddle takes the payment and may add tax. Plans renew until you cancel. See our <PageLink to="terms" /> and{' '}
-              <PageLink to="refunds" />.
+              Plans renew on the same card until you cancel. Paystack takes the payment. See our{' '}
+              <PageLink to="terms" /> and <PageLink to="refunds" />.
             </p>
           )}
         </>

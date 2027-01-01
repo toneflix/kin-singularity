@@ -1790,7 +1790,8 @@ input::placeholder {
   gap: 8px;
   align-items: center;
 }
-.card.mine {
+.card.mine,
+.card.receipts {
   display: grid;
   gap: 6px;
 }

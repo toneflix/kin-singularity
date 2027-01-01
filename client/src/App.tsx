@@ -37,7 +37,6 @@ import { skyIcon } from './Sky.tsx'
 import { ContentPage } from './ContentPage.tsx'
 import { Shown, Told } from './Told.tsx'
 import { useSettings, type Settings } from './settings.ts'
-import { till } from './till.ts'
 import { THEMES, wear, type ThemeName } from './themes.ts'
 import { VehiclesPage } from './Vehicles.tsx'
 import { Welcome } from './Welcome.tsx'
@@ -94,7 +93,7 @@ export function App() {
 /** The game itself, for one handler in one world. */
 function Play({ settings, change }: { settings: Settings; change: (s: Partial<Settings>) => void }) {
   const { world, note, send, open, look, peek, wonder, clock } = useWorld(settings.server, settings.token)
-  const [page, setPage] = useState<Page>(till.isWanted ? 'plans' : null)
+  const [page, setPage] = useState<Page>(null)
   const path = usePath()
   const [person, setPerson] = useState<string | null>(null)
   const [tab, setTab] = useState<Tab>('life')
@@ -162,7 +161,7 @@ function Play({ settings, change }: { settings: Settings; change: (s: Partial<Se
     if (world.state !== 'live' || welcomed.current) return
 
     welcomed.current = true
-    if (!world.crowd.people.some((p) => p.yours && p.alive)) setPage((now) => (now === 'settings' || now === 'plans' ? now : 'welcome'))
+    if (!world.crowd.people.some((p) => p.yours && p.alive)) setPage((now) => (now === 'settings' ? now : 'welcome'))
   }, [world.state])
 
   useEffect(() => {
@@ -521,7 +520,6 @@ function Play({ settings, change }: { settings: Settings; change: (s: Partial<Se
           <PlansPage
             world={world}
             problem={note?.bad ? note.id : null}
-            dark={THEMES[settings.theme].dark}
             send={send}
             onClose={shut}
           />

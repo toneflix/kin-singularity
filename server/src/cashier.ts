@@ -1,236 +1,477 @@
-import { billingOf, periodOf, type Plan, type Quote, type Shop } from '@singularity/shared'
+import {
+  CURRENCIES,
+  billingOf,
+  endOf,
+  periodOf,
+  periodWords,
+  type Checkout,
+  type Currency,
+  type Plan,
+  type Quote,
+  type Shop,
+} from '@singularity/shared'
+import { randomUUID } from 'node:crypto'
 import { Guard } from './guard.ts'
 import type { Memberships } from './memberships.ts'
-import { PaddleError, type Order, type Paddle, type PaddleNews, type PaddleSubscription } from './paddle.ts'
+import { PaystackError, type Bill, type Charge, type Paystack } from './paystack.ts'
 import type { Plans } from './plans.ts'
-import type { Payment, PlanStore, Subscription } from './planstore.ts'
+import type { Deal, Payment, PaymentKind, PlanStore, Subscription } from './planstore.ts'
 import { Sorry } from './sorry.ts'
 
-/** How long someone keeps their plan after a payment was due, while Paddle tries again. */
-const GRACE = 3 * 24 * 60 * 60_000
+const MINUTE = 60_000
+const DAY = 24 * 60 * MINUTE
+/** How long someone keeps their plan after a payment was due, while we try again. */
+const GRACE = 3 * DAY
+/** How long to wait before looking again at a renewal that nobody has answered for. */
+const LEASE = 10 * MINUTE
+/** How often to ask after payments that never finished, and for how long. */
+const LOOK_EVERY = 10 * MINUTE
+const LOOK_FOR = DAY
+const AT_ONCE = 50
 const TRIES = 10
+const LOOKS = 30
 
-/** News about something we haven't heard the start of yet. Paddle sends it again later. */
-export class TooEarly extends Error {}
-
-/** Until when someone keeps the plan they've paid for. */
-function keptUntil(s: PaddleSubscription, late: number | null) {
-  switch (s.status) {
-    case 'canceled':
-      return s.ends
-    case 'paused':
-      return s.at
-    case 'past_due':
-      return late! + GRACE
-    default:
-      return s.ending ? s.ends : s.ends + GRACE
-  }
+/** What someone is paying for. */
+interface Order {
+  plan: Plan
+  cycles: number
+  price: number
 }
 
-/** Sells plans through Paddle, and keeps track of who has paid. */
+interface PaidSubscription extends Subscription {
+  deal: Deal
+}
+
+/** Works out from the rest when a plan runs out and when to ask for money next. */
+const timed = (s: PaidSubscription): PaidSubscription => ({
+  ...s,
+  until: s.ending ? s.ends : (s.late ?? s.ends) + GRACE,
+  next: s.ends,
+  closed: false,
+})
+
+/** What's left of the time they've paid for, in money. */
+function creditOf({ ends, closed, deal }: PaidSubscription, now: number) {
+  if (closed) return 0
+
+  const left = Math.min(1, Math.max(0, ends - now) / Math.max(1, ends - deal.since))
+
+  return Math.floor(deal.worth * left)
+}
+
+/** Whether a payment no longer fits what it was meant to pay for. */
+const isStale = (s: PaidSubscription, { kind, plan, cycles, price }: Payment) =>
+  kind === 'card' ? s.plan !== plan || s.cycles !== cycles || s.deal.price !== price : s.closed
+
+const closed = (s: PaidSubscription, now: number): PaidSubscription => ({
+  ...s,
+  ending: true,
+  until: Math.min(s.until, now),
+  next: null,
+  closed: true,
+})
+
+/** Sells plans through Paystack, renews them, and keeps track of who has paid. */
 export class Cashier {
   private readonly plans: Plans
   private readonly memberships: Memberships
   private readonly store: PlanStore
-  private readonly paddle: Paddle | null
+  private readonly paystack: Paystack | null
   private readonly guard = new Guard()
+  /** The last thing that's happening for each handler, so that two never overlap. */
+  private readonly turns = new Map<string, Promise<unknown>>()
+  private collecting = false
+  private looked = 0
 
-  constructor(plans: Plans, memberships: Memberships, store: PlanStore, paddle: Paddle | null) {
+  constructor(plans: Plans, memberships: Memberships, store: PlanStore, paystack: Paystack | null) {
     this.plans = plans
     this.memberships = memberships
     this.store = store
-    this.paddle = paddle
+    this.paystack = paystack
   }
 
   get mode() {
-    return !this.paddle ? 'off' : this.paddle.key.sandbox ? 'sandbox' : 'live'
+    return !this.paystack ? 'off' : this.paystack.sandbox ? 'sandbox' : 'live'
   }
 
-  shop(handler: string): Shop {
+  shop(handler: string): Omit<Shop, 'email'> {
     return {
       plans: this.plans.offered,
       mine: this.memberships.of(handler),
-      checkout: this.paddle?.key ?? null,
+      checkout: this.mode,
     }
   }
 
-  /** Gets a checkout ready for someone who isn't paying yet. Returns its transaction. */
-  async buy(handler: string, plan: unknown, cycles: unknown): Promise<string> {
-    const order = this.order(handler, plan, cycles)
+  /** Gets a checkout ready for someone who isn't paying yet. */
+  buy(handler: string, plan: unknown, cycles: unknown, email: string): Promise<Checkout> {
+    return this.inTurn(handler, async () => {
+      const order = this.order(plan, cycles)
 
-    if (await this.store.paying(handler)) throw new Sorry('You’re already paying for a plan. You can switch instead.')
+      if (await this.store.paying(handler)) throw new Sorry('You’re already paying for a plan. You can switch instead.')
 
-    const id = await this.try(handler, (paddle) => paddle.begin(order))
+      return this.checkout(this.payment('start', handler, order, `kin-${randomUUID()}`), email)
+    })
+  }
 
-    await this.store.pay(this.payment(id, order))
+  /** Gets a checkout ready to pay for the next period with another card, which is used from then on. */
+  changeCard(handler: string): Promise<Checkout> {
+    return this.inTurn(handler, async () => {
+      const paying = await this.settled(handler)
 
-    return id
+      return this.checkout(this.renewal('card', paying, `kin-${randomUUID()}`), paying.deal.email)
+    })
   }
 
   /** What switching would cost today. */
-  async quote(handler: string, plan: unknown, cycles: unknown): Promise<Quote> {
-    const { order, paying } = await this.switching(handler, plan, cycles)
-    const due = await this.try(handler, (paddle) => paddle.quote(paying.id, order))
+  quote(handler: string, plan: unknown, cycles: unknown): Promise<Quote> {
+    return this.inTurn(handler, async () => {
+      const order = this.order(plan, cycles)
+      const { due, until } = this.costOf(await this.switching(handler, order), order, Date.now())
 
-    return { plan: order.plan.id, cycles: order.cycles, due, currency: order.plan.currency }
+      return { plan: order.plan.id, cycles: order.cycles, due, currency: order.plan.currency, until }
+    })
   }
 
-  async switch(handler: string, plan: unknown, cycles: unknown): Promise<string> {
-    const { order, paying } = await this.switching(handler, plan, cycles)
-    const moved = await this.try(handler, (paddle) => paddle.move(paying.id, order))
+  switch(handler: string, plan: unknown, cycles: unknown): Promise<string> {
+    return this.inTurn(handler, async () => {
+      const order = this.order(plan, cycles)
+      const paying = await this.switching(handler, order)
+      const now = Date.now()
+      const { due, until, credit } = this.costOf(paying, order, now)
+      const done = `You’re on ${order.plan.name} now.`
 
-    await this.update({ ...paying, plan: order.plan.id, cycles: order.cycles }, moved)
+      if (!due) {
+        await this.keep(this.moved(paying, order, now, until, credit))
 
-    return `You’re on ${order.plan.name} now.`
+        return done
+      }
+
+      const payment = this.payment('switch', handler, { ...order, price: due }, `kin-${randomUUID()}`, {
+        subscription: paying.id,
+        renews: order.price,
+      })
+      const outcome = await this.try(handler, () => this.collectFor(payment, paying.deal, true))
+
+      if (outcome === 'failed')
+        throw new Sorry('Your payment didn’t go through, so nothing has changed. Use another card, then try again.')
+      if (outcome === 'waiting')
+        throw new Sorry('Your bank hasn’t answered yet. Your plan will change as soon as it does.')
+
+      return done
+    })
   }
 
-  async renew(handler: string, on: boolean): Promise<string> {
-    const paying = await this.paying(handler)
-    const changed = await this.try(handler, (paddle) => paddle.renew(paying.id, on))
+  /** Cancels a plan at the end of what's been paid for, or carries on with it after all. */
+  renew(handler: string, on: boolean): Promise<string> {
+    return this.inTurn(handler, async () => {
+      const paying = await this.paying(handler)
 
-    await this.update(paying, changed)
+      if (on && !paying.deal.card) throw new Sorry('Your bank won’t let us use that card again. Pay with another one.')
 
-    return on ? 'Good to have you back. Your plan carries on.' : 'You’ve cancelled. You won’t be charged again.'
+      await this.keep(timed({ ...paying, ending: !on }))
+
+      return on ? 'Good to have you back. Your plan carries on.' : 'You’ve cancelled. You won’t be charged again.'
+    })
   }
 
-  async receipts(handler: string): Promise<string> {
-    const { customer, id } = await this.paying(handler)
-
-    return this.try(handler, (paddle) => paddle.portal(customer, id))
-  }
-
-  /** Takes in a message from Paddle. Returns the handler it was about, if anything changed for them. */
+  /** Takes in a message from Paystack. Returns the handler it was about, if it was about one of ours. */
   async hear(signature: string, body: string): Promise<string | null> {
-    if (!this.paddle?.isGenuine(signature, body)) throw new Sorry('That didn’t come from Paddle.')
+    if (!this.paystack?.isGenuine(signature, body)) throw new Sorry('That didn’t come from Paystack.')
 
-    const news = this.paddle.read(body)
+    const reference = this.paystack.read(body)
 
-    switch (news?.about) {
-      case 'subscription':
-        return this.hearSubscription(news)
-      case 'payment':
-        return this.hearPayment(news)
-      case 'refund':
-        return this.hearRefund(news.transaction)
-      default:
-        return null
-    }
+    return reference ? this.look(reference) : null
   }
 
-  /** A subscription only counts if it started from a checkout of ours, at the price we asked. */
-  private async hearSubscription({ subscription, transaction, ours }: Extract<PaddleNews, { about: 'subscription' }>) {
-    const known = await this.store.subscription(subscription.id)
+  /** Asks Paystack what has become of a payment, and acts on it. Returns whose it was. */
+  async look(reference: string, by?: string): Promise<string | null> {
+    const { handler, state } = (await this.store.payment(reference)) ?? {}
 
-    if (known) return this.update(known, subscription)
+    if (!this.paystack || !handler) return null
+    if (by && (by !== handler || state === 'paid' || !this.guard.take(`look ${by}`, LOOKS))) return null
 
-    const payment = transaction ? await this.store.payment(transaction) : null
+    return this.inTurn(handler, async () => {
+      const payment = (await this.store.payment(reference))!
+      const charge = payment.state === 'refunded' ? null : await this.paystack!.find(reference)
 
-    if (!payment) return this.unknown(ours, subscription.id)
+      if (charge) await this.settle(payment, charge)
 
-    const plan = this.plans.find(payment.plan)
-    const { price } = subscription
-
-    if (
-      !plan ||
-      !price ||
-      price.amount !== payment.price ||
-      price.currency !== payment.priceCurrency ||
-      price.interval !== payment.interval ||
-      price.frequency !== payment.frequency
-    ) {
-      console.error(`Paddle subscription ${subscription.id} isn’t what was ordered in ${transaction}, so it was ignored.`)
-
-      return null
-    }
-
-    return this.update(
-      {
-        id: subscription.id,
-        handler: payment.handler,
-        plan: payment.plan,
-        from: 'paid',
-        cycles: payment.cycles,
-        late: null,
-      },
-      subscription,
-    )
+      return handler
+    })
   }
 
-  private async hearPayment(news: Extract<PaddleNews, { about: 'payment' }>) {
-    const { id, amount, currency, at } = news
-    const started = await this.store.payment(id)
+  /** Renews the plans that are due, and asks after payments that never finished. Returns everyone it changed something for. */
+  async collect(): Promise<string[]> {
+    if (this.collecting) return []
 
-    if (started) {
-      await this.store.pay({ ...started, state: 'paid', amount, currency, at })
+    this.collecting = true
 
-      return started.handler
+    const now = Date.now()
+    const changed = new Set<string>()
+
+    try {
+      for (const { id, handler } of await this.store.claim(now, now + LEASE, AT_ONCE))
+        await this.attempt(async () => {
+          if (await this.inTurn(handler, () => this.collectOne(id, now))) changed.add(handler)
+        })
+
+      if (this.paystack && now - this.looked >= LOOK_EVERY) {
+        this.looked = now
+
+        for (const { id } of await this.store.unfinished(now - LOOK_FOR, now - LEASE, AT_ONCE))
+          await this.attempt(async () => {
+            const handler = await this.look(id)
+
+            if (handler && (await this.store.payment(id))?.state !== 'started') changed.add(handler)
+          })
+      }
+    } finally {
+      this.collecting = false
     }
 
-    const paying = news.subscription ? await this.store.subscription(news.subscription) : null
-    const plan = paying && this.plans.find(paying.plan)
+    return [...changed]
+  }
 
-    if (!paying || !plan) return this.unknown(news.ours, id)
+  /** Ends, renews, or gives up on one plan that's due. */
+  private async collectOne(id: string, now: number): Promise<boolean> {
+    const s = (await this.store.subscription(id)) as PaidSubscription | null
 
-    await this.store.pay({
-      ...this.payment(id, { handler: paying.handler, plan, cycles: paying.cycles, price: amount }),
-      state: 'paid',
-      amount,
-      currency,
-      at,
+    if (!s || s.closed || s.ends > now) return false
+
+    if (s.ending || (s.late && now >= s.late + GRACE)) {
+      await this.keep(closed(s, now))
+
+      return true
+    }
+
+    if (!this.paystack) return false
+
+    const reference = `${s.id}.${s.ends}.${s.deal.tries}`
+    const old = await this.store.payment(reference)
+    const outcome = await this.collectFor(old ?? this.renewal('renewal', s, reference), s.deal, !old)
+
+    if (outcome !== 'failed') return outcome === 'paid'
+
+    const late = s.late ?? now
+
+    await this.keep({
+      ...timed({ ...s, late, deal: { ...s.deal, tries: s.deal.tries + 1 } }),
+      next: Math.min(now + DAY, late + GRACE),
     })
 
-    return paying.handler
+    return true
   }
 
-  private async hearRefund(transaction: string) {
-    const payment = await this.store.payment(transaction)
+  /** Charges the card someone paid with before. Asks Paystack first when it might have been charged already. */
+  private async collectFor(payment: Payment, deal: Deal, isNew: boolean): Promise<'paid' | 'failed' | 'waiting'> {
+    const paystack = this.paystack!
 
-    if (!payment) return null
+    if (isNew) await this.store.pay(payment)
+
+    let charge = isNew ? null : await paystack.find(payment.id)
+
+    try {
+      charge ??= await paystack.charge(this.bill(payment, deal.email), deal.card)
+    } catch (e) {
+      console.error(e)
+      if (!(e instanceof PaystackError && e.isRefusal)) return 'waiting'
+
+      charge = await paystack.find(payment.id)
+    }
+
+    if (charge?.state === 'waiting') return 'waiting'
+
+    if (charge?.state === 'paid') {
+      await this.settle(payment, charge)
+
+      return 'paid'
+    }
+
+    await this.store.pay({ ...payment, state: 'failed', at: Date.now() })
+
+    return 'failed'
+  }
+
+  /** Acts on what Paystack says about a payment. Doing it twice changes nothing. */
+  private async settle(payment: Payment, charge: Charge) {
+    if (charge.state === 'refunded') return this.takeBack(payment)
+    if (payment.state === 'paid') return
+    if (charge.state === 'failed') return this.store.pay({ ...payment, state: 'failed', at: charge.at })
+    if (charge.state !== 'paid') return
+
+    if (charge.amount !== payment.price || charge.currency !== payment.priceCurrency)
+      return console.error(`Paystack payment ${payment.id} isn’t what we asked for, so it was ignored.`)
+
+    const { at, currency, amount } = charge
+    const other = await this.store.paying(payment.handler)
+    const old = payment.subscription ? ((await this.store.subscription(payment.subscription)) as PaidSubscription) : null
+
+    if ((other && other.id !== (old?.id ?? payment.id)) || (old && isStale(old, payment))) {
+      await this.paystack!.refund(payment.id)
+
+      return this.store.pay({ ...payment, state: 'refunded', amount, currency, at })
+    }
+
+    if (!old) await this.keep(this.started(payment, charge))
+    else if (old.deal.last !== payment.id) await this.keep(this.extended(old, payment, charge))
+
+    await this.store.pay({ ...payment, state: 'paid', amount, currency, at })
+  }
+
+  private async takeBack(payment: Payment) {
+    const s = (await this.store.subscription(payment.subscription || payment.id)) as PaidSubscription | null
 
     await this.store.pay({ ...payment, state: 'refunded' })
-
-    return payment.handler
+    if (s?.deal.last === payment.id && !s.closed) await this.keep(closed(s, Date.now()))
   }
 
-  private unknown(ours: boolean, id: string): null {
-    if (ours) throw new TooEarly(`Paddle told us about ${id} before we knew of it.`)
+  private started(payment: Payment, { at, email, customer, card }: Charge) {
+    const { interval, frequency, priceCurrency: currency, renews } = payment
 
-    return null
-  }
-
-  private async update(
-    known: Pick<Subscription, 'id' | 'handler' | 'plan' | 'from' | 'cycles' | 'late'>,
-    news: PaddleSubscription,
-  ) {
-    const late = news.status === 'past_due' ? (known.late ?? news.at) : null
-
-    await this.store.keep({
-      ...known,
-      customer: news.customer,
-      ends: news.ends,
-      ending: news.ending || news.status === 'canceled',
-      late,
-      until: keptUntil(news, late),
-      closed: news.status === 'canceled',
-      at: news.at,
+    return timed({
+      id: payment.id,
+      handler: payment.handler,
+      plan: payment.plan,
+      from: 'paid',
+      cycles: payment.cycles,
+      customer,
+      ends: endOf({ interval, every: frequency }, at),
+      ending: !card,
+      late: null,
+      until: 0,
+      closed: false,
+      at: Date.now(),
+      next: null,
+      deal: {
+        price: renews,
+        currency,
+        interval,
+        frequency,
+        since: at,
+        worth: renews,
+        email,
+        card: card ?? '',
+        last: payment.id,
+        tries: 0,
+      },
     })
-    await this.memberships.refresh([known.handler])
-
-    return known.handler
   }
 
-  private payment(id: string, { handler, plan, cycles, price }: Order): Payment {
+  /** A subscription after another payment for it: more time, another card, or another plan. */
+  private extended(s: PaidSubscription, payment: Payment, { at, email, card }: Charge) {
+    const { interval, frequency, renews, kind } = payment
+    const since = kind === 'switch' || s.closed ? at : s.ends
+    const credit = kind === 'switch' ? 0 : creditOf(s, at)
+    const fresh = kind === 'card' ? { email, card: card ?? '' } : {}
+
+    return timed({
+      ...s,
+      plan: payment.plan,
+      cycles: payment.cycles,
+      ends: endOf({ interval, every: frequency }, since),
+      ending: kind === 'card' ? !card : s.ending,
+      late: null,
+      deal: {
+        ...s.deal,
+        ...fresh,
+        price: renews,
+        interval,
+        frequency,
+        since: Math.min(since, at),
+        worth: renews + credit,
+        last: payment.id,
+        tries: 0,
+      },
+    })
+  }
+
+  /** A subscription after moving to another plan with nothing to pay. */
+  private moved(s: PaidSubscription, { plan, cycles, price }: Order, now: number, until: number, credit: number) {
+    return timed({
+      ...s,
+      plan: plan.id,
+      cycles,
+      ends: until,
+      deal: { ...s.deal, ...periodOf(plan, cycles), price, since: now, worth: credit },
+    })
+  }
+
+  /** What's left of the old plan pays for the new one. When that's enough, it lasts for as long as it covers. */
+  private costOf(paying: PaidSubscription, { plan, cycles, price }: Order, now: number) {
+    const credit = creditOf(paying, now)
+    const until = endOf(plan, now, cycles)
+    const due = price - credit
+
+    return due >= CURRENCIES[plan.currency as Currency]
+      ? { due, until, credit }
+      : { due: 0, until: Math.round(now + ((until - now) * credit) / price), credit }
+  }
+
+  private async checkout(payment: Payment, email: string): Promise<Checkout> {
+    const code = await this.try(payment.handler, () => this.paystack!.begin(this.bill(payment, email)))
+
+    await this.store.pay(payment)
+
+    return { code, reference: payment.id }
+  }
+
+  private bill({ id, price, priceCurrency, plan, interval, frequency }: Payment, email: string): Bill {
+    const name = this.plans.find(plan)?.name ?? plan
+
+    return {
+      reference: id,
+      email,
+      amount: price,
+      currency: priceCurrency,
+      about: `${name}, ${periodWords({ interval, every: frequency })}`,
+    }
+  }
+
+  private payment(
+    kind: PaymentKind,
+    handler: string,
+    { plan, cycles, price }: Order,
+    id: string,
+    more: Partial<Payment> = {},
+  ): Payment {
     return {
       id,
+      kind,
+      subscription: '',
       handler,
       plan: plan.id,
       cycles,
       ...periodOf(plan, cycles),
       price,
+      renews: price,
       priceCurrency: plan.currency,
       state: 'started',
       amount: price,
       currency: plan.currency,
+      at: Date.now(),
+      ...more,
+    }
+  }
+
+  /** One more period at the price they already pay, even if the plan's own price has changed. */
+  private renewal(kind: PaymentKind, { id: subscription, handler, plan, cycles, deal }: PaidSubscription, id: string): Payment {
+    const { interval, frequency, price, currency } = deal
+
+    return {
+      id,
+      kind,
+      subscription,
+      handler,
+      plan,
+      cycles,
+      interval,
+      frequency,
+      price,
+      renews: price,
+      priceCurrency: currency,
+      state: 'started',
+      amount: price,
+      currency,
       at: Date.now(),
     }
   }
@@ -240,45 +481,84 @@ export class Cashier {
 
     if (!paying) throw new Sorry('You aren’t paying for a plan.')
 
-    return paying
+    return paying as PaidSubscription
   }
 
-  private async switching(handler: string, plan: unknown, cycles: unknown) {
+  /** What someone pays for, once any charge we're still waiting to hear about is settled. */
+  private async settled(handler: string) {
     const paying = await this.paying(handler)
-    const order = this.order(handler, plan, cycles)
+    const open = await this.store.unsettled(paying.id)
+
+    if (!open) return paying
+
+    const charge = await this.try(handler, () => this.paystack!.find(open.id))
+
+    if (charge?.state === 'waiting') throw new Sorry('Your bank hasn’t answered about your last payment yet. Try again soon.')
+
+    if (charge && charge.state !== 'left') await this.settle(open, charge)
+    else await this.store.pay({ ...open, state: 'failed' })
+
+    return this.paying(handler)
+  }
+
+  private async switching(handler: string, order: Order) {
+    const paying = await this.settled(handler)
 
     if (paying.plan === order.plan.id && paying.cycles === order.cycles) throw new Sorry('That’s what you have now.')
     if (paying.ending) throw new Sorry('You’ve cancelled your plan. Keep it first, then switch.')
-    if (paying.late) throw new Sorry('Your last payment didn’t go through. Update your card first.')
-    if (this.plans.find(paying.plan)?.currency !== order.plan.currency)
+    if (paying.late) throw new Sorry('Your last payment didn’t go through. Pay with another card first.')
+    if (paying.deal.currency !== order.plan.currency)
       throw new Sorry('That plan is in another currency. You can move to it once your plan ends.')
 
-    return { order, paying }
+    return paying
   }
 
-  private order(handler: string, wanted: unknown, cycles: unknown): Order {
+  private order(wanted: unknown, cycles: unknown): Order {
     const plan: Plan | undefined = this.plans.offered.find((p) => p.id === wanted)
     const billing = plan && billingOf(plan).find((b) => b.cycles === cycles)
 
     if (!plan?.price || !billing) throw new Sorry('That plan isn’t on offer any more. Have another look.')
 
-    return { handler, plan, cycles: billing.cycles, price: billing.price }
+    return { plan, cycles: billing.cycles, price: billing.price }
   }
 
-  private async try<T>(handler: string, work: (paddle: Paddle) => Promise<T>): Promise<T> {
-    if (!this.paddle) throw new Sorry('This world doesn’t take payments yet.')
+  private async keep(s: PaidSubscription) {
+    await this.store.keep({ ...s, at: Date.now() })
+    await this.memberships.refresh([s.handler])
+  }
+
+  private async try<T>(handler: string, work: () => Promise<T>): Promise<T> {
+    if (!this.paystack) throw new Sorry('This world doesn’t take payments yet.')
     if (!this.guard.take(handler, TRIES)) throw new Sorry('That’s a lot of changes. Wait ten minutes and try again.')
 
     try {
-      return await work(this.paddle)
+      return await work()
     } catch (e) {
       console.error(e)
 
-      throw new Sorry(
-        e instanceof PaddleError && /payment|declined/.test(e.code)
-          ? 'Your payment didn’t go through, so nothing has changed. Check your card and try again.'
-          : 'We couldn’t reach our payment service, so nothing has changed. Try again in a minute.',
-      )
+      throw new Sorry('We couldn’t reach our payment service. Try again in a minute.')
     }
+  }
+
+  /** Carries on with the rest when one goes wrong. */
+  private async attempt(work: () => Promise<void>) {
+    try {
+      await work()
+    } catch (e) {
+      console.error('Could not collect a payment:', e)
+    }
+  }
+
+  private inTurn<T>(handler: string, work: () => Promise<T>): Promise<T> {
+    const turn = (this.turns.get(handler) ?? Promise.resolve()).then(work, work)
+    const done = turn.then(
+      () => {},
+      () => {},
+    )
+
+    this.turns.set(handler, done)
+    void done.then(() => this.turns.get(handler) === done && this.turns.delete(handler))
+
+    return turn
   }
 }

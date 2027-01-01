@@ -47,7 +47,7 @@ The settings are in [`client/wrangler.jsonc`](../client/wrangler.jsonc), so Clou
    | Build command | `npm run build:client` |
    | Deploy command | `npx wrangler deploy --config client/wrangler.jsonc` |
 
-3. Under **Build variables**, add `VITE_SERVER_URL` with your Railway address, such as `https://your-server.up.railway.app`. This is a build variable, not a secret: anyone can see it in the page. Whenever you change it, build again. If you’re going to sell plans, add the four in [section 8](#8-sell-plans-with-paddle) too.
+3. Under **Build variables**, add `VITE_SERVER_URL` with your Railway address, such as `https://your-server.up.railway.app`. This is a build variable, not a secret: anyone can see it in the page. Whenever you change it, build again. If you’re going to sell plans, add the four in [section 8](#8-sell-plans-with-paystack) too.
 4. Deploy, then open the address Cloudflare gives you and create your account. If you set an access code, you’ll need it here.
 5. Cloudflare can also build other branches. Either switch that off under **Settings**, **Build**, or set that command to `npx wrangler preview --config client/wrangler.jsonc`.
 
@@ -127,39 +127,37 @@ If you give the server your own domain, set `PUBLIC_URL` to it and change both r
 
 A role is a set of things someone can do. Handler and Admin are built in, Manager and Support are there to start you off, and you can add your own under **Roles**. Nobody can give out a permission they don’t have themselves.
 
-## 8. Sell plans with Paddle
+## 8. Sell plans with Paystack
 
-A new world starts with three plans: Free, Household and Family. Check their prices under **Plans** in the admin area before you sell any. Without Paddle, people can see the plans but can’t buy one, and admins can still give them out for free.
+A new world starts with three plans: Free, Household and Family. Check their prices under **Plans** in the admin area before you sell any. Without Paystack, people can see the plans but can’t buy one, and admins can still give them out for free.
 
-Start with a [sandbox account](https://sandbox-vendors.paddle.com), which takes no real money. In Paddle:
+Start in test mode, which takes no real money. In [Paystack’s dashboard](https://dashboard.paystack.com), under **Settings**, **API Keys & Webhooks**:
 
-1. Under **Developer tools**, **Authentication**, create an API key that can read and write transactions and subscriptions, and write customer portal sessions. This is `PADDLE_API_KEY`.
-2. On the same page, create a client-side token. This is `PADDLE_CLIENT_TOKEN`.
-3. Under **Developer tools**, **Notifications**, add a webhook to `https://your-server.up.railway.app/paddle/webhook`. Choose every `subscription` event, `transaction.completed`, `adjustment.created` and `adjustment.updated`. Its secret key is `PADDLE_WEBHOOK_SECRET`.
-4. Under **Checkout settings**, set the default payment link to your client’s address. The checkout won’t open without it.
-5. Add the three variables on Railway. The log says `Paddle takes test payments only.`
+1. Copy the test secret key, which starts with `sk_test_`. On Railway, add it as `PAYSTACK_SECRET_KEY`. The log says `Paystack takes test payments only.`
+2. Set the test webhook URL to `https://your-server.up.railway.app/paystack/webhook`.
 
-Buy a plan with one of [Paddle’s test cards](https://developer.paddle.com/concepts/payment-methods/credit-debit-card) and check that it shows up under **Payments**. To take real money, do the same in your live account, where Paddle has to approve your website first, and swap all three variables.
+Buy a plan with one of [Paystack’s test cards](https://paystack.com/docs/payments/test-payments/) and check that it shows up under **Payments**. To take real money, get your business approved by Paystack, then set the live webhook URL and swap in the live secret key.
 
-If you refund someone in Paddle, cancel their subscription there too, straight away. A refund doesn’t end a plan by itself.
+- **Currencies.** A plan can be in dollars, naira, cedis, Kenyan shillings, rand or West African francs, but only the ones your Paystack account can take. The default plans are in dollars, which Paystack only offers to some businesses in Nigeria and Kenya. Ask them to switch on dollars and cards from other countries, or change the currency of your plans.
+- **Renewals.** The server renews plans itself, by charging the saved card. If that fails, it tries again each day, and the plan ends after three days. Paystack’s own plans and subscriptions aren’t used, so leave those empty.
+- **Refunds.** Refund the whole payment in Paystack’s dashboard. If it was someone’s latest payment, their plan ends by itself.
+- **Prices.** If you change one, people who already pay keep the old one until they switch.
+- **Tax.** Paystack doesn’t add or collect sales tax. People pay exactly the price you set, so any tax you owe comes out of it.
+- **Going live.** Switch keys before anyone real has bought a plan. A card saved in test mode can’t be charged with the live key.
 
-### Get your website approved
+### Say who you are
 
-Paddle looks for a description, prices, terms, a privacy policy and a refund policy that anyone can read without signing in. They’re at `/about`, `/terms`, `/privacy` and `/refunds`, with links on the sign-in screen and in Settings. Read them before you apply, because they’re promises you make to your players.
+The game has a description with prices, terms, a privacy policy and a refund policy that anyone can read without signing in. They’re at `/about`, `/terms`, `/privacy` and `/refunds`, with links on the sign-in screen and in Settings. Read them before you sell anything, because they’re promises you make to your players.
 
-1. Add these **build variables** on Cloudflare, next to `VITE_SERVER_URL`, then build again. They show on the pages, where anyone can read them.
+Add these **build variables** on Cloudflare, next to `VITE_SERVER_URL`, then build again. They show on the pages, where anyone can read them.
 
-   | Variable | Value |
-   | --- | --- |
-   | `VITE_LEGAL_NAME` | Your company’s legal name, or your own if you’re a sole trader. It should match your Paddle account. |
-   | `VITE_LEGAL_ADDRESS` | Its postal address |
-   | `VITE_CONTACT_EMAIL` | Where players can write to you |
-   | `VITE_LEGAL_COUNTRY` | Whose law the terms follow, such as `Ireland` or `England and Wales` |
+| Variable | Value |
+| --- | --- |
+| `VITE_LEGAL_NAME` | Your company’s legal name, or your own if you’re a sole trader. It should match your Paystack account. |
+| `VITE_LEGAL_ADDRESS` | Its postal address |
+| `VITE_CONTACT_EMAIL` | Where players can write to you |
+| `VITE_LEGAL_COUNTRY` | Whose law the terms follow, such as `Ireland` or `England and Wales` |
 
-2. In Paddle, go to **Checkout**, **Website approval** and add your client’s domain.
-3. Once it’s approved, choose **Verify** next to it under **Apple Pay verification**. The file Paddle asks for is already at `/.well-known/apple-developer-merchantid-domain-association`. To replace it, change it in `client/public/.well-known`.
-
-You don’t need to add anything to Paddle’s catalogue, because the game sends the name and price with each sale. If you change a price, people who already pay keep the old one until they switch.
 
 ## All the settings
 
@@ -180,7 +178,7 @@ You don’t need to add anything to Paddle’s catalogue, because the game sends
 | `KWEELA_ASK_EMAIL` | `true` | Whether to ask Kweela for people’s email addresses. |
 | `PUBLIC_URL` | your Railway address | Where Google and Kweela send people back to. |
 | `FIRST_ADMIN` | none | The name of a handler to make an admin when the server starts. |
-| `PADDLE_API_KEY`, `PADDLE_CLIENT_TOKEN`, `PADDLE_WEBHOOK_SECRET` | none | Selling plans. Set all three or none. |
+| `PAYSTACK_SECRET_KEY` | none | Selling plans. A key that starts with `sk_test_` takes no real money. |
 | `AI_FULL_PROVIDER`, `AI_FULL_MODEL` | Cloudflare's free model | Characters on a plan with full minds. |
 | `AI_REFLECTION_PROVIDER`, `AI_REFLECTION_MODEL` | same as full | Their yearly look back. |
 | `AI_BASIC_PROVIDER`, `AI_BASIC_MODEL` | Cloudflare's free model | Smart NPCs, and characters on a plan with basic minds. |
@@ -219,7 +217,7 @@ Put HTTPS in front of it (Caddy is the easiest), because a page on HTTPS can onl
 | `"world":"waiting"` for more than a minute | Another server is still running this world, or the database can't be reached. The log says which. |
 | "We couldn’t send you an email" | The log says why. It’s usually a sender address the service hasn’t confirmed, or SMTP being blocked. |
 | Google or Kweela says the redirect is wrong | The redirect URI there has to match your server’s address exactly. |
-| The checkout says "Something went wrong" | Paddle has no default payment link yet, or hasn’t approved your website. |
-| Someone has paid but their plan hasn’t changed | Look at the webhook’s log in Paddle. If it shows errors, check the address and `PADDLE_WEBHOOK_SECRET`. Paddle sends it again by itself. |
+| "We couldn’t reach our payment service" | The log has Paystack’s reason. It’s usually a wrong key, or a currency your account can’t take yet. |
+| Someone has paid but their plan hasn’t changed | Give it ten minutes, because the server also asks Paystack by itself. If nothing changes, check the webhook URL in Paystack, and that the key is from the same mode, test or live. |
 | "AI is off" | The two Cloudflare variables are missing on the server. |
 | "The free allowance is resting" | It's used up, or Cloudflare asked us to slow down. The log says until when. |
