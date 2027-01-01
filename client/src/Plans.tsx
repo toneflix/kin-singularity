@@ -11,6 +11,7 @@ import {
 import { useEffect, useRef, useState } from 'react'
 import { Button, Sheet } from './bits.tsx'
 import { Icon } from './icons.tsx'
+import { PageLink } from './site/links.tsx'
 import { till } from './till.ts'
 import type { World } from './world.ts'
 
@@ -80,6 +81,56 @@ function Mine({ mine, send }: { mine: Membership; send: (m: FromClient) => void 
   )
 }
 
+/** What a plan includes. */
+export const PlanGets = ({ plan }: { plan: Plan }) => (
+  <ul className="gets">
+    <li>
+      <Icon name="ppl" size={18} />
+      {charactersText(plan.perks.characters)}
+    </li>
+    <li>
+      <Icon name="bolt" size={18} />
+      {plan.perks.fullMind ? 'Full minds' : 'Basic minds'}
+    </li>
+  </ul>
+)
+
+/** Picks how long to pay for at once, when a plan has more than one choice. */
+export function PlanPeriods({
+  plan,
+  chosen,
+  onChoose,
+}: {
+  plan: Plan
+  chosen: number
+  onChoose: (way: Billing) => void
+}) {
+  const ways = billingOf(plan)
+
+  if (ways.length < 2) return null
+
+  return (
+    <div className="options" role="group" aria-label={`How often to pay for ${plan.name}`}>
+      <div>
+        {ways.map((w) => (
+          <button key={w.cycles} type="button" aria-pressed={w.cycles === chosen} onClick={() => onChoose(w)}>
+            {w.label}
+            {w.discount > 0 && <small> {w.discount}% off</small>}
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+export const PlanPrice = ({ plan, way }: { plan: Plan; way: Billing }) => (
+  <p className="price">
+    <strong>{moneyText(way.price, plan.currency)}</strong>
+    {plan.price > 0 && ` ${everyText(plan, way.cycles)}`}
+    {way.saved > 0 && <em className="chip accent">Save {moneyText(way.saved, plan.currency)}</em>}
+  </p>
+)
+
 function Offer({
   plan,
   mine,
@@ -115,33 +166,9 @@ function Offer({
         {isMine ? <em className="chip">Yours now</em> : plan.highlighted && <em className="chip accent">Our pick</em>}
       </div>
       {plan.about && <p>{plan.about}</p>}
-      <ul className="gets">
-        <li>
-          <Icon name="ppl" size={18} />
-          {charactersText(plan.perks.characters)}
-        </li>
-        <li>
-          <Icon name="bolt" size={18} />
-          {plan.perks.fullMind ? 'Full minds' : 'Basic minds'}
-        </li>
-      </ul>
-      {ways.length > 1 && (
-        <div className="options" role="group" aria-label={`How often to pay for ${plan.name}`}>
-          <div>
-            {ways.map((w) => (
-              <button key={w.cycles} type="button" aria-pressed={w.cycles === way.cycles} onClick={() => choose(w)}>
-                {w.label}
-                {w.discount > 0 && <small> {w.discount}% off</small>}
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-      <p className="price">
-        <strong>{moneyText(way.price, plan.currency)}</strong>
-        {plan.price > 0 && ` ${everyText(plan, way.cycles)}`}
-        {way.saved > 0 && <em className="chip accent">Save {moneyText(way.saved, plan.currency)}</em>}
-      </p>
+      <PlanGets plan={plan} />
+      <PlanPeriods plan={plan} chosen={way.cycles} onChoose={choose} />
+      <PlanPrice plan={plan} way={way} />
       {quote ? (
         <div className="quote">
           <p>
@@ -287,7 +314,12 @@ export function PlansPage({
               They live by the same rules either way, and they’ll still remember everything if you change plan.
             </p>
           </div>
-          {key && <p className="dim small">Paddle takes the payment and may add tax. Plans renew until you cancel.</p>}
+          {key && (
+            <p className="dim small">
+              Paddle takes the payment and may add tax. Plans renew until you cancel. See our <PageLink to="terms" /> and{' '}
+              <PageLink to="refunds" />.
+            </p>
+          )}
         </>
       )}
     </Sheet>

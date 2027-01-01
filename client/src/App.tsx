@@ -30,6 +30,8 @@ import { PeoplePage, PlacePage } from './People.tsx'
 import { PlansPage } from './Plans.tsx'
 import { PersonBody, type Tab } from './PersonSheet.tsx'
 import { ADMIN_PATH, adminParts, goTo, usePath } from './route.ts'
+import { SiteLinks } from './site/links.tsx'
+import { sitePage } from './site/pages.ts'
 import { SignInMethods } from './SignInMethods.tsx'
 import { skyIcon } from './Sky.tsx'
 import { ContentPage } from './ContentPage.tsx'
@@ -43,6 +45,7 @@ import { Wheel, type Slice } from './Wheel.tsx'
 import { useWorld, type World } from './world.ts'
 
 const Admin = lazy(() => import('./admin/Admin.tsx'))
+const Site = lazy(() => import('./site/Site.tsx'))
 
 type Page =
   | 'story'
@@ -70,8 +73,16 @@ const SEEN = 'singularity-never-seen'
 
 export function App() {
   const [settings, change] = useSettings()
+  const site = sitePage(usePath())
 
   useEffect(() => wear(settings.theme), [settings.theme])
+
+  if (site)
+    return (
+      <Suspense fallback={null}>
+        <Site page={site} />
+      </Suspense>
+    )
 
   return settings.token ? (
     <Play key={`${settings.server} ${settings.token}`} settings={settings} change={change} />
@@ -854,6 +865,7 @@ function SettingsPage({
         </Button>
       </form>
       <p className="dim small">This is an early version of the game.</p>
+      <SiteLinks />
     </Sheet>
   )
 }

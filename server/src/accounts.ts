@@ -69,7 +69,7 @@ export class Accounts {
   }
 
   /** Answers someone at the door. Wrong guesses use up tries, and so does creating an account. */
-  async enter(m: Entry, address: string, origin = ''): Promise<Entered> {
+  async enter(m: Exclude<Entry, { t: 'offers' }>, address: string, origin = ''): Promise<Entered> {
     if (m.t === 'ways') return { answer: this.ways() }
 
     const keys = [
@@ -189,7 +189,7 @@ export class Accounts {
     return (await this.doorway?.back(service, query)) ?? null
   }
 
-  private async answer(m: Exclude<Entry, { t: 'ways' }>, origin: string): Promise<Entered> {
+  private async answer(m: Exclude<Entry, { t: 'ways' | 'offers' }>, origin: string): Promise<Entered> {
     switch (m.t) {
       case 'signup':
         return this.signUp(m)

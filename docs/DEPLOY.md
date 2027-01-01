@@ -47,7 +47,7 @@ The settings are in [`client/wrangler.jsonc`](../client/wrangler.jsonc), so Clou
    | Build command | `npm run build:client` |
    | Deploy command | `npx wrangler deploy --config client/wrangler.jsonc` |
 
-3. Under **Build variables**, add `VITE_SERVER_URL` with your Railway address, such as `https://your-server.up.railway.app`. This is a build variable, not a secret: anyone can see it in the page. Whenever you change it, build again.
+3. Under **Build variables**, add `VITE_SERVER_URL` with your Railway address, such as `https://your-server.up.railway.app`. This is a build variable, not a secret: anyone can see it in the page. Whenever you change it, build again. If you’re going to sell plans, add the four in [section 8](#8-sell-plans-with-paddle) too.
 4. Deploy, then open the address Cloudflare gives you and create your account. If you set an access code, you’ll need it here.
 5. Cloudflare can also build other branches. Either switch that off under **Settings**, **Build**, or set that command to `npx wrangler preview --config client/wrangler.jsonc`.
 
@@ -140,6 +140,24 @@ Start with a [sandbox account](https://sandbox-vendors.paddle.com), which takes 
 5. Add the three variables on Railway. The log says `Paddle takes test payments only.`
 
 Buy a plan with one of [Paddle’s test cards](https://developer.paddle.com/concepts/payment-methods/credit-debit-card) and check that it shows up under **Payments**. To take real money, do the same in your live account, where Paddle has to approve your website first, and swap all three variables.
+
+If you refund someone in Paddle, cancel their subscription there too, straight away. A refund doesn’t end a plan by itself.
+
+### Get your website approved
+
+Paddle looks for a description, prices, terms, a privacy policy and a refund policy that anyone can read without signing in. They’re at `/about`, `/terms`, `/privacy` and `/refunds`, with links on the sign-in screen and in Settings. Read them before you apply, because they’re promises you make to your players.
+
+1. Add these **build variables** on Cloudflare, next to `VITE_SERVER_URL`, then build again. They show on the pages, where anyone can read them.
+
+   | Variable | Value |
+   | --- | --- |
+   | `VITE_LEGAL_NAME` | Your company’s legal name, or your own if you’re a sole trader. It should match your Paddle account. |
+   | `VITE_LEGAL_ADDRESS` | Its postal address |
+   | `VITE_CONTACT_EMAIL` | Where players can write to you |
+   | `VITE_LEGAL_COUNTRY` | Whose law the terms follow, such as `Ireland` or `England and Wales` |
+
+2. In Paddle, go to **Checkout**, **Website approval** and add your client’s domain.
+3. Once it’s approved, choose **Verify** next to it under **Apple Pay verification**. The file Paddle asks for is already at `/.well-known/apple-developer-merchantid-domain-association`. To replace it, change it in `client/public/.well-known`.
 
 You don’t need to add anything to Paddle’s catalogue, because the game sends the name and price with each sale. If you change a price, people who already pay keep the old one until they switch.
 

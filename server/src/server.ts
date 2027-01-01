@@ -43,6 +43,7 @@ const MOST_NEWS = 512 * 1024
 
 const ENTRIES = {
   ways: true,
+  offers: true,
   signup: true,
   confirm: true,
   signin: true,
@@ -278,7 +279,9 @@ export class GameServer {
     v.entering = true
 
     try {
-      const { accounts } = this.running!
+      const { accounts, plans } = this.running!
+
+      if (m.t === 'offers') return this.send(v, { t: 'offers', plans: plans.offered })
 
       if (m.t === 'hello') {
         const handler = await accounts.resume(m.token)
