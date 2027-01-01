@@ -6,6 +6,9 @@ import {
   PASSWORD_MAX,
   PASSWORD_MIN,
   SERVICES,
+  START_CONTENT,
+  readContent,
+  type ContentSettings,
   type Entry,
   type EntryAnswer,
   type Methods,
@@ -107,6 +110,21 @@ export class Accounts {
       services: services as Service[],
       offered: this.doorway?.open ?? [],
     }
+  }
+
+  /** What a handler wants to see, or where everyone starts. */
+  contentOf(handler: Handler): ContentSettings {
+    return readContent(handler.content) ?? START_CONTENT
+  }
+
+  async setContent(id: string, wanted: unknown): Promise<ContentSettings> {
+    const content = readContent(wanted)
+
+    if (!content) throw new Sorry('That isn’t one of the choices.')
+
+    await this.store.setContent(id, content)
+
+    return content
   }
 
   /** Adds the place someone has just signed in to the account they're already using. */

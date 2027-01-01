@@ -1,5 +1,6 @@
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import type { ContentSettings } from '@singularity/shared'
 import pg from 'pg'
 import type { Config } from './config.ts'
 
@@ -13,6 +14,8 @@ export interface Handler {
   /** Empty for people who only sign in somewhere else. */
   password: string | null
   recovery: string | null
+  /** What they want to see, once they've chosen. */
+  content?: ContentSettings | null
 }
 
 /** Someone's account somewhere else, such as Google. */
@@ -44,6 +47,7 @@ export interface AccountStore {
   get(id: string): Promise<Handler | null>
   /** Gives an address to someone who doesn't have one, unless it's somebody else's. */
   giveEmail(id: string, email: string): Promise<void>
+  setContent(id: string, content: ContentSettings): Promise<void>
   /** Sets a new password and signs out everywhere. */
   setPassword(id: string, password: string): Promise<void>
   /** Swaps the password and recovery code, and signs out everywhere. Returns false if the old code was already used. */
@@ -142,6 +146,13 @@ class FileAccounts implements AccountStore {
     await this.write()
   }
 
+  async setContent(id: string, content: ContentSettings) {
+    const handler = this.handlers.find((h) => h.id === id)
+
+    if (handler) handler.content = content
+    await this.write()
+  }
+
   async setPassword(id: string, password: string) {
     const handler = this.handlers.find((h) => h.id === id)
 
@@ -205,10 +216,12 @@ const TABLES = `
 create table if not exists handlers (id text primary key, name text not null, key text not null constraint handlers_name_taken unique, email text constraint handlers_email_taken unique, password text, recovery text, created_at timestamptz not null default now());
 create table if not exists handler_sessions (token text primary key, handler text not null references handlers (id) on delete cascade, expires bigint not null);
 create table if not exists handler_identities (service text not null, subject text not null, handler text not null references handlers (id) on delete cascade, constraint handlers_identity_taken primary key (service, subject));
+alter table handlers add column if not exists content jsonb;
 create index if not exists handler_sessions_by_handler on handler_sessions (handler);
 create index if not exists handler_sessions_by_expiry on handler_sessions (expires);`
 
 const COLUMNS = 'id, name, key, email, password, recovery'
+const EVERYTHING = `${COLUMNS}, content`
 
 const TAKEN: Record<string, Taken> = {
   handlers_name_taken: 'name',
@@ -245,7 +258,7 @@ class PostgresAccounts implements AccountStore {
   }
 
   private async one(where: string, values: string[]) {
-    const { rows } = await this.pool.query<Handler>(`select ${COLUMNS} from handlers where ${where}`, values)
+    const { rows } = await this.pool.query<Handler>(`select ${EVERYTHING} from handlers where ${where}`, values)
 
     return rows[0] ?? null
   }
@@ -300,6 +313,10 @@ class PostgresAccounts implements AccountStore {
     )
   }
 
+  async setContent(id: string, content: ContentSettings) {
+    await this.pool.query('update handlers set content = $2 where id = $1', [id, content])
+  }
+
   async setPassword(id: string, password: string) {
     await this.pool.query(
       `with gone as (delete from handler_sessions where handler = $1)
@@ -331,7 +348,7 @@ class PostgresAccounts implements AccountStore {
   async useSession(token: string, now: number, expires: number) {
     const { rows } = await this.pool.query<Handler>(
       `with used as (update handler_sessions set expires = $3 where token = $1 and expires > $2 returning handler)
-      select ${COLUMNS} from handlers where id in (select handler from used)`,
+      select ${EVERYTHING} from handlers where id in (select handler from used)`,
       [token, now, expires],
     )
 

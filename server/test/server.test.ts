@@ -1,6 +1,7 @@
 import {
   PLAIN_LOOK,
   PLAIN_OUTFIT,
+  START_CONTENT,
   sketch,
   toMarkdown,
   type Entry,
@@ -168,6 +169,22 @@ describe('playing', () => {
     expect(await ask({ t: 'gift', id: 'ada', amount: 5 })).toMatchObject({ t: 'sorry', message: /isn’t one of your/ })
     expect(await ask({ t: 'claim', id: 'sami' })).toMatchObject({ t: 'done' })
     expect(await ask({ t: 'gift', id: 'sami', amount: 5 })).toMatchObject({ t: 'sorry', message: /too young/ })
+  })
+  it('keeps what a handler wants to see, and tells their other devices', async () => {
+    const { port } = await serve()
+    const { ask, welcome, pass } = await arrive(port, 'Legacy')
+    const other = await connect(port)
+    const content = { violence: 'off', swearing: 'mild', slurs: 'hidden', harm: 'skip' } as const
+
+    expect(welcome).toMatchObject({ content: START_CONTENT })
+    await other.ask({ t: 'hello', token: pass.token })
+    expect(await ask({ t: 'content', content: {} as never })).toMatchObject({ t: 'sorry', message: /choices/ })
+    await ask({ t: 'content', content })
+    await expect.poll(() => other.got.find((m) => m.t === 'content')).toEqual({ t: 'content', content })
+
+    const back = await connect(port)
+
+    expect(await back.ask({ t: 'hello', token: pass.token })).toMatchObject({ t: 'welcome', content })
   })
   it('creates a character and opens their page', async () => {
     const { port, game } = await serve()

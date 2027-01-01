@@ -158,7 +158,8 @@ i.face {
   grid-template-columns: 1fr 1fr;
   gap: 10px;
 }
-.creator [aria-pressed='true']:not(.button) {
+.creator [aria-pressed='true']:not(.button),
+.options [aria-pressed='true'] {
   background: var(--pri);
   color: var(--on);
 }
