@@ -36,7 +36,7 @@ const life = (some: Partial<NewLife> = {}): NewLife => ({
   ...some,
 })
 
-const make = (g: Game, some: Partial<NewLife> = {}) => g.w.people[g.create(ME, life(some)).id]!
+const make = (g: Game, some: Partial<NewLife> = {}) => g.w.people[g.create(ME, life(some)).born!.id]!
 
 describe('creating a character', () => {
   it('brings an adult in on the train, with money from the handler', () => {

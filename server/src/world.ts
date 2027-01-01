@@ -7,6 +7,7 @@ import type {
   Look,
   Memory,
   Needs,
+  NewLife,
   Outfit,
   Owned,
   Personality,
@@ -17,6 +18,7 @@ import type {
   SpiritsId,
   StandingId,
   StoryEvent,
+  TieAs,
   Tribe,
 } from '@singularity/shared'
 
@@ -218,6 +220,27 @@ export interface LedgerRow {
   reason: string
 }
 
+/** A question from one handler to another about their characters. */
+export interface Ask {
+  id: number
+  /** The handler who asked. */
+  from: string
+  /** Their character, or null while they're waiting to be born. */
+  mine: string | null
+  theirs: string
+  /** What `mine` would be to `theirs`. */
+  as: TieAs
+  /** Someone who'll arrive if the answer is yes. */
+  life?: NewLife
+  /** When it was asked or answered, in real time. */
+  at: number
+  answer: 'yes' | 'no' | 'late' | null
+  /** Why it couldn't happen after all. */
+  problem?: string
+  /** The handler who asked has put the answer away. */
+  hidden?: boolean
+}
+
 export interface WeatherState {
   seed: number
   /** A storm nobody saw coming lasts until this time. */
@@ -237,6 +260,7 @@ export interface World {
   supply: number
   debts: Debt[]
   homes?: Home[]
+  asks?: Ask[]
   secrets?: Secret[]
   /** The surprises that have happened lately, newest last. */
   surprises?: string[]
