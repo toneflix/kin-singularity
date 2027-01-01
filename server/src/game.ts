@@ -33,7 +33,7 @@ const MOST_AT_ONCE = 240
 
 export class Game {
   readonly city: City
-  private readonly simulation: Simulation
+  readonly simulation: Simulation
   private readonly decisions: Decisions
   private readonly mind: Mind
   readonly arrivals: Arrivals
@@ -46,7 +46,7 @@ export class Game {
     this.city = city
     this.simulation = new Simulation(city)
     this.decisions = new Decisions(city, this.simulation)
-    this.mind = new Mind(city, this.simulation.wardrobe)
+    this.mind = new Mind(city, this.simulation.wardrobe, this.simulation.standing)
     this.arrivals = new Arrivals(city, this.simulation, this.decisions, cfg.characterLimit)
     this.cfg = cfg
     this.ai = ai

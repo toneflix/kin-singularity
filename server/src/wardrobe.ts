@@ -117,6 +117,33 @@ export class Wardrobe {
     return lean + smart + bright + quirk(`${p.id}:${piece.colour}`) * 0.9 + quirk(`${p.id}:${piece.kind}`) * 0.6
   }
 
+  /** Ambitious people who aren't respected yet dress to change that. */
+  private strives(p: Person) {
+    return p.traits.ambition >= 0.6 && (p.standing?.score ?? 50) < 60
+  }
+
+  /** How much someone wants to buy a piece. */
+  longing(p: Person, piece: Piece) {
+    return this.taste(p, piece) + (this.strives(p) ? (garmentOf(piece).smart - 1) * 0.5 : 0)
+  }
+
+  /** How well turned out someone is, from 0 to 1. The right clothes for the job always count as smart. */
+  polish(p: Person) {
+    const job = (p.job && WORKWEAR[p.job]) ?? {}
+    const smart = (slot: Slot) => {
+      const piece = p.wearing?.[slot]
+
+      if (!piece) return 0
+
+      return piece.kind === job.jacket || piece.kind === job.shoes ? 2.5 : garmentOf(piece).smart
+    }
+
+    const basics = NEEDED.reduce((sum, slot) => sum + smart(slot), 0) / (NEEDED.length * 3)
+    const loud = Object.values(p.wearing ?? {}).filter((x) => BRIGHT.includes(x.colour)).length
+
+    return clamp(basics * 0.75 + smart('jacket') * 0.07 + smart('neck') * 0.03 - Math.max(0, loud - 2) * 0.1, 0, 1)
+  }
+
   private own(p: Person, piece: Piece): Owned {
     const mine = { ...piece, liked: 1 }
     const wardrobe = (p.wardrobe ??= [])
@@ -147,7 +174,7 @@ export class Wardrobe {
       this.own(p, { slot: 'jacket', kind: job.jacket, colour: 'white' })
 
     const before = p.wearing!
-    const wantSmart = mood === 'best' || job.smart ? 1.2 : mood === 'comfy' ? -1.2 : 0
+    const wantSmart = mood === 'best' || job.smart ? 1.2 : mood === 'comfy' ? -1.2 : this.strives(p) ? 0.8 : 0
     const wearing: Outfit = {}
     const score = (o: Owned) =>
       this.taste(p, o) * 0.6 +
@@ -190,7 +217,7 @@ export class Wardrobe {
     if (!stall.length) return []
 
     const seen = Array.from({ length: 12 }, () => this.city.pick(stall)).sort(
-      (a, b) => this.taste(p, b) - this.taste(p, a),
+      (a, b) => this.longing(p, b) - this.longing(p, a),
     )
 
     return seen.filter((x, i) => seen.findIndex((y) => y.kind === x.kind) === i).slice(0, 2)

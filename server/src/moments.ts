@@ -360,7 +360,11 @@ export class Decisions {
         add(
           { do: 'lend', to: by, amount },
           `Lend ${this.city.nameOf(by)} ${amount} handsels`,
-          t.kind * 2 + close(p, by) / 35 + (spare > amount * 4 ? 0.8 : -0.6) - this.owes(by, p.id) / 80,
+          t.kind * 2 +
+            close(p, by) / 35 +
+            (this.simulation.standing.score(this.w.people[by]!) - 50) / 40 +
+            (spare > amount * 4 ? 0.8 : -0.6) -
+            this.owes(by, p.id) / 80,
         )
       add(
         { do: 'refuse', to: by, amount },
@@ -552,7 +556,7 @@ export class Decisions {
         add(
           { do: 'buy_clothes', piece },
           `Buy ${aPiece(piece)} at the market for ${garmentOf(piece).price} handsels`,
-          this.simulation.wardrobe.eye(p) + this.simulation.wardrobe.taste(p, piece) * 0.4 - 0.3,
+          this.simulation.wardrobe.eye(p) + this.simulation.wardrobe.longing(p, piece) * 0.4 - 0.3,
         )
 
     add({ do: 'carry_on' }, 'Carry on with what you’re doing', busy ? 1.2 : 0.4)
@@ -687,7 +691,13 @@ export class Decisions {
         if (other!.place !== p.place || !awake(other!)) return false
         if (act.about) return this.speakOfClothes(p, other!, act.about, words)
 
-        warm(p, other!.id, EFFECT[act.tone] / 2 + this.simulation.wardrobe.impression(p, other!))
+        warm(
+          p,
+          other!.id,
+          EFFECT[act.tone] / 2 +
+            this.simulation.wardrobe.impression(p, other!) +
+            this.simulation.standing.impression(p, other!),
+        )
         p.needs.company = clamp(p.needs.company + 14, 0, 100)
         this.city.remember(
           p,
