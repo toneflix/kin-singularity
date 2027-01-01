@@ -1,53 +1,36 @@
-import {
-  CITY_HEIGHT,
-  CITY_WIDTH,
-  PLACES,
-  hourOf,
-  isCovered,
-  isWet,
-  pictured,
-  stageOf,
-  type PersonGlance,
-  type PlaceId,
-  type Weather,
-} from '@singularity/shared'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { StreetLife } from './city/StreetLife.ts'
-import { OVERHEAD, Streets, still } from './city/Streets.tsx'
-import { useFollow, type Found } from './follow.ts'
-import { Told } from './Told.tsx'
+import { PLACES, stageOf, type PersonGlance, type PlaceId, type Weather } from '@singularity/shared'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Face } from './bits.tsx'
+import { City } from './city/City.ts'
+import { Hands } from './city/Hands.ts'
+import { pinOf, standingAt } from './city/standing.ts'
+import { StreetLife } from './city/StreetLife.ts'
+import { useFollow, type Found } from './follow.ts'
 import { Icon } from './icons.tsx'
+import { still } from './motion.ts'
 import { Sky } from './Sky.tsx'
-import { VehiclePicture } from './Vehicles.tsx'
-import { Umbrella } from './Umbrella.tsx'
+import { Told } from './Told.tsx'
 
-interface View {
-  x: number
-  y: number
-  zoom: number
-}
-
-/** How close the map can get. */
-const CLOSEST = 3.2
-
-/** How close the map goes to show someone. */
-const CLOSE_UP = 1.6
-
-/** How much of a wide screen an open page covers. Its rounded corners still show a little of the map. */
+/** How much of a wide screen an open page covers. */
 const PAGE = 440
-const CORNER = 34
 
-/** 0 is full day, 1 is full night, with an hour or two of dusk and dawn between. */
-function darkness(time: number) {
-  const h = hourOf(time) + (time % 60) / 60
+/** Closer than this many metres, people outdoors have their names over their own heads. */
+const NAMED = 62
 
-  if (h < 5 || h >= 21) return 1
-  if (h < 7) return (7 - h) / 2
-  if (h >= 19) return (h - 19) / 2
+/** How close the view goes to show someone outdoors, and someone inside. */
+const CLOSE_UP = 26
+const OUTSIDE = 62
 
-  return 0
-}
+/** How much one press of a button turns the city, in radians. */
+const TURN = Math.PI / 4
+
+const isOut = (p: PersonGlance) => !p.asleep && stageOf(p.age).id !== 'baby' && !!standingAt(p.place, 0)
+
+const Bubble = ({ text, left = 0, up }: { text: string; left?: number; up?: number }) => (
+  <div className="bubble" style={{ left, bottom: up }}>
+    <Told text={text} still />
+  </div>
+)
 
 export function CityMap({
   people,
@@ -72,246 +55,205 @@ export function CityMap({
   onOpen: (id: string) => void
 }) {
   const box = useRef<HTMLDivElement>(null)
-  const [size, setSize] = useState({ w: 0, h: 0 })
-  const [view, setView] = useState<View | null>(null)
-  const [first] = useState(focus)
-  const hands = useRef(new Map<number, { x: number; y: number }>())
-  const moved = useRef(false)
+  const canvas = useRef<HTMLCanvasElement>(null)
+  const city = useRef<City | null>(null)
   const labels = useRef(new Map<string, HTMLElement>())
+  const pins = useRef(new Map<PlaceId, HTMLElement>())
+  const [first] = useState(focus)
   const [travelling, setTravelling] = useState<ReadonlySet<string>>(new Set())
   const [life] = useState(() => new StreetLife(setTravelling))
-  const [sharp, setSharp] = useState(false)
+  const [state, setState] = useState<'building' | 'ready' | 'missing'>('building')
+  const [near, setNear] = useState(false)
+  const now = useRef({ time, weather })
 
-  useLayoutEffect(() => {
-    const el = box.current!
-    const watch = new ResizeObserver(() => setSize({ w: el.clientWidth, h: el.clientHeight }))
+  now.current = { time, weather }
 
-    watch.observe(el)
-
-    return () => watch.disconnect()
-  }, [])
-
-  const least = Math.max(size.w / CITY_WIDTH, size.h / CITY_HEIGHT)
-  const covered = beside ? PAGE : 0
-  const keep = (v: View): View => {
-    const zoom = Math.min(Math.max(v.zoom, least), Math.max(least, CLOSEST))
-
-    return {
-      zoom,
-      x: Math.min(0, Math.max(size.w - Math.max(0, covered - CORNER) - CITY_WIDTH * zoom, v.x)),
-      y: Math.min(0, Math.max(size.h - CITY_HEIGHT * zoom, v.y)),
-    }
-  }
-
-  const v = size.w
-    ? keep(view ?? { zoom: least, x: size.w / 2 - PLACES[first].x * least, y: 0 })
-    : { x: 0, y: 0, zoom: 1 }
-
-  const close = v.zoom * devicePixelRatio > 1.3
-
-  useEffect(() => {
-    if (close) setSharp(true)
-  }, [close])
-
-  const zoomAt = (cx: number, cy: number, by: number) =>
-    setView((old) => {
-      const from = keep(old ?? v)
-      const zoom = keep({ ...from, zoom: from.zoom * by }).zoom
-
-      return keep({ zoom, x: cx - ((cx - from.x) * zoom) / from.zoom, y: cy - ((cy - from.y) * zoom) / from.zoom })
-    })
-
-  /** Moves the map towards someone, and says whether it's there yet. */
+  /** Moves the view towards someone, and says whether it's there yet. */
   const approach = (id: string, seconds: number) => {
     const person = people.find((p) => p.id === id)
+    const eye = city.current?.eye
 
-    if (!person || !size.w) return true
+    if (!person || !eye) return state === 'missing'
 
-    const at = life.whereabouts(id)
-    const spot = at ? pictured(at, OVERHEAD) : PLACES[person.place]
-    const closer = Math.max(v.zoom, CLOSE_UP)
-    const goal = keep({
-      zoom: closer,
-      x: (size.w - covered) / 2 - spot.x * closer,
-      y: size.h / 2 - spot.y * closer,
-    })
-    const there = Math.hypot(goal.x - v.x, goal.y - v.y) < 1 && Math.abs(goal.zoom - v.zoom) < 0.002
-    const share = there || still() ? 1 : 1 - Math.exp(-seconds * 5)
+    const head = city.current!.headOf(life.holderOf(id))
+    const to = head ?? life.whereabouts(id) ?? pinOf(person.place)
+    const { goal } = eye
+    const far = Math.min(goal.far, head ? CLOSE_UP : OUTSIDE)
+    const there = Math.hypot(to.x - goal.x, to.z - goal.z) < 0.1 && goal.far - far < 0.1
+    const share = there || still() ? 1 : 1 - Math.exp(-seconds * 4)
     const ease = (from: number, to: number) => from + (to - from) * share
 
-    if (goal.x !== v.x || goal.y !== v.y || goal.zoom !== v.zoom)
-      setView({ x: ease(v.x, goal.x), y: ease(v.y, goal.y), zoom: ease(v.zoom, goal.zoom) })
+    eye.aim({ x: ease(goal.x, to.x), z: ease(goal.z, to.z), far: ease(goal.far, far) })
 
-    return there
+    return there && eye.rested
   }
 
   const { marked, letGo } = useFollow(found, { approach, travelling: (id) => life.whereabouts(id) !== null })
 
-  const zoomBy = (cx: number, cy: number, by: number) => {
-    letGo()
-    zoomAt(cx, cy, by)
-  }
+  /** Keeps names over the people and places they belong to. */
+  const label = useCallback((of: City) => {
+    const put = (el: HTMLElement, at: Parameters<typeof of.eye.screen>[0] | null, size = () => 1) => {
+      const on = at && of.eye.screen(at)
 
-  const zoomRef = useRef(zoomBy)
-
-  zoomRef.current = zoomBy
-  useEffect(() => {
-    const el = box.current!
-    const roll = (e: WheelEvent) => {
-      e.preventDefault()
-      zoomRef.current(e.clientX, e.clientY, Math.exp(-e.deltaY / 500))
+      el.style.visibility = on ? '' : 'hidden'
+      if (on) el.style.transform = `translate(${on.x}px,${on.y}px) scale(${size()})`
     }
+    const { far } = of.eye.now
+    const pin = Math.min(1.1, Math.max(0.7, 95 / far))
 
-    el.addEventListener('wheel', roll, { passive: false })
+    for (const [id, el] of labels.current) put(el, of.headOf(id))
+    for (const [place, el] of pins.current) put(el, of.above(place), () => pin)
 
-    return () => el.removeEventListener('wheel', roll)
+    setNear((was) => far < (was ? NAMED * 1.08 : NAMED))
   }, [])
 
-  const move = (e: React.PointerEvent) => {
-    const old = hands.current.get(e.pointerId)
+  useEffect(() => {
+    let made: City
 
-    if (!old) return
+    try {
+      made = new City(canvas.current!, life, () => now.current, still(), first, () => setState('ready'))
+    } catch {
+      return setState('missing')
+    }
 
-    const other = [...hands.current].find(([id]) => id !== e.pointerId)?.[1]
-    const now = { x: e.clientX, y: e.clientY }
+    const el = box.current!
+    const fit = new ResizeObserver(() => made.fit(el.clientWidth, el.clientHeight))
+    const hands = new Hands(el, made.eye, letGo)
 
-    if (Math.hypot(now.x - old.x, now.y - old.y) < 4 && !moved.current) return
-    moved.current = true
-    letGo()
-    hands.current.set(e.pointerId, now)
-    if (other) {
-      const before = Math.hypot(old.x - other.x, old.y - other.y)
-      const after = Math.hypot(now.x - other.x, now.y - other.y)
+    city.current = made
+    made.after = () => label(made)
+    made.fit(el.clientWidth, el.clientHeight)
+    fit.observe(el)
 
-      if (before > 10) zoomAt((now.x + other.x) / 2, (now.y + other.y) / 2, after / before)
-    } else setView(keep({ ...v, x: v.x + now.x - old.x, y: v.y + now.y - old.y }))
-  }
+    return () => {
+      city.current = null
+      fit.disconnect()
+      hands.dispose()
+      made.dispose()
+    }
+  }, [life, first, label, letGo])
 
-  const lift = (e: React.PointerEvent) => hands.current.delete(e.pointerId)
+  useEffect(() => life.update(people, still() || document.hidden), [life, people])
+  useEffect(() => city.current?.populate(people, travelling), [people, travelling])
+  useEffect(() => {
+    if (city.current) city.current.eye.covered = beside ? PAGE : 0
+  }, [beside])
 
-  const groups = useMemo(() => {
-    const at = new Map<PlaceId, PersonGlance[]>()
+  const { groups, apart } = useMemo(() => {
+    const groups = new Map<PlaceId, PersonGlance[]>()
+    const apart: PersonGlance[] = []
 
-    for (const p of people) if (p.alive && !travelling.has(p.id)) at.set(p.place, [...(at.get(p.place) ?? []), p])
+    for (const p of people) {
+      if (travelling.has(p.id) ? stageOf(p.age).id !== 'baby' : p.alive && near && isOut(p)) apart.push(p)
+      else if (p.alive && !travelling.has(p.id)) groups.set(p.place, [...(groups.get(p.place) ?? []), p])
+    }
 
-    return at
-  }, [people, travelling])
+    return { groups, apart }
+  }, [people, travelling, near])
+
+  /** Whoever spoke last at each place. */
+  const speaking = useMemo(() => {
+    const last = new Map<PlaceId, PersonGlance>()
+
+    if (bubbles)
+      for (const p of people)
+        if (p.bubble && !travelling.has(p.id) && p.bubble.at > (last.get(p.place)?.bubble?.at ?? -Infinity)) last.set(p.place, p)
+
+    return new Set([...last.values()].map((p) => p.id))
+  }, [people, travelling, bubbles])
 
   const holder = marked && life.holderOf(marked)
-  const night = darkness(time)
-  const pin = Math.min(1.15, Math.max(0.8, v.zoom * 1.1))
+  const keep = <K,>(all: Map<K, HTMLElement>, key: K) => (el: HTMLElement | null) => {
+    if (!el) return
+
+    all.set(key, el)
+
+    return () => void all.delete(key)
+  }
+  const press = (act: (eye: City['eye']) => void) => () => {
+    letGo()
+    if (city.current) act(city.current.eye)
+  }
 
   return (
-    <div
-      ref={box}
-      className="map"
-      onPointerDown={(e) => {
-        moved.current = false
-        hands.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
-      }}
-      onPointerMove={move}
-      onPointerUp={lift}
-      onPointerCancel={lift}
-      onPointerLeave={lift}
-      onClickCapture={(e) => moved.current && (e.stopPropagation(), e.preventDefault())}
-    >
-      <div
-        className="land"
-        style={{ width: CITY_WIDTH, height: CITY_HEIGHT, transform: `translate(${v.x}px,${v.y}px) scale(${v.zoom})` }}
-      >
-        <img src="/art/saltmere-day.webp" alt="Saltmere, a harbour city, seen from above" draggable={false} />
-        {sharp && <img src="/art/saltmere-day-large.webp" alt="" draggable={false} />}
-        <img src="/art/saltmere-night.webp" alt="" draggable={false} style={{ opacity: night }} />
-        {sharp && night > 0 && (
-          <img src="/art/saltmere-night-large.webp" alt="" draggable={false} style={{ opacity: night }} />
-        )}
-      </div>
-      <Streets
-        life={life}
-        people={people}
-        view={v}
-        time={time}
-        night={night}
-        weather={weather}
-        labels={labels}
-      />
+    <div ref={box} className="map" tabIndex={0} role="group" aria-label="Saltmere, a harbour city">
+      <canvas ref={canvas} className={`scene ${state}`} aria-hidden="true" />
+      {state === 'missing' && (
+        <p className="no-scene">This browser can’t show the city in 3D. Everyone’s still on the People page.</p>
+      )}
       <Sky weather={weather} />
-      {[...groups].map(([place, here]) => {
-        const spot = PLACES[place]
-        const columns = here.length > 4 ? 3 : 2
-        const speaking = bubbles
-          ? here.filter((p) => p.bubble).sort((a, b) => b.bubble!.at - a.bubble!.at)[0]
-          : undefined
+      {state === 'ready' &&
+        [...groups].map(([place, here]) => {
+          const columns = Math.min(here.length, here.length > 4 ? 3 : 2)
+          const rows = Math.ceil(here.length / columns)
+          const speaker = here.findIndex((p) => speaking.has(p.id))
 
-        return (
-          <div
-            key={place}
-            className="spot"
-            style={{
-              transform: `translate(${v.x + spot.x * v.zoom}px,${v.y + spot.y * v.zoom}px) scale(${pin})`,
-              zIndex: here.some((p) => p.id === marked) ? 4 : speaking ? 3 : 2,
-            }}
-          >
-            <div className="crowd" style={{ gridTemplateColumns: `repeat(${Math.min(here.length, columns)}, auto)` }}>
-              {here.map((p) => (
-                <button
-                  key={p.id}
-                  type="button"
-                  className={`pin ${p.yours ? 'yours' : ''} ${p.asleep ? 'asleep' : ''} ${p.alone ? 'alone' : ''} ${p.id === chosen ? 'chosen' : ''} ${p.id === marked ? 'found' : ''}`}
-                  onClick={() => onOpen(p.id)}
-                  aria-label={`${p.name}. ${p.doing}`}
-                >
-                  <Face id={p.id} name={p.name} size={40} />
-                  {isWet(weather) && !isCovered(place) && p.wearing.umbrella && (
-                    <Umbrella colour={p.wearing.umbrella.colour} size={62} />
-                  )}
-                  {p.riding && !p.asleep && still() && <VehiclePicture {...p.riding} size={42} />}
-                  <b>{p.name}</b>
-                  {p.low && !p.asleep && <em>!</em>}
-                  {p.asleep && <em className="zz">z</em>}
-                </button>
-              ))}
-            </div>
-            {speaking && (
-              <div
-                className="bubble"
-                key={speaking.bubble!.at}
-                style={{
-                  left: `${((here.indexOf(speaking) % columns) - (Math.min(here.length, columns) - 1) / 2) * 52}px`,
-                }}
-              >
-                <Told text={speaking.bubble!.text} still />
+          return (
+            <div
+              key={place}
+              ref={keep(pins.current, place)}
+              className="spot"
+              style={{ zIndex: here.some((p) => p.id === marked) ? 4 : speaker < 0 ? 2 : 3 }}
+            >
+              <div className="crowd" style={{ gridTemplateColumns: `repeat(${columns}, auto)` }}>
+                {here.map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    className={`pin ${p.yours ? 'yours' : ''} ${p.asleep ? 'asleep' : ''} ${p.id === chosen ? 'chosen' : ''} ${p.id === marked ? 'found' : ''}`}
+                    onClick={() => onOpen(p.id)}
+                    aria-label={`${p.name}. ${p.doing}`}
+                  >
+                    <Face id={p.id} name={p.name} size={40} />
+                    <b>{p.name}</b>
+                    {p.low && !p.asleep && <em>!</em>}
+                    {p.asleep && <em className="zz">z</em>}
+                  </button>
+                ))}
               </div>
-            )}
-          </div>
-        )
-      })}
-      {people
-        .filter((p) => travelling.has(p.id) && stageOf(p.age).id !== 'baby')
-        .map((p) => (
+              {speaker >= 0 && (
+                <Bubble
+                  key={here[speaker]!.bubble!.at}
+                  text={here[speaker]!.bubble!.text}
+                  left={((speaker % columns) - (columns - 1) / 2) * 52}
+                  up={(rows - Math.floor(speaker / columns)) * 64 + 2}
+                />
+              )}
+            </div>
+          )
+        })}
+      {state === 'ready' &&
+        apart.map((p) => (
           <button
             key={p.id}
-            ref={(el) => {
-              if (el) labels.current.set(p.id, el)
-              else labels.current.delete(p.id)
-            }}
+            ref={keep(labels.current, p.id)}
             type="button"
-            className={`walker ${p.yours ? 'yours' : ''} ${p.id === chosen ? 'chosen' : ''} ${p.id === holder ? 'found' : ''}`}
+            className={`walker ${p.yours ? 'yours' : ''} ${p.id === chosen ? 'chosen' : ''} ${p.id === holder ? 'found' : ''} ${speaking.has(p.id) ? 'speaking' : ''}`}
             onClick={() => onOpen(p.id)}
-            aria-label={`${p.name}, on the way to ${PLACES[p.place].name}`}
+            aria-label={travelling.has(p.id) ? `${p.name}, on the way to ${PLACES[p.place].name}` : `${p.name}. ${p.doing}`}
           >
             <Face id={p.id} name={p.name} size={26} />
             <b>{p.name}</b>
+            {p.low && <em>!</em>}
+            {speaking.has(p.id) && <Bubble key={p.bubble!.at} text={p.bubble!.text} />}
           </button>
         ))}
-      <div className="zoom">
-        <button type="button" aria-label="Zoom in" onClick={() => zoomBy(size.w / 2, size.h / 2, 1.35)}>
-          <Icon name="plus" size={18} />
-        </button>
-        <button type="button" aria-label="Zoom out" onClick={() => zoomBy(size.w / 2, size.h / 2, 1 / 1.35)}>
-          <Icon name="minus" size={18} />
-        </button>
-      </div>
+      {state !== 'missing' && (
+        <div className="zoom">
+          <button type="button" aria-label="Zoom in" onClick={press((eye) => eye.zoom(1.5))}>
+            <Icon name="plus" size={18} />
+          </button>
+          <button type="button" aria-label="Zoom out" onClick={press((eye) => eye.zoom(1 / 1.5))}>
+            <Icon name="minus" size={18} />
+          </button>
+          <button type="button" aria-label="Turn left" onClick={press((eye) => eye.swing(-TURN))}>
+            <Icon name="turnl" size={20} />
+          </button>
+          <button type="button" aria-label="Turn right" onClick={press((eye) => eye.swing(TURN))}>
+            <Icon name="turnr" size={20} />
+          </button>
+        </div>
+      )}
     </div>
   )
 }

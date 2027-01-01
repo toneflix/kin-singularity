@@ -1,27 +1,39 @@
 import { COLOURS, LOOKS, stageOf, type Colour, type Look, type Outfit, type Slot } from '@singularity/shared'
 import { hairTint } from '../Portrait.tsx'
-import type { Body, Dressed, Layer } from './Pictures.ts'
+import type { Dressed } from './Doll.ts'
+import type { Body, Layer } from './Figures.ts'
 
 const HEIGHTS: Record<Look['height'], number> = { short: 0.95, average: 1, tall: 1.05 }
 
-/** Turns what someone looks like and wears into the layers they're drawn with on the street. */
+const SKIN: Record<Look['skin'], string> = { fair: '#cb9c85', tan: '#ae8061', brown: '#8e6349', deep: '#674532' }
+const IRIS: Record<Look['iris'], string> = { brown: '#59371e', green: '#598165', blue: '#5981a2' }
+
+/** Turns what someone looks like and wears into what their figure is put together from. */
 export function dressed({ look, age, wearing }: { look: Look; age: number; wearing: Outfit }): Dressed {
   const { id } = stageOf(age)
-  const skin: Layer = { name: `skin-${look.skin}` }
+  const skin = SKIN[look.skin]
+  const bare: Layer[] = [
+    { name: 'skin', colour: skin },
+    { name: 'handL', colour: wearing.hands ? COLOURS[wearing.hands.colour].hex : skin },
+    { name: 'handR', colour: wearing.hands ? COLOURS[wearing.hands.colour].hex : skin },
+    { name: `head-${look.skin}` },
+    { name: 'lash' },
+    { name: 'eyes' },
+    { name: 'iris', colour: IRIS[look.iris] },
+  ]
   const colour = hairTint(look, age)
   const tint = (slot: Slot) => COLOURS[wearing[slot]!.colour].hex
 
   if (id === 'baby') {
     const romper = { name: 'romper', colour: wearing.top ? tint('top') : COLOURS.yellow.hex }
 
-    return { body: 'baby', layers: [skin, romper, { name: 'hair-fuzz', colour }], size: 1 }
+    return { body: 'baby', layers: [...bare, romper, { name: 'hair-fuzz', colour }], size: 1 }
   }
 
   const worn = (slot: Slot): Layer[] => {
     const kind = wearing[slot]?.kind
 
     if (!kind) return []
-    if (kind === 'loafers') return [{ name: 'shoes-trainers', colour: tint(slot) }]
 
     const named = kind === 'apron' || !['top', 'bottom', 'shoes', 'jacket'].includes(slot)
 
@@ -36,7 +48,7 @@ export function dressed({ look, age, wearing }: { look: Look; age: number; weari
     size: grown * HEIGHTS[look.height],
     umbrella: wearing.umbrella && tint('umbrella'),
     layers: [
-      skin,
+      ...bare,
       ...worn('shoes'),
       ...worn('bottom'),
       ...worn('top'),
@@ -46,13 +58,9 @@ export function dressed({ look, age, wearing }: { look: Look; age: number; weari
       ...(look.beard && body === 'strong' ? [{ name: 'beard', colour }] : []),
       ...(look.hair === 'none'
         ? []
-        : [
-            {
-              name: `${wearing.hat && !['short', 'crop'].includes(look.hair) ? 'hathair' : 'hair'}-${look.hair}`,
-              colour,
-            },
-          ]),
+        : [{ name: `hair-${look.hair}`, colour }]),
       ...worn('hat'),
+      ...worn('glasses'),
     ],
   }
 }

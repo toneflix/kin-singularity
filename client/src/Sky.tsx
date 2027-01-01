@@ -1,4 +1,4 @@
-import { isHot, type Sky as SkyKind, type Weather } from '@singularity/shared'
+import type { Sky as SkyKind, Weather } from '@singularity/shared'
 import { useEffect, useRef } from 'react'
 import type { IconName } from './icons.tsx'
 
@@ -86,11 +86,9 @@ function fall(canvas: HTMLCanvasElement, kind: Fall) {
   }
 }
 
-/** The light, rain, snow and wind over the map. */
-export function Sky({ weather }: { weather: Weather }) {
+/** The rain, snow and wind over the map. */
+export function Sky({ weather: { sky } }: { weather: Weather }) {
   const canvas = useRef<HTMLCanvasElement>(null)
-  const { sky } = weather
-  const tint = sky === 'clear' ? (isHot(weather) ? 'hot' : '') : sky === 'windy' ? 'cloudy' : sky
 
   useEffect(() => {
     const kind = FALLS[sky]
@@ -98,14 +96,5 @@ export function Sky({ weather }: { weather: Weather }) {
     return kind && fall(canvas.current!, kind)
   }, [sky])
 
-  return (
-    <div className={`sky ${sky}`} aria-hidden="true">
-      {['hot', 'cloudy', 'rain', 'storm', 'snow'].map((t) => (
-        <i key={t} className={`tint ${t} ${t === tint ? 'on' : ''}`} />
-      ))}
-      {(sky === 'cloudy' || sky === 'windy') && <i className="shade" />}
-      {sky === 'storm' && <i className="flash" />}
-      <canvas ref={canvas} />
-    </div>
-  )
+  return <canvas ref={canvas} className="sky" aria-hidden="true" />
 }

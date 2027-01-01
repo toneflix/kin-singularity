@@ -1,14 +1,12 @@
 import {
-  CITY_HEIGHT,
-  CITY_WIDTH,
   DOORS,
+  OUTSKIRTS,
   PLACES,
   Streets,
   TRACK,
   Walk,
   gap,
   inLane,
-  pictured,
   tramAt,
   type PlaceId,
   type Point,
@@ -18,24 +16,23 @@ import { describe, expect, it } from 'vitest'
 const ids = Object.keys(PLACES) as PlaceId[]
 const onLand = ids.filter((id) => id !== 'sea')
 
-/** The walls of every block but the square, which is open. */
-const walls = [0, 1, 2, 3].flatMap((j) =>
-  [-3, -2, -1, 0, 1, 2]
-    .filter((i) => i || j)
+/** Blocks without ordinary buildings: the square, the railway station, City Hall and the parks. */
+const OPEN = ['0,0', '3,0', '-1,2', '2,1', '-3,2']
+
+const walls = [0, 1, 2, 3, 4, 5].flatMap((j) =>
+  [-4, -3, -2, -1, 0, 1, 2, 3, 4]
+    .filter((i) => !OPEN.includes(`${i},${j}`))
     .map((i) => ({ west: i * 48 - 17.3, east: i * 48 + 17.3, back: -27.1 - j * 36, front: -3 - j * 36 })),
 )
 
 describe('streets', () => {
   const streets = new Streets()
 
-  it('puts every door on the picture', () => {
+  it('puts every door on the front of a building, or out in the open', () => {
     for (const id of ids) {
-      const at = pictured(DOORS[id])
+      const { x, z } = DOORS[id]
 
-      expect(at.x, id).toBeGreaterThan(0)
-      expect(at.x, id).toBeLessThan(CITY_WIDTH)
-      expect(at.y, id).toBeGreaterThan(0)
-      expect(at.y, id).toBeLessThan(CITY_HEIGHT)
+      expect(walls.some((w) => x > w.west && x < w.east && z > w.back && z < w.front), id).toBe(false)
     }
   })
 
@@ -99,7 +96,7 @@ describe('streets', () => {
       const bay = streets.bay(id, 'car', [])
 
       for (const end of [streets.arrive(bay)[0]!, streets.leave(bay).at(-1)!])
-        expect(Math.abs(pictured(end).x - CITY_WIDTH / 2)).toBeGreaterThan(CITY_WIDTH / 2)
+        expect(Math.abs(end.x)).toBeGreaterThan(OUTSKIRTS - 1)
     }
   })
 
@@ -117,11 +114,7 @@ describe('streets', () => {
     for (let i = 0; i < 200; i++) {
       const way = streets.drive()
 
-      for (const end of [way[0]!, way.at(-1)!]) {
-        const { x } = pictured(end)
-
-        expect(x < -60 || x > CITY_WIDTH + 60).toBe(true)
-      }
+      for (const end of [way[0]!, way.at(-1)!]) expect(Math.abs(end.x)).toBeGreaterThan(OUTSKIRTS - 1)
     }
   })
 

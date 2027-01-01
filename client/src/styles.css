@@ -92,25 +92,31 @@ main {
 .map:active {
   cursor: grabbing;
 }
-.land {
-  position: absolute;
-  left: 0;
-  top: 0;
-  transform-origin: 0 0;
+.map:focus-visible {
+  outline: 4px solid var(--acc);
+  outline-offset: -4px;
 }
-.land img {
+.scene {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
-  transition: opacity 2s linear;
+  opacity: 0;
+  transition: opacity 0.8s ease-out;
 }
-.streets {
+.scene.ready {
+  opacity: 1;
+}
+.no-scene {
   position: absolute;
   inset: 0;
-  width: 100%;
-  height: 100%;
-  pointer-events: none;
+  display: grid;
+  place-content: center;
+  margin: 0;
+  padding: 24px;
+  text-align: center;
+  font-size: 18px;
+  color: var(--tx);
 }
 .walker {
   position: absolute;
@@ -156,85 +162,12 @@ main {
   position: absolute;
   inset: 0;
   z-index: 1;
-  overflow: hidden;
-  pointer-events: none;
-}
-.sky canvas {
-  position: absolute;
-  inset: 0;
   width: 100%;
   height: 100%;
-}
-.sky .tint {
-  position: absolute;
-  inset: 0;
-  opacity: 0;
-  transition: opacity 2s linear;
-}
-.sky .tint.on {
-  opacity: 1;
-}
-.tint.hot {
-  background: rgb(255 176 64 / 0.2);
-}
-.tint.cloudy {
-  background: rgb(58 74 104 / 0.16);
-}
-.tint.rain {
-  background: rgb(44 62 96 / 0.34);
-}
-.tint.storm {
-  background: rgb(24 32 62 / 0.52);
-}
-.tint.snow {
-  background: rgb(232 242 255 / 0.36);
-}
-.sky .shade {
-  position: absolute;
-  inset: -20% -60%;
-  background:
-    radial-gradient(closest-side, rgb(20 32 60 / 0.3), transparent) 10% 20% / 34% 46% no-repeat,
-    radial-gradient(closest-side, rgb(20 32 60 / 0.26), transparent) 55% 70% / 40% 50% no-repeat,
-    radial-gradient(closest-side, rgb(20 32 60 / 0.28), transparent) 90% 15% / 30% 42% no-repeat;
-  animation: drift 70s ease-in-out infinite alternate;
-}
-.sky.windy .shade {
-  animation-duration: 24s;
-}
-.sky .flash {
-  position: absolute;
-  inset: 0;
-  background: #dfe6ff;
-  opacity: 0;
-  animation: flash 11s linear infinite;
-}
-@keyframes drift {
-  from {
-    transform: translateX(-22%);
-  }
-  to {
-    transform: translateX(22%);
-  }
-}
-@keyframes flash {
-  0%,
-  90%,
-  100% {
-    opacity: 0;
-  }
-  93% {
-    opacity: 0.38;
-  }
+  pointer-events: none;
 }
 .umbrella {
   display: block;
-}
-.pin .umbrella {
-  position: absolute;
-  top: -27px;
-  left: 50%;
-  transform: translateX(-50%) rotate(-5deg);
-  pointer-events: none;
 }
 .umbrella-note {
   display: flex;
@@ -281,9 +214,9 @@ main {
   position: absolute;
   left: 0;
   top: 0;
-  transform: translate(-50%, -50%);
+  transform: translate(-50%, -100%);
   display: grid;
-  gap: 14px 4px;
+  gap: 20px 4px;
   width: max-content;
 }
 .pin {
@@ -309,6 +242,7 @@ main {
   border-color: #fff;
 }
 .spot .found,
+.walker.speaking,
 .walker.found {
   z-index: 3;
 }
@@ -336,7 +270,8 @@ main {
   font-weight: 900;
   white-space: nowrap;
 }
-.pin em {
+.pin em,
+.walker em {
   position: absolute;
   right: -5px;
   top: -7px;
@@ -354,9 +289,14 @@ main {
   background: var(--panel2);
   color: var(--ink);
 }
+.walker em {
+  right: auto;
+  left: 8px;
+  top: -42px;
+}
 .bubble {
   position: absolute;
-  bottom: 62px;
+  bottom: 44px;
   transform: translateX(-50%);
   width: max-content;
   max-width: 210px;
@@ -393,7 +333,7 @@ main {
 .zoom {
   position: absolute;
   right: 14px;
-  top: calc(50% - 60px);
+  top: calc(50% - 104px);
   display: grid;
   background: var(--panel);
   border: 3px solid var(--line);

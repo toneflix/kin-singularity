@@ -19,7 +19,8 @@ import {
 } from '@singularity/shared'
 import { dressed, stranger } from './dress.ts'
 import { Boarding, Hailing, Mover, Parked, type Stage } from './movers.ts'
-import type { Act, Dressed } from './Pictures.ts'
+import type { Dressed } from './Doll.ts'
+import type { Act } from './Figures.ts'
 
 /** The longest anyone takes to cross the city, in seconds. */
 const LONGEST = 60
@@ -217,8 +218,8 @@ export class StreetLife {
 
     const busy = this.business(time, weather)
 
-    this.fill(this.passersBy, Math.round(26 * busy), () => this.passerBy())
-    this.fill(this.traffic, Math.round(13 * busy), () => this.driver())
+    this.fill(this.passersBy, Math.round(44 * busy), () => this.passerBy())
+    this.fill(this.traffic, Math.round(18 * busy), () => this.driver())
     this.started = true
     for (const mover of [...this.passersBy, ...this.traffic, ...this.taxis]) this.advance(mover, seconds)
 
@@ -389,7 +390,7 @@ export class StreetLife {
     const parked = new Parked(end, vehicle, false)
     const legs: Leg[] = []
 
-    start.small = parked.small = rider.body === 'child'
+    start.owner = parked.owner = rider
 
     if (from !== 'sea') {
       legs.push(this.onFoot(this.toward(DOORS[from], start), who, { vanishes: false }))
@@ -508,8 +509,8 @@ export class StreetLife {
 
     const parked = new Parked(this.streets.bay(p.place, parksAs(vehicle), this.taken()), vehicle, false)
 
-    parked.small = stageOf(p.age).id === 'child'
-    if (p.place === 'sea') parked.who = dressed(p)
+    parked.owner = dressed(p)
+    if (p.place === 'sea') parked.who = parked.owner
 
     this.parked.set(key, parked)
   }
@@ -557,7 +558,7 @@ export class StreetLife {
     ...who,
     layers: [
       ...who.layers,
-      { name: 'bundle', colour: dressed(baby).layers[1]!.colour },
+      { name: 'bundle', colour: dressed(baby).layers.find((l) => l.name === 'romper')!.colour },
       { name: `bundle-${baby.look.skin}` },
     ],
   })
