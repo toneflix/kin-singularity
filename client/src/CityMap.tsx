@@ -13,6 +13,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Face } from './bits.tsx'
 import { Icon } from './icons.tsx'
 import { Sky } from './Sky.tsx'
+import { VehiclePicture } from './Vehicles.tsx'
 import { Umbrella } from './Umbrella.tsx'
 
 interface View {
@@ -186,6 +187,7 @@ export function CityMap({
                   {isWet(weather) && !isCovered(place) && p.wearing.umbrella && (
                     <Umbrella colour={p.wearing.umbrella.colour} size={62} />
                   )}
+                  {p.riding && <VehiclePicture {...p.riding} size={42} />}
                   <b>{p.name}</b>
                   {p.low && !p.asleep && <em>!</em>}
                   {p.asleep && <em className="zz">z</em>}

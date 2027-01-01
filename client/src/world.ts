@@ -7,6 +7,7 @@ import type {
   PersonDetail,
   PersonGlance,
   StoryEvent,
+  VehicleView,
 } from '@singularity/shared'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { socketAddress } from './settings.ts'
@@ -22,6 +23,7 @@ export interface World {
   events: StoryEvent[]
   person: PersonDetail | null
   homes: HomeView[] | null
+  vehicles: VehicleView[] | null
   /** The character who has just been created. */
   born: string | null
   /** The ways this handler can sign in, once they've asked. */
@@ -40,6 +42,7 @@ const EMPTY: World = {
   events: [],
   person: null,
   homes: null,
+  vehicles: null,
   born: null,
   methods: null,
   beginning: false,
@@ -130,6 +133,8 @@ export function useWorld(server: string, token: string) {
             return setWorld((w) => (m.person.id === opened.current ? { ...w, person: m.person } : w))
           case 'homes':
             return setWorld((w) => ({ ...w, homes: m.homes }))
+          case 'vehicles':
+            return setWorld((w) => ({ ...w, vehicles: m.vehicles }))
           case 'older':
             return setWorld((w) => {
               const first = w.events[0]?.id ?? Infinity
