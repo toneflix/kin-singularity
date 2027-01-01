@@ -49,6 +49,7 @@ const PRIVATE = {
   knows: [],
   whispersLeft: 0,
   wardrobe: [],
+  belongings: [],
   trust: null,
 } satisfies Partial<PersonDetail>
 
@@ -199,6 +200,7 @@ export class Views {
       whispersLeft: p.whispers.day === realDay(this.ai.now()) ? WHISPERS_PER_DAY - p.whispers.used : WHISPERS_PER_DAY,
       skills: p.skills ?? [],
       wardrobe: p.wardrobe ?? [],
+      belongings: this.game.simulation.homes.things.view(p),
       spirits: this.game.simulation.spirits.view(p),
       standing: this.game.simulation.standing.view(p),
       trust: p.trust ? { amount: this.city.balance(trustOf(p.id)), found: p.trust.found } : null,

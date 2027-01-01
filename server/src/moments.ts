@@ -8,6 +8,7 @@ import {
   garmentOf,
   hourOf,
   pieceName,
+  thingName,
   type Piece,
   type PlaceId,
 } from '@singularity/shared'
@@ -16,6 +17,7 @@ import { Aims } from './aims.ts'
 import { Dilemmas } from './dilemmas.ts'
 import { Garage, type Ride } from './garage.ts'
 import { Housing, type Deal } from './housing.ts'
+import { Furnishing, type Errand } from './furnishing.ts'
 import { JOBS } from './jobs.ts'
 import { Secrets } from './secrets.ts'
 
@@ -78,6 +80,8 @@ export type Act =
   | { do: 'beg' }
   | { do: 'childrens_home' }
   | { do: 'housing'; deal: Deal }
+  | { do: 'furnish'; errand: Errand }
+  | { do: 'give_thing'; to: string; thing: number }
   | { do: 'ride'; ride: Ride }
   | { do: 'carry_on' }
 
@@ -296,6 +300,7 @@ export class Decisions {
   readonly secrets: Secrets
   readonly aims: Aims
   readonly housing: Housing
+  readonly furnishing: Furnishing
   readonly garage: Garage
   readonly dilemmas: Dilemmas
 
@@ -305,6 +310,7 @@ export class Decisions {
     this.secrets = new Secrets(city, simulation)
     this.aims = new Aims(city)
     this.housing = new Housing(city, simulation.homes, this.aims)
+    this.furnishing = new Furnishing(city, simulation)
     this.garage = new Garage({ city, simulation, aims: this.aims })
     this.dilemmas = new Dilemmas({ city, simulation, secrets: this.secrets })
   }
@@ -616,6 +622,15 @@ export class Decisions {
           t.kind * 2.6 + c / 50 - 1.2 + (this.city.isAdult(o) ? 0 : 0.6),
         )
 
+      const present = !p.alone && c >= 30 ? this.furnishing.present(p, o) : null
+
+      if (present)
+        add(
+          { do: 'give_thing', to: o.id, thing: present.id },
+          `Give ${o.name} your ${thingName(present)}`,
+          t.kind * 1.8 + c / 60 - 1.9 + (this.city.isAdult(o) ? 0 : 0.5),
+        )
+
       const about = this.simulation.wardrobe.remark(p, o)
 
       if (about) {
@@ -742,6 +757,13 @@ export class Decisions {
 
     if (adult && !busy && !hungry && hour >= 9 && hour < 18)
       this.housing.options(p, (deal, label, pull) => add({ do: 'housing', deal }, label, pull))
+
+    if (!busy && !p.alone) {
+      const errand = (e: Errand, label: string, pull: number) => add({ do: 'furnish', errand: e }, label, pull)
+
+      this.furnishing.options(p, errand)
+      if (adult && !hungry && !p.overdueRent && hour >= 9 && hour < 18) this.furnishing.shopping(p, errand)
+    }
 
     if (!p.alone && !busy && !hungry && hour >= 9 && hour < 18)
       this.garage.options(p, (ride, label, pull) => add({ do: 'ride', ride }, label, pull))
@@ -883,6 +905,10 @@ export class Decisions {
         return this.say(['I’ll take it. Don’t wrap it, I’m wearing it.', 'I’ve earned this.', 'It was looking at me.'])
       case 'give_clothes':
         return this.say(['Here. Don’t argue, just put it on.', 'You need this more than I do.', 'Take it. I’ve got another.'])
+      case 'furnish':
+        return this.say(this.furnishing.lines(act.errand))
+      case 'give_thing':
+        return this.say(['I want you to have this.', 'It looks better at yours. Trust me.', 'Take it. I keep thinking of you when I look at it.'])
       case 'housing':
         return this.say(this.housing.lines(act.deal))
       case 'ride':
@@ -954,6 +980,10 @@ export class Decisions {
 
         return this.secrets[act.do](p, other!, s, words)
       }
+      case 'furnish':
+        return this.furnishing.settle(p, act.errand, words)
+      case 'give_thing':
+        return this.furnishing.give(p, other!, act.thing, words)
       case 'housing':
         return this.housing.settle(p, act.deal, words)
       case 'ride':

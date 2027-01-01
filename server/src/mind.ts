@@ -326,6 +326,7 @@ export class Mind {
       `You're wearing ${this.wardrobe.describe(p) || 'the same thing as always'}.${notices ? ' You notice what people wear.' : ''}`,
       this.standing.ofYou(p),
       this.homes.describe(p),
+      this.homes.things.describe(p),
       this.vehicles.describe(p),
       `It's ${weekday(this.w.time)}, ${clockText(this.w.time)}. You're at ${PLACES[p.place].name}: ${p.doing.text.toLowerCase()}.`,
       this.sky(p),

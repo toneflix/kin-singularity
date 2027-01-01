@@ -1476,6 +1476,120 @@ input::placeholder {
     transition: none !important;
   }
 }
+
+.inside {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.rooms {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.rooms button {
+  min-height: 44px;
+  padding: 6px 14px;
+  border-radius: 14px;
+  border: 3px solid var(--line);
+  background: var(--panel);
+  color: var(--ink);
+  font-weight: 800;
+}
+.rooms [aria-selected='true'] {
+  background: var(--pri);
+  color: var(--on);
+}
+.room {
+  position: relative;
+  border-radius: 18px;
+  border: 3px solid var(--line);
+  background: linear-gradient(var(--s1), var(--s2));
+  overflow: hidden;
+}
+.room.night {
+  background: linear-gradient(#1c2f5e, #0f1b3d);
+}
+.room > div {
+  position: absolute;
+  inset: 0;
+}
+.lights-out {
+  filter: brightness(0.72) saturate(0.9);
+}
+.sprite {
+  position: absolute;
+  display: block;
+  pointer-events: none;
+}
+.sprite > * {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.sprite > i {
+  background-image: var(--art);
+  background-size: 100% 100%;
+  background-blend-mode: multiply;
+  mask: var(--art) 0 0 / 100% 100%;
+}
+.glow {
+  position: absolute;
+  width: 62%;
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgb(255 170 90 / 0.42), transparent);
+  mix-blend-mode: color-dodge;
+  pointer-events: none;
+}
+.thing {
+  position: absolute;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+.sprite.chosen {
+  filter: brightness(1.15) drop-shadow(0 0 2px #fff) drop-shadow(0 0 2px #fff);
+}
+.thing:focus-visible {
+  background: rgb(255 255 255 / 0.22);
+}
+.in {
+  position: absolute;
+  translate: -50% -100%;
+  pointer-events: none;
+}
+.in .face {
+  border: 3px solid #fff;
+  border-radius: 50%;
+}
+.tag {
+  position: absolute;
+  translate: -50% -100%;
+  width: max-content;
+  max-width: 180px;
+  padding: 6px 12px;
+  border-radius: 14px;
+  border: 3px solid var(--line);
+  background: #fff;
+  color: #15112b;
+  font-size: 13px;
+  text-align: center;
+  pointer-events: none;
+}
+.tag b {
+  display: block;
+}
+.packed {
+  display: flex;
+  gap: 10px;
+}
+.packed strong {
+  display: block;
+}
 .unseen {
   opacity: 0.7;
 }

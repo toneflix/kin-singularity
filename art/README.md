@@ -10,7 +10,12 @@ The pictures in `client/public/art` are rendered for this game in Blender, in th
   - `top-`, `jacket-`, `scarf`, `cap` and the rest: clothes, also plain grey, with gaps where skin is in front.
   - `jacket-raincoat` has its hood down. Umbrellas are drawn by `client/src/Umbrella.tsx`, and gloves only show from head to toe.
   - `<build>-…`: the same for a grown-up from head to toe, 285 by 460. `<build>-skin-` and `<build>-arms-` are what the clothes go over. `bodyhair-`, `bodyhathair-`, `bodycap` and `bodyglasses` fit every build.
+- `home/`: empty rooms and furniture, seen from above at an angle, 150 pixels to a metre. `client/src/Inside.tsx` puts them together:
+  - `room-<kind>`: an empty room with its door, window and kitchen units.
+  - `<thing>-<turn>`: a piece of furniture from each side. 0 has its back to the back wall, and each turn after that is a quarter turn.
+  - `…-tint`: the parts that take a colour, in plain grey.
+  - `client/src/sprites.ts` says how big each picture is and where it touches the floor. Rendering makes it, so don't edit it by hand.
 - `vehicles/<model>-<colour>.webp`: every bicycle, car and boat, 240 by 208. Models and colours are listed in `shared/src/vehicles.ts`.
 - `saltmere-day.webp` and `saltmere-night.webp`: the city, 1800 by 1125. Places on it are listed in `shared/src/places.ts`, so if the picture changes, those positions need to change too. The beach is between the last two piers.
 
-What people can wear is listed in `shared/src/clothes.ts`. A new garment needs a picture for every face and every build, and a test checks they're all there.
+What people can own and the size of each room are listed in `shared/src/belongings.ts`. What people can wear is listed in `shared/src/clothes.ts`. A new garment needs a picture for every face and every build, and a test checks they're all there.

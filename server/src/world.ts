@@ -18,6 +18,7 @@ import type {
   SpiritsId,
   StandingId,
   StoryEvent,
+  Thing,
   TieAs,
   Tribe,
   Vehicle,
@@ -165,6 +166,10 @@ export interface Person {
   /** The home they live in, by id. Empty for a shared room, the children's home or nowhere. */
   address?: string | null
   movedAt?: number
+  /** They've had the few things everyone starts out with. */
+  furnished?: boolean
+  lastFurnished?: number
+  lastRearranged?: number
   /** What they came in, or null when they walked. */
   riding?: Riding | null
   job: JobId | null
@@ -268,6 +273,7 @@ export interface World {
   supply: number
   debts: Debt[]
   homes?: Home[]
+  things?: Thing[]
   vehicles?: Vehicle[]
   asks?: Ask[]
   secrets?: Secret[]

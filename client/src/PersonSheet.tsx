@@ -18,6 +18,7 @@ import { useState, type FormEvent } from 'react'
 import { AskForm } from './Asks.tsx'
 import { Button, Face, NEEDS, Need, daysAgo, number } from './bits.tsx'
 import { Icon } from './icons.tsx'
+import { Inside } from './Inside.tsx'
 import { VehiclePicture } from './Vehicles.tsx'
 import { Figure } from './Portrait.tsx'
 import { capital, realTime } from './create/words.ts'
@@ -111,7 +112,7 @@ export function PersonBody({
         ))}
       </div>
       {theirs && <AskForm key={p.id} p={p} mine={mine} asks={asks} send={send} onAsks={onAsks} />}
-      {shown === 'life' && <Life p={p} send={send} star={star} onStar={onStar} funds={funds} slots={slots} />}
+      {shown === 'life' && <Life p={p} send={send} now={now} star={star} onStar={onStar} funds={funds} slots={slots} />}
       {shown === 'mind' && <Mind key={p.id} p={p} now={now} send={send} />}
       {shown === 'people' && <Bonds p={p} onOpen={onOpen} />}
       {shown === 'memories' && (
@@ -153,6 +154,7 @@ function Alone({ p, now, speed }: { p: PersonDetail; now: number; speed: number 
 
 function Life({
   p,
+  now,
   send,
   star,
   onStar,
@@ -160,6 +162,7 @@ function Life({
   slots,
 }: {
   p: PersonDetail
+  now: number
   send: (m: FromClient) => void
   star: boolean
   onStar: () => void
@@ -226,6 +229,7 @@ function Life({
         </p>
       )}
       {p.alive && <Living p={p} />}
+      {p.yours && p.alive && <Inside p={p} now={now} />}
       {p.alive && p.vehicles.length > 0 && <Wheels p={p} />}
       {p.standing && <Standing standing={p.standing} />}
       {p.age >= 3 && <Clothes p={p} />}

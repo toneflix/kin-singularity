@@ -326,6 +326,7 @@ export class Arrivals {
   private settle(p: Person, guardian: Person | null) {
     const baby = this.city.ageOf(p) < 3
     const { name } = p
+    const { homes } = this.simulation
 
     if (guardian) {
       this.simulation.start(p, 'idle', 'Getting used to a new home', guardian.home, 60)
@@ -349,7 +350,7 @@ export class Arrivals {
     } else {
       const young = !this.city.isAdult(p)
 
-      if (!young) this.simulation.homes.settleIn(p)
+      if (!young) homes.settleIn(p)
       else if (this.city.ageOf(p) < 13) p.home = 'station'
       this.simulation.start(p, 'idle', 'Looking around with a bag in one hand', 'station', 60)
       this.city.remember(p, 'I got off the train in Saltmere. I can’t remember anywhere before it.', 8)
@@ -364,6 +365,7 @@ export class Arrivals {
       )
     }
 
+    homes.things.settle(p)
     p.nextMoment = this.city.state.time + 60
   }
 }

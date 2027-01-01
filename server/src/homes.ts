@@ -3,12 +3,15 @@ import {
   HOMES,
   PLACES,
   SHARED_ROOM,
+  thingName,
   type Home,
   type HomeModelId,
   type HomeView,
   type LivingView,
   type PlaceId,
 } from '@singularity/shared'
+
+import { Belongings } from './belongings.ts'
 
 import { Deeds } from './property.ts'
 
@@ -82,10 +85,12 @@ export class Homes {
   private readonly city: City
   private readonly spirits: Spirits
   readonly deeds: Deeds<Home>
+  readonly things: Belongings
 
   constructor(city: City, spirits = new Spirits(city)) {
     this.city = city
     this.spirits = spirits
+    this.things = new Belongings(city)
     this.deeds = new Deeds(
       city,
       () => this.all(),
@@ -178,7 +183,7 @@ export class Homes {
   pride(p: Person) {
     const h = this.of(p)
 
-    return !h ? -4 : h.owner === p.id ? 4 : 0
+    return !h ? -4 : (h.owner === p.id ? 4 : 0) + Math.round(this.things.cosy(p) * 2)
   }
 
   /** What someone pays a week, and 0 when somebody else pays for them. */
@@ -238,6 +243,7 @@ export class Homes {
     const h = this.of(p)
 
     p.address = null
+    this.things.pack(p)
 
     if (!h || h.user !== p.id) return
 
@@ -248,8 +254,11 @@ export class Homes {
   }
 
   private place(p: Person, place: PlaceId, address: string | null) {
+    if (p.address !== address) this.things.pack(p)
+
     p.home = place
     p.address = address
+    this.things.unpack(p)
   }
 
   /** What's still owed when someone hands back the keys becomes an ordinary debt. The city lets it go. */
@@ -309,6 +318,7 @@ export class Homes {
   /** Passes on what someone owned, and gives up where they lived. */
   died(p: Person, heir: Person | null) {
     this.leave(p)
+    this.inherit(p, heir)
 
     const left = this.deeds.bequeath(p.id, heir?.id ?? null)
 
@@ -329,6 +339,22 @@ export class Homes {
       `${heir.name} inherits ${what}`,
       `${p.name} wanted ${heir.name} to have it.`,
       4,
+    )
+  }
+
+  private inherit(p: Person, heir: Person | null) {
+    const best = this.things.bequeath(p, heir)[0]
+
+    if (!heir || !best) return
+
+    const name = thingName(best)
+
+    this.city.remember(
+      heir,
+      `${p.name}’s ${name} is mine now.`,
+      7,
+      [p.id],
+      'You can miss someone every time you walk past a piece of furniture.',
     )
   }
 
@@ -476,6 +502,11 @@ export class Homes {
         ? this.residents(h)
             .filter((o) => o !== p)
             .map((o) => o.name)
+        : [],
+      inside: h
+        ? this.residents(h)
+            .filter((o) => o.place === o.home)
+            .map((o) => ({ id: o.id, name: o.name, asleep: o.doing.what === 'sleep' }))
         : [],
       lets: this.deeds
         .ownedBy(p.id)

@@ -84,7 +84,7 @@ const RAINPROOF = 0.8
 const COMFORTABLE = 300
 
 /** A number from -1 to 1 that's always the same for the same words. */
-function quirk(words: string) {
+export function quirk(words: string) {
   let h = 2166136261
 
   for (const c of words) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0
