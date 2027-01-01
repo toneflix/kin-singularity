@@ -49,6 +49,7 @@ npx tsx server/src/week.ts 30 --all --seed=7   # 30 days, every event, a differe
 - **There’s a beach.** People swim, surf, play volleyball, build sandcastles, sit round the bonfire or just watch the waves. Some go alone, and some ask a friend along. Rain keeps most of them away, and a storm clears the sand.
 - **People can feel low for days,** after a loss, a fight or a run of bad luck. It hardly lifts by itself. Company and a bit of fun are what help, and friends can tell when someone hasn’t been themselves.
 - **You can bring someone new into the world.** Choose their age, family and friends, tribe, looks, start and one of eight ready-made personalities, then rewrite whatever you like. Build decides what their body can do.
+- **Handlers ask each other first.** To make your character a friend or relative of somebody else’s, you ask, and their handler has a week to say yes or no. Until then nothing happens. A child who’d live with another handler’s character isn’t born until the answer is yes. Romance between people who already live here can’t be asked for.
 - **Under-18s can start with nobody.** A baby dies after three of their days unless someone stops. A child has to beg, steal or find help. A teenager can work after school and rent a shared room.
 - **A baby can have a hidden trust fund.** Whoever takes them in may find out about it. It opens when they turn 18.
 - **Everyone has a wardrobe.** You pick what someone arrives in. After that they get dressed from what they own, suit it to work or someone special, and buy new things with their own money.
@@ -68,4 +69,4 @@ npm run build
 
 ## Not here yet
 
-Asking another handler to agree to a family tie, 3D, empty lots to build on, vehicles, wells and mines, the other two cities, and anything to do with real money.
+3D, empty lots to build on, vehicles, wells and mines, the other two cities, and anything to do with real money.
