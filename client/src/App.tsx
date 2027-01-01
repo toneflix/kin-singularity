@@ -389,7 +389,7 @@ function BrewingList({
     <ul className="list">
       {list.map((b) => (
         <li key={b.id}>
-          <span className="faces">
+          <span className="duo">
             {b.who.slice(0, 2).map((id) => (
               <button
                 key={id}

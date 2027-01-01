@@ -815,12 +815,12 @@ input::placeholder {
   margin: 5px 0 3px;
   font-size: 14px;
 }
-.faces {
+.duo {
   display: flex;
   flex: none;
   width: 72px;
 }
-.faces button + button {
+.duo button + button {
   margin-left: -16px;
 }
 .secret h3,
