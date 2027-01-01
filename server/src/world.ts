@@ -17,6 +17,7 @@ import type {
   SpiritsId,
   StandingId,
   StoryEvent,
+  Thing,
   Tribe,
 } from '@singularity/shared'
 
@@ -157,6 +158,10 @@ export interface Person {
   /** The home they live in, by id. Empty for a shared room, the children's home or nowhere. */
   address?: string | null
   movedAt?: number
+  /** They've had the few things everyone starts out with. */
+  furnished?: boolean
+  lastFurnished?: number
+  lastRearranged?: number
   job: JobId | null
   guardian: string | null
   place: PlaceId
@@ -237,6 +242,7 @@ export interface World {
   supply: number
   debts: Debt[]
   homes?: Home[]
+  things?: Thing[]
   secrets?: Secret[]
   /** The surprises that have happened lately, newest last. */
   surprises?: string[]

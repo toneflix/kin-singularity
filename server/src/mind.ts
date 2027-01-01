@@ -315,6 +315,7 @@ export class Mind {
       `You're wearing ${this.wardrobe.describe(p) || 'the same thing as always'}.${notices ? ' You notice what people wear.' : ''}`,
       this.standing.ofYou(p),
       this.homes.describe(p),
+      this.homes.things.describe(p),
       `It's ${weekday(this.w.time)}, ${clockText(this.w.time)}. You're at ${PLACES[p.place].name}: ${p.doing.text.toLowerCase()}.`,
       this.sky(p),
       `You feel ${level(n.food, ['starving', 'a bit hungry', 'fed'])}, ${level(n.rest, ['exhausted', 'tired', 'rested'])}, ${level(n.company, ['lonely', 'a little alone', 'good about people'])}, ${level(n.calm, ['overwhelmed', 'uneasy', 'calm'])}.`,

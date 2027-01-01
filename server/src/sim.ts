@@ -114,6 +114,7 @@ export class Simulation {
     this.beach = new Beach({ city, simulation: this })
 
     for (const p of city.living()) this.wardrobe.settle(p)
+    for (const p of city.living()) this.homes.things.settle(p)
     for (const p of city.living()) this.standing.start(p)
   }
 
@@ -153,7 +154,7 @@ export class Simulation {
     const h = 1 / 6
 
     n.food = clamp(n.food - (asleep ? 1.6 : 3.4) * this.body(p).appetite * h, 0, 100)
-    n.rest = clamp(n.rest + (asleep ? 10 : p.doing.what === 'rest' ? 4 : p.doing.what === 'work' ? -7 : -5) * h, 0, 100)
+    n.rest = clamp(n.rest + this.restChange(p) * h, 0, 100)
 
     const company =
       !asleep &&
@@ -161,7 +162,7 @@ export class Simulation {
         .living()
         .some((o) => o !== p && o.place === p.place && awake(o) && (p.relationships[o.id]?.closeness ?? 0) > 20)
 
-    n.company = clamp(n.company + (company ? 2.2 : asleep ? -0.8 : -2.4) * h, 0, 100)
+    n.company = clamp(n.company + (company ? 2.2 : asleep ? -0.8 : this.voices(p) ? -1.2 : -2.4) * h, 0, 100)
 
     n.calm = clamp(n.calm + this.calmChange(p) * h, 0, 100)
     this.spirits.live(p, h)
@@ -192,9 +193,32 @@ export class Simulation {
     return abilities(p.look ?? { build: 'average', height: 'average' }, this.city.ageOf(p))
   }
 
+  /** How much more or less rested an hour like this one makes someone. */
+  private restChange(p: Person) {
+    const { bed, seat } = this.homes.things.comfort(p)
+
+    switch (p.doing.what) {
+      case 'sleep':
+        return bed ? 10 : 7.5
+      case 'rest':
+        return p.place === p.home && seat ? 5 : 4
+      case 'work':
+        return -7
+      default:
+        return -5
+    }
+  }
+
+  /** Whether someone has the radio or something like it for company at home. */
+  private voices(p: Person) {
+    return (
+      p.place === p.home && ['idle', 'rest'].includes(p.doing.what) && this.homes.things.comfort(p).voices
+    )
+  }
+
   /** How much calmer or more anxious an hour like this one makes someone. */
   private calmChange(p: Person) {
-    if (p.doing.what === 'sleep') return 0.6 + this.homes.comfortOf(p) * 0.2
+    if (p.doing.what === 'sleep') return 0.6 + this.homes.comfortOf(p) * 0.2 + this.homes.things.comfort(p).cosy * 0.3
 
     if (p.doing.what === 'play' && p.needs.food >= 20) return this.beach.calm(p)
 
@@ -202,7 +226,7 @@ export class Simulation {
 
     if (broke || p.overdueRent) return -2.5
     if (p.needs.food < 20) return -4
-    if (p.doing.what === 'idle') return 3
+    if (p.doing.what === 'idle') return 3 + (p.place === p.home ? this.homes.things.comfort(p).cosy * 1.5 : 0)
 
     return p.needs.company < 25 ? -2 : -1.4
   }
@@ -369,7 +393,7 @@ export class Simulation {
     const adult = this.city.isAdult(p)
     const home = {
       place: p.home,
-      text: p.needs.rest < 40 ? 'Putting their feet up at home' : 'Pottering about at home',
+      text: p.needs.rest < 40 ? 'Putting their feet up at home' : (this.homes.things.pastime(p) ?? 'Pottering about at home'),
       pull: () => 1.6 + (100 - p.needs.rest) / 30,
     }
 
@@ -738,6 +762,7 @@ export class Simulation {
     this.w.accounts[bankOf(p.id)] = 0
     this.w.accounts[cashOf(p.id)] = 0
     this.homes.settleIn(p)
+    this.homes.things.settle(p)
     p.place = p.home
     this.city.transfer('city', bankOf(p.id), 100, 'help settling in')
     this.city.tell(

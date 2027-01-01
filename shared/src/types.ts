@@ -1,4 +1,5 @@
 import type { PlaceId } from './places.ts'
+import type { ThingView } from './belongings.ts'
 import type { Outfit, Owned } from './clothes.ts'
 import type { Look, Skill } from './creation.ts'
 import type { HomeModelId } from './property.ts'
@@ -97,6 +98,8 @@ export interface LivingView {
   overdue: number
   owner: boolean
   with: string[]
+  /** Who’s in at the moment. */
+  inside: { id: string; name: string; asleep: boolean }[]
   /** What they own and rent out, or could. */
   lets: { id: string; name: string; rent: number; tenant: string | null }[]
 }
@@ -150,6 +153,8 @@ export interface PersonDetail extends PersonGlance {
   whispersLeft: number
   skills: Skill[]
   wardrobe: Owned[]
+  /** Everything in their home, and what they have packed away. */
+  belongings: ThingView[]
   /** How they’ve been feeling lately. Babies don’t have one. */
   spirits: SpiritsId | null
   /** What the town makes of them. Children aren't judged. */
