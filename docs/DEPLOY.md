@@ -109,8 +109,11 @@ Each one is optional, and its button only shows up once both its variables are s
 **Kweela**
 
 1. In Kweela, open **Settings**, **Developers** and create an app. You need a confirmed email and two-factor authentication, and the Kweela team may have to approve it.
-2. Add the redirect URI `https://your-server.up.railway.app/auth/kweela/callback`. It only asks for `profile:read`.
+2. Add the redirect URI `https://your-server.up.railway.app/auth/kweela/callback`. Ask for the scopes `profile:read` and `email:read`.
 3. On Railway, add `KWEELA_CLIENT_ID` and `KWEELA_CLIENT_SECRET`.
+4. Kweela has to approve `email:read` for your app. Until it does, set `KWEELA_ASK_EMAIL` to `false`. People can still sign in, but we can’t tell that they already have an account with the same email address.
+
+Someone who signs in with Google or Kweela gets into the account that already has their confirmed email address, if there is one. They can also connect or remove either one in Settings.
 
 If you give the server your own domain, set `PUBLIC_URL` to it and change both redirect URIs to match.
 
@@ -129,6 +132,7 @@ If you give the server your own domain, set `PUBLIC_URL` to it and change both r
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | none | Signing in with Google. |
 | `KWEELA_CLIENT_ID`, `KWEELA_CLIENT_SECRET` | none | Signing in with Kweela. |
 | `KWEELA_API_URL` | `https://staging.kweela.com` | The address in Kweela’s own guide. Change it if theirs does. |
+| `KWEELA_ASK_EMAIL` | `true` | Whether to ask Kweela for people’s email addresses. |
 | `PUBLIC_URL` | your Railway address | Where Google and Kweela send people back to. |
 | `HANDLER_CHARACTER_LIMIT` | `3` | How many living characters one handler can watch over at once. |
 | `AI_FULL_PROVIDER`, `AI_FULL_MODEL` | Cloudflare's free model | Characters. |
