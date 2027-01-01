@@ -50,6 +50,7 @@ export function PeoplePage({
   onAsks,
   requests,
   onFellows,
+  onLeaders,
 }: {
   listing: Listing | null
   latest: number
@@ -62,6 +63,7 @@ export function PeoplePage({
   /** How many watch requests need an answer. */
   requests: number
   onFellows: () => void
+  onLeaders: () => void
 }) {
   const [group, setGroup] = useState<PeopleGroup>('watched')
   const finder = useFinder({ listing, latest, send, group })
@@ -77,6 +79,9 @@ export function PeoplePage({
       <Button icon="eye" className="wide" onClick={onFellows}>
         {FELLOW_WORDS.many}
         {requests > 0 && ` (${requests})`}
+      </Button>
+      <Button icon="star" className="wide" onClick={onLeaders}>
+        Leaderboard
       </Button>
       <SearchBox finder={finder} />
       <div className="tabs" role="tablist" ref={finder.top}>

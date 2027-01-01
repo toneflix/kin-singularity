@@ -1537,6 +1537,23 @@ input::placeholder {
   min-width: 90px;
   overflow-wrap: anywhere;
 }
+ol.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.leader b {
+  flex: none;
+  min-width: 26px;
+  font: 800 17px Unbounded;
+  text-align: center;
+}
+.list .leader.yours {
+  background: var(--panel2);
+  border-radius: 16px;
+  margin: 0 -8px;
+  padding: 11px 8px;
+}
 .square.initial {
   font: 800 20px Unbounded;
   text-transform: uppercase;

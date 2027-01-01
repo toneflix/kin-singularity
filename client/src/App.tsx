@@ -26,6 +26,7 @@ import { Gate, Waiting } from './Gate.tsx'
 import { HomesPage } from './Homes.tsx'
 import { FellowPageOf, FellowsPage, RequestsButton } from './Fellows.tsx'
 import { Icon } from './icons.tsx'
+import { LeadersPage } from './Leaders.tsx'
 import { PeoplePage, PlacePage } from './People.tsx'
 import { PlansPage } from './Plans.tsx'
 import { PersonBody, type Tab } from './PersonSheet.tsx'
@@ -63,6 +64,7 @@ type Page =
   | 'asks'
   | 'fellows'
   | 'fellow'
+  | 'leaders'
   | null
 
 /** Wide enough for a page to sit next to the map instead of on top of it. */
@@ -421,6 +423,7 @@ function Play({ settings, change }: { settings: Settings; change: (s: Partial<Se
             onAsks={ask}
             requests={world.requests}
             onFellows={fellows}
+            onLeaders={() => setPage('leaders')}
           />
         )}
         {page === 'place' && (
@@ -459,6 +462,15 @@ function Play({ settings, change }: { settings: Settings; change: (s: Partial<Se
             send={send}
             onOpen={show}
             onBack={fellows}
+          />
+        )}
+        {page === 'leaders' && (
+          <LeadersPage
+            board={world.leaders}
+            latest={world.events.at(-1)?.id ?? 0}
+            send={send}
+            onOpen={show}
+            onClose={() => setPage('people')}
           />
         )}
         {page === 'asks' && <AsksPage asks={world.city!.asks} send={send} onOpen={show} onClose={shut} />}

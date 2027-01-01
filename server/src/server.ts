@@ -20,6 +20,7 @@ import type { Config } from './config.ts'
 import { Directory } from './directory.ts'
 import { Fellows } from './fellows.ts'
 import { Sorry, type Game } from './game.ts'
+import { Leaderboard } from './leaderboard.ts'
 import type { Memberships } from './memberships.ts'
 import { Office } from './office.ts'
 import { Paystack } from './paystack.ts'
@@ -85,6 +86,7 @@ interface Running {
   views: Views
   directory: Directory
   fellows: Fellows
+  leaderboard: Leaderboard
   plans: Plans
   memberships: Memberships
   cashier: Cashier
@@ -125,6 +127,7 @@ export class GameServer {
       views,
       directory: new Directory(game, views, accounts),
       fellows: new Fellows(game, store, accounts.fellows),
+      leaderboard: new Leaderboard(game, accounts),
       plans,
       memberships,
       cashier,
@@ -369,6 +372,8 @@ export class GameServer {
         return this.send(v, { t: 'fellows', page: await this.running!.fellows.list(handler, m) })
       case 'fellow':
         return this.send(v, { t: 'fellow', life: await this.running!.fellows.life(handler, m.name, m.before) })
+      case 'leaders':
+        return this.send(v, { t: 'leaders', board: await this.running!.leaderboard.page(handler, m.page) })
       case 'tie': {
         const { other, message, accepted } = await this.running!.fellows.act(handler, m.name, m.act)
 
