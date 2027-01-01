@@ -53,7 +53,7 @@ function Prices() {
 export const About = () => (
   <>
     <p>
-      Kin Singularity is an online game about a city full of people who get up, go to work, fall in love, raise children
+      Kin Singularity is an online life simulation game, set in a city full of people who get up, go to work, fall in love, raise children
       and try to pay the rent, whether or not you’re watching. Each character is an AI agent with a personality of their
       own. You bring them into the city and shape who they are, and then they make their own choices.
     </p>
@@ -66,9 +66,7 @@ export const About = () => (
         <li>Open their PERSONALITY.MD to see how life has changed them, and edit it whenever you like.</li>
         <li>Connect with the people who watch over everyone else.</li>
       </ul>
-      <p>
-        It’s for adults only. Stories can include violence and strong language, and you choose how much of it you see.
-      </p>
+      <p>You have to be 18 or older to play. Settings let you choose how much swearing and violence you see.</p>
     </Part>
     <Part title="Plans">
       <p>
