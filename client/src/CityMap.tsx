@@ -8,7 +8,6 @@ import { StreetLife } from './city/StreetLife.ts'
 import { useFollow, type Found } from './follow.ts'
 import { Icon } from './icons.tsx'
 import { still } from './motion.ts'
-import { Sky } from './Sky.tsx'
 import { Told } from './Told.tsx'
 
 /** How much of a wide screen an open page covers. */
@@ -181,7 +180,6 @@ export function CityMap({
       {state === 'missing' && (
         <p className="no-scene">This browser can’t show the city in 3D. Everyone’s still on the People page.</p>
       )}
-      <Sky weather={weather} />
       {state === 'ready' &&
         [...groups].map(([place, here]) => {
           const columns = Math.min(here.length, here.length > 4 ? 3 : 2)

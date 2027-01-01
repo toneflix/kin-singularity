@@ -12,6 +12,7 @@ import {
   WebGLRenderer,
 } from 'three'
 import { Eye } from './Eye.ts'
+import { Falling } from './Falling.ts'
 import { Shade } from './Shade.ts'
 import { pinOf } from './standing.ts'
 import type { StreetLife } from './StreetLife.ts'
@@ -66,6 +67,7 @@ export class City {
   private readonly cityShade: Shade
   private readonly moverShade: Shade
   private readonly parts: { mesh: Mesh; reach: Box3; far: number; all: number }[] = []
+  private readonly falling: Falling
   private readonly builder: Worker
   private ground: Ground | null = null
   private troupe: Troupe | null = null
@@ -96,6 +98,7 @@ export class City {
     this.pen.autoClear = false
     this.cityShade = new Shade(roomy ? 4096 : 2048)
     this.moverShade = new Shade(roomy ? 2048 : 1024)
+    this.falling = new Falling(roomy ? 1 : 0.6)
     this.setting()
 
     this.builder = new Worker(new URL('./town/builder.worker.ts', import.meta.url), { type: 'module' })
@@ -142,6 +145,7 @@ export class City {
     this.troupe?.dispose()
     this.cityShade.dispose()
     this.moverShade.dispose()
+    this.falling.dispose()
     for (const { mesh } of this.parts) mesh.geometry.dispose()
 
     this.pen.dispose()
@@ -158,7 +162,7 @@ export class City {
 
     sky.frustumCulled = false
     sky.renderOrder = -1
-    this.scene.add(sky, sea)
+    this.scene.add(sky, sea, this.falling.mesh)
   }
 
   private raise({ blocks, ground }: Town) {
@@ -204,6 +208,7 @@ export class City {
     if (!this.still) life.step(seconds, time, weather)
 
     this.breathe(seconds, time, weather)
+    this.falling.step(this.still ? 0 : seconds, weather, eye.camera, this.canvas.height)
     this.troupe?.play(life, this.still ? 0 : seconds, air.night.value, weather, eye.camera)
     for (const { mesh, reach, far, all } of this.parts)
       mesh.geometry.setDrawRange(0, reach.distanceToPoint(eye.camera.position) < DETAILED ? all : far)

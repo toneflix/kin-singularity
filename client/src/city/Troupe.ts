@@ -207,7 +207,7 @@ export class Troupe {
     doll.put(spot.x, footing(spot.x, spot.z), spot.z, way, LARGER)
     doll.detail(camera.position.distanceTo(doll.root.position) < CLOSE)
     doll.fade(1)
-    this.heads.set(person.id, doll.root.position.clone().setY(doll.root.position.y + doll.tall * LARGER + (doll.open ? 1 : 0.35)))
+    this.heads.set(person.id, doll.root.position.clone().setY(doll.root.position.y + doll.tall * LARGER + (doll.open ? 0.75 : 0.35)))
   }
 
   private doll(who: Dressed, placed: Placed, act: Act, share: number, camera: Camera, floor?: number) {
