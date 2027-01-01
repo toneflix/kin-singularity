@@ -176,6 +176,16 @@ export class StreetLife {
     return [...this.parked.values(), ...this.gone]
   }
 
+  /** Whoever has this person in their arms, or the person themselves. */
+  holderOf(id: string) {
+    return this.carried.get(id) ?? id
+  }
+
+  /** Where someone on their way is right now, or null if they aren't going anywhere. */
+  whereabouts(id: string): Point | null {
+    return this.journeys.get(this.holderOf(id))?.now.at ?? null
+  }
+
   /** Sends off anyone whose place has changed since the last time. */
   update(people: readonly PersonGlance[], still: boolean) {
     const left: Omit<Trip, 'babies'>[] = []

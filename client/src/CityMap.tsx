@@ -5,13 +5,16 @@ import {
   hourOf,
   isCovered,
   isWet,
+  pictured,
   stageOf,
   type PersonGlance,
   type PlaceId,
   type Weather,
 } from '@singularity/shared'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Streets, still } from './city/Streets.tsx'
+import { StreetLife } from './city/StreetLife.ts'
+import { OVERHEAD, Streets, still } from './city/Streets.tsx'
+import { useFollow, type Found } from './follow.ts'
 import { Told } from './Told.tsx'
 import { Face } from './bits.tsx'
 import { Icon } from './icons.tsx'
@@ -27,6 +30,13 @@ interface View {
 
 /** How close the map can get. */
 const CLOSEST = 3.2
+
+/** How close the map goes to show someone. */
+const CLOSE_UP = 1.6
+
+/** How much of a wide screen an open page covers. Its rounded corners still show a little of the map. */
+const PAGE = 440
+const CORNER = 34
 
 /** 0 is full day, 1 is full night, with an hour or two of dusk and dawn between. */
 function darkness(time: number) {
@@ -46,6 +56,8 @@ export function CityMap({
   bubbles,
   chosen,
   focus,
+  found,
+  beside,
   onOpen,
 }: {
   people: PersonGlance[]
@@ -54,6 +66,9 @@ export function CityMap({
   bubbles: boolean
   chosen: string | null
   focus: PlaceId
+  found: Found | null
+  /** Whether a page is open next to the map. */
+  beside: boolean
   onOpen: (id: string) => void
 }) {
   const box = useRef<HTMLDivElement>(null)
@@ -64,6 +79,7 @@ export function CityMap({
   const moved = useRef(false)
   const labels = useRef(new Map<string, HTMLElement>())
   const [travelling, setTravelling] = useState<ReadonlySet<string>>(new Set())
+  const [life] = useState(() => new StreetLife(setTravelling))
   const [sharp, setSharp] = useState(false)
 
   useLayoutEffect(() => {
@@ -76,12 +92,13 @@ export function CityMap({
   }, [])
 
   const least = Math.max(size.w / CITY_WIDTH, size.h / CITY_HEIGHT)
+  const covered = beside ? PAGE : 0
   const keep = (v: View): View => {
     const zoom = Math.min(Math.max(v.zoom, least), Math.max(least, CLOSEST))
 
     return {
       zoom,
-      x: Math.min(0, Math.max(size.w - CITY_WIDTH * zoom, v.x)),
+      x: Math.min(0, Math.max(size.w - Math.max(0, covered - CORNER) - CITY_WIDTH * zoom, v.x)),
       y: Math.min(0, Math.max(size.h - CITY_HEIGHT * zoom, v.y)),
     }
   }
@@ -104,9 +121,40 @@ export function CityMap({
       return keep({ zoom, x: cx - ((cx - from.x) * zoom) / from.zoom, y: cy - ((cy - from.y) * zoom) / from.zoom })
     })
 
-  const zoomRef = useRef(zoomAt)
+  /** Moves the map towards someone, and says whether it's there yet. */
+  const approach = (id: string, seconds: number) => {
+    const person = people.find((p) => p.id === id)
 
-  zoomRef.current = zoomAt
+    if (!person || !size.w) return true
+
+    const at = life.whereabouts(id)
+    const spot = at ? pictured(at, OVERHEAD) : PLACES[person.place]
+    const closer = Math.max(v.zoom, CLOSE_UP)
+    const goal = keep({
+      zoom: closer,
+      x: (size.w - covered) / 2 - spot.x * closer,
+      y: size.h / 2 - spot.y * closer,
+    })
+    const there = Math.hypot(goal.x - v.x, goal.y - v.y) < 1 && Math.abs(goal.zoom - v.zoom) < 0.002
+    const share = there || still() ? 1 : 1 - Math.exp(-seconds * 5)
+    const ease = (from: number, to: number) => from + (to - from) * share
+
+    if (goal.x !== v.x || goal.y !== v.y || goal.zoom !== v.zoom)
+      setView({ x: ease(v.x, goal.x), y: ease(v.y, goal.y), zoom: ease(v.zoom, goal.zoom) })
+
+    return there
+  }
+
+  const { marked, letGo } = useFollow(found, { approach, travelling: (id) => life.whereabouts(id) !== null })
+
+  const zoomBy = (cx: number, cy: number, by: number) => {
+    letGo()
+    zoomAt(cx, cy, by)
+  }
+
+  const zoomRef = useRef(zoomBy)
+
+  zoomRef.current = zoomBy
   useEffect(() => {
     const el = box.current!
     const roll = (e: WheelEvent) => {
@@ -129,6 +177,7 @@ export function CityMap({
 
     if (Math.hypot(now.x - old.x, now.y - old.y) < 4 && !moved.current) return
     moved.current = true
+    letGo()
     hands.current.set(e.pointerId, now)
     if (other) {
       const before = Math.hypot(old.x - other.x, old.y - other.y)
@@ -148,6 +197,7 @@ export function CityMap({
     return at
   }, [people, travelling])
 
+  const holder = marked && life.holderOf(marked)
   const night = darkness(time)
   const pin = Math.min(1.15, Math.max(0.8, v.zoom * 1.1))
 
@@ -177,13 +227,13 @@ export function CityMap({
         )}
       </div>
       <Streets
+        life={life}
         people={people}
         view={v}
         time={time}
         night={night}
         weather={weather}
         labels={labels}
-        onTravel={setTravelling}
       />
       <Sky weather={weather} />
       {[...groups].map(([place, here]) => {
@@ -199,7 +249,7 @@ export function CityMap({
             className="spot"
             style={{
               transform: `translate(${v.x + spot.x * v.zoom}px,${v.y + spot.y * v.zoom}px) scale(${pin})`,
-              zIndex: speaking ? 3 : 2,
+              zIndex: here.some((p) => p.id === marked) ? 4 : speaking ? 3 : 2,
             }}
           >
             <div className="crowd" style={{ gridTemplateColumns: `repeat(${Math.min(here.length, columns)}, auto)` }}>
@@ -207,7 +257,7 @@ export function CityMap({
                 <button
                   key={p.id}
                   type="button"
-                  className={`pin ${p.yours ? 'yours' : ''} ${p.asleep ? 'asleep' : ''} ${p.alone ? 'alone' : ''} ${p.id === chosen ? 'chosen' : ''}`}
+                  className={`pin ${p.yours ? 'yours' : ''} ${p.asleep ? 'asleep' : ''} ${p.alone ? 'alone' : ''} ${p.id === chosen ? 'chosen' : ''} ${p.id === marked ? 'found' : ''}`}
                   onClick={() => onOpen(p.id)}
                   aria-label={`${p.name}. ${p.doing}`}
                 >
@@ -246,7 +296,7 @@ export function CityMap({
               else labels.current.delete(p.id)
             }}
             type="button"
-            className={`walker ${p.yours ? 'yours' : ''} ${p.id === chosen ? 'chosen' : ''}`}
+            className={`walker ${p.yours ? 'yours' : ''} ${p.id === chosen ? 'chosen' : ''} ${p.id === holder ? 'found' : ''}`}
             onClick={() => onOpen(p.id)}
             aria-label={`${p.name}, on the way to ${PLACES[p.place].name}`}
           >
@@ -255,10 +305,10 @@ export function CityMap({
           </button>
         ))}
       <div className="zoom">
-        <button type="button" aria-label="Zoom in" onClick={() => zoomAt(size.w / 2, size.h / 2, 1.35)}>
+        <button type="button" aria-label="Zoom in" onClick={() => zoomBy(size.w / 2, size.h / 2, 1.35)}>
           <Icon name="plus" size={18} />
         </button>
-        <button type="button" aria-label="Zoom out" onClick={() => zoomAt(size.w / 2, size.h / 2, 1 / 1.35)}>
+        <button type="button" aria-label="Zoom out" onClick={() => zoomBy(size.w / 2, size.h / 2, 1 / 1.35)}>
           <Icon name="minus" size={18} />
         </button>
       </div>

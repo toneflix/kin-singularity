@@ -18,6 +18,7 @@ import { Button, EventRow, Face, NEEDS, Need, Sheet, number } from './bits.tsx'
 import { CityMap } from './CityMap.tsx'
 import { Creator } from './create/Creator.tsx'
 import { capital } from './create/words.ts'
+import type { Found } from './follow.ts'
 import { Gate, Waiting } from './Gate.tsx'
 import { HomesPage } from './Homes.tsx'
 import { Icon } from './icons.tsx'
@@ -49,6 +50,9 @@ type Page =
   | 'asks'
   | null
 
+/** Wide enough for a page to sit next to the map instead of on top of it. */
+const WIDE = '(min-width: 900px)'
+
 const SEEN = 'singularity-never-seen'
 
 export function App() {
@@ -70,6 +74,7 @@ function Play({ settings, change }: { settings: Settings; change: (s: Partial<Se
   const [person, setPerson] = useState<string | null>(null)
   const [tab, setTab] = useState<Tab>('life')
   const [menu, setMenu] = useState(false)
+  const [found, setFound] = useState<Found | null>(null)
   const [star, setStar] = useState<PersonDetail | null>(null)
   const [away, setAway] = useState<StoryEvent[]>([])
 
@@ -184,6 +189,11 @@ function Play({ settings, change }: { settings: Settings; change: (s: Partial<Se
     setTab(t)
   }
 
+  const find = (id: string) => {
+    if (!matchMedia(WIDE).matches) setPerson(null)
+    setFound({ id })
+  }
+
   const pick = (s: Slice) => {
     setMenu(false)
 
@@ -223,6 +233,8 @@ function Play({ settings, change }: { settings: Settings; change: (s: Partial<Se
           bubbles={settings.bubbles}
           chosen={person}
           focus={starred?.place ?? 'square'}
+          found={found}
+          beside={!!person && matchMedia(WIDE).matches}
           onOpen={show}
         />
         {settings.overlay && (
@@ -284,7 +296,18 @@ function Play({ settings, change }: { settings: Settings; change: (s: Partial<Se
         )}
 
         {person && (
-          <Sheet key={person} title={names.get(person) ?? ''} onClose={shut}>
+          <Sheet
+            key={person}
+            title={names.get(person) ?? ''}
+            onClose={shut}
+            extra={
+              looks.get(person)?.alive && (
+                <Button icon="pin" onClick={() => find(person)}>
+                  Show on map
+                </Button>
+              )
+            }
+          >
             {opened ? (
               <PersonBody
                 p={opened}
