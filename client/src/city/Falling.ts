@@ -1,4 +1,4 @@
-import { seeded, type Sky, type Weather } from '@singularity/shared'
+import { seeded, type Building, type Sky, type Weather } from '@singularity/shared'
 import {
   BufferAttribute,
   Color,
@@ -8,6 +8,7 @@ import {
   Mesh,
   ShaderMaterial,
   Vector3,
+  Vector4,
   type PerspectiveCamera,
 } from 'three'
 import { air } from './surface.ts'
@@ -61,6 +62,7 @@ export class Falling {
     middles: { value: this.middles },
     way: { value: this.way },
     size: { value: new Vector3() },
+    dry: { value: new Vector4() },
     amount: { value: 0 },
     shown: { value: 0 },
     tint: { value: new Color() },
@@ -117,6 +119,13 @@ export class Falling {
     }
   }
 
+  /** Keeps a building dry while its roof is off, or none. */
+  spare(building: Building | undefined) {
+    const { x = 0, z = 0, wide = 0, deep = 0 } = building ?? {}
+
+    this.uniforms.dry.value.set(x, z, wide / 2, deep / 2)
+  }
+
   dispose() {
     this.shape.dispose()
     this.look.dispose()
@@ -155,6 +164,8 @@ const DROP = /* glsl */ `
   uniform float amount, shown, clock, dot_, night, mist;
   uniform sampler2D ground;
   uniform vec4 groundAt;
+  /** The middle of a building where nothing falls, and how far it goes each way. */
+  uniform vec4 dry;
   varying vec2 at;
   varying float seen, lamp;
 
@@ -185,6 +196,7 @@ const DROP = /* glsl */ `
     seen *= mix(1.0, sqrt(size.y / wide), step(size.y * 1.5, size.x)) * smoothstep(1.2, 3.5, far);
     seen *= 1.0 - smoothstep(0.75, 1.0, max(edge.x, max(edge.y, edge.z)));
     seen *= mix(1.0, 0.45, night);
+    if (all(lessThan(abs(where.xz - dry.xy), dry.zw))) seen = 0.0;
     lamp = texture2D(ground, (where.xz - groundAt.xy) * groundAt.zw).g * smoothstep(0.2, 0.7, night) * exp(-max(where.y, 0.0) * 0.16);
     where += along * (position.y - 0.5) * max(size.x, size.x <= size.y ? wide * 2.0 : 0.0) + side * position.x * wide * (size.x <= size.y ? 1.0 : 0.5);
     gl_Position = seen > 0.0 ? projectionMatrix * viewMatrix * vec4(where, 1.0) : vec4(2.0, 2.0, 2.0, 1.0);

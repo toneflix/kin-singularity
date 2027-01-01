@@ -61,7 +61,8 @@ export class Troupe {
   private constructor(
     private readonly scene: Scene,
     private readonly shades: Scene,
-    private readonly figures: Record<Body, Figure>,
+    /** Everyone's bodies, by kind. */
+    readonly figures: Record<Body, Figure>,
     private readonly garage: Garage,
   ) {
     this.tram = new Ride(garage, 'tram')

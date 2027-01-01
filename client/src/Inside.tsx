@@ -18,19 +18,14 @@ import { Face } from './bits.tsx'
 import { capital } from './create/words.ts'
 import { Icon } from './icons.tsx'
 import { SPRITES } from './sprites.ts'
+import { wallOf } from './wallpaper.ts'
 
 /** Half the width of a floor square in the pictures, which is also its whole height. */
 const STEP = SQUARE * 150 * Math.SQRT1_2
 
-const WALLS = ['#f3d9c0', '#cfe3d6', '#f6e3a8', '#d5dcf2', '#f2cfd0', '#ece6da']
-
 type Placed = ThingView & { spot: Spot }
 
 const percent = (n: number, of: number) => `${(n / of) * 100}%`
-
-/** Every home has its own wall colours. */
-const wallOf = (home: string, room: number) =>
-  WALLS[([...home].reduce((sum, c) => sum + c.charCodeAt(0), 0) + room) % WALLS.length]!
 
 /** The order to draw things in, so whatever's nearer covers what's behind it. */
 function farthestFirst(things: Placed[]) {

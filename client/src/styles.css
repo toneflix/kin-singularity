@@ -292,7 +292,8 @@ main {
   place-items: center;
   font: 900 12px Nunito;
 }
-.pin em.zz {
+.pin em.zz,
+.walker em.zz {
   background: var(--panel2);
   color: var(--ink);
 }
@@ -356,6 +357,59 @@ main {
   display: grid;
   place-items: center;
   border-radius: 12px;
+}
+
+.floors {
+  position: absolute;
+  left: 14px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: grid;
+  gap: 6px;
+  width: max-content;
+  max-width: 132px;
+  margin: 0;
+  padding: 10px;
+  background: var(--panel);
+  border: 3px solid var(--line);
+  border-radius: 17px;
+  color: var(--lab);
+  z-index: 4;
+}
+.floors strong {
+  font-weight: 900;
+  font-size: 13px;
+  line-height: 1.2;
+}
+.floors span {
+  color: var(--lab);
+  font-size: 13px;
+}
+.floors > div {
+  display: grid;
+  gap: 4px;
+}
+.floors button {
+  min-height: 40px;
+  border: 2px solid transparent;
+  border-radius: 11px;
+  background: none;
+  opacity: 0.75;
+  color: var(--lab);
+  font: 900 14px/1.15 Nunito, sans-serif;
+  padding: 2px 10px;
+}
+.floors .yours {
+  opacity: 1;
+  color: var(--lab);
+  border-color: var(--line);
+}
+.floors [aria-pressed='true'] {
+  background: var(--line);
+  color: var(--lab);
+}
+.floors.private {
+  font-size: 14px;
 }
 
 .me {
@@ -1542,8 +1596,24 @@ input::placeholder {
 @media (max-width: 899px) {
   .with-sheet .menu,
   .with-sheet .needs,
-  .with-sheet .zoom {
+  .with-sheet .zoom,
+  .with-sheet .floors {
     display: none;
+  }
+  .floors {
+    max-width: 88px;
+    padding: 7px;
+  }
+  .floors strong {
+    font-size: 12px;
+  }
+  .floors button {
+    padding: 2px 4px;
+    font-size: 13px;
+  }
+  .floors.private {
+    max-width: 128px;
+    padding: 10px;
   }
 }
 @media (prefers-reduced-motion: reduce) {

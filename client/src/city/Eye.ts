@@ -16,6 +16,9 @@ const FURTHEST = 260
 const LOWEST = 0.2
 const HIGHEST = 1.48
 
+/** The lowest it goes to look into a room, so the buildings opposite aren't in the way. */
+const LOWEST_INDOORS = 0.66
+
 /** How far the view can go before there's nothing left to see. */
 const EDGE = { west: -200, east: 200, north: -210, south: 62 }
 
@@ -33,7 +36,10 @@ export class Eye {
   height = 1
   /** How many pixels on the right are covered by something else. */
   covered = 0
+  /** How high up the room it's looking into is, or null when it's looking at the street. */
+  private room: number | null = null
   private aside = 0
+  private high = 0
 
   constructor(x: number, z: number) {
     this.goal = { x, z, far: 120, turn: 0.36, tilt: 0.56 }
@@ -56,8 +62,19 @@ export class Eye {
       z: clamp(v.z, EDGE.north, EDGE.south),
       far: clamp(v.far, NEAREST, FURTHEST),
       turn: v.turn,
-      tilt: clamp(v.tilt, LOWEST, HIGHEST),
+      tilt: clamp(v.tilt, this.room === null ? LOWEST : LOWEST_INDOORS, HIGHEST),
     }
+  }
+
+  /** Rises to look into a room this high up, or comes back down to the street. */
+  lookInto(room: number | null) {
+    this.room = room
+    this.aim({})
+  }
+
+  /** How high up it's looking, in metres. */
+  get level() {
+    return this.high
   }
 
   /** Slides the ground along with a finger. */
@@ -101,6 +118,7 @@ export class Eye {
 
     for (const k of ['x', 'z', 'far', 'tilt'] as const) now[k] += (goal[k] - now[k]) * share
     now.turn += around(now.turn, goal.turn) * share
+    this.high += ((this.room ?? 0) - this.high) * (seconds ? 1 - Math.exp(-seconds * 5) : 1)
     this.aside += (this.covered - this.aside) * share
 
     const { camera } = this
@@ -108,8 +126,8 @@ export class Eye {
     const [x, z] = [now.x + Math.sin(now.turn) * flat, now.z + Math.cos(now.turn) * flat]
     const roof = Math.max(...[-3, 0, 3].flatMap((a) => [-3, 0, 3].map((b) => tall(x + a, z + b))))
 
-    camera.position.set(x, Math.max(1.4 + Math.sin(now.tilt) * now.far, roof && roof + 2), z)
-    camera.lookAt(now.x, 1.4, now.z)
+    camera.position.set(x, Math.max(this.high + 1.4 + Math.sin(now.tilt) * now.far, roof && roof + 2), z)
+    camera.lookAt(now.x, this.high + 1.4, now.z)
     camera.near = Math.max(0.5, now.far * 0.02)
     camera.setViewOffset(this.width, this.height, this.aside / 2, 0, this.width, this.height)
 
@@ -117,13 +135,13 @@ export class Eye {
     camera.updateMatrixWorld()
   }
 
-  /** The spot on the ground under a spot on the screen. Anything in the sky counts as far away. */
+  /** The spot on the ground, or on the floor of a room, under a spot on the screen. Anything in the sky counts as far away. */
   ground(x: number, y: number) {
     const way = new Vector3((x / this.width) * 2 - 1, 1 - (y / this.height) * 2, 0.5)
       .unproject(this.camera)
       .sub(this.camera.position)
       .normalize()
-    const far = this.camera.position.y / Math.max(-way.y, 0.08)
+    const far = (this.camera.position.y - this.high) / Math.max(-way.y, 0.08)
 
     return { x: this.camera.position.x + way.x * far, z: this.camera.position.z + way.z * far }
   }

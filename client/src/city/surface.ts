@@ -54,6 +54,12 @@ const LIGHT = /* glsl */ `
 
   uniform vec3 sunWay;
   uniform float night, cloud, wet, snow, hot, flash, clock, mist, closeUp;
+  #ifdef INDOORS
+    uniform vec4 rooms[BULBS];
+    #define wet 0.0
+    #define snow 0.0
+  #endif
+
   uniform sampler2D ground;
   uniform vec4 groundAt;
   uniform sampler2DShadow cityShade, moverShade;
@@ -161,6 +167,15 @@ const LIGHT = /* glsl */ `
 
     light += vec3(2.5, 1.55, 0.78) * near.g * here * smoothstep(0.0, 0.5, night) * exp(-max(where.y, 0.0) * 0.13) * (0.55 + 0.45 * normal.y);
 
+    #ifdef INDOORS
+      for (int i = 0; i < BULBS; i++) {
+        vec3 to = rooms[i].xyz - where;
+        float near = max(0.0, 1.0 - dot(to, to) / 30.0);
+
+        light += vec3(1.5, 1.0, 0.58) * rooms[i].w * near * near * (0.2 + 0.8 * max(dot(normal, normalize(to)), 0.0)) * smoothstep(0.1, 0.8, night);
+      }
+    #endif
+
     vec3 colour = base * light;
     float polish = max(shine, smoothstep(0.9, 1.0, normal.y) * (wet * 0.5 + pool * 0.45));
 
@@ -256,7 +271,15 @@ const SURFACE = /* glsl */ `
     uniform float shown;
   #endif
 
+  #ifdef CUT
+    uniform float cut;
+  #endif
+
   void main() {
+    #ifdef CUT
+      if (where.y > cut) discard;
+    #endif
+
     #ifdef FADES
       if (fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715)))) > shown) discard;
     #endif
@@ -275,25 +298,51 @@ const SURFACE = /* glsl */ `
 
 const own = (uniforms: Record<string, IUniform>) => ({ ...air, ...uniforms }) as Record<string, IUniform>
 
-/** What buildings, vehicles and people are made of. `bones` is for whatever bends. */
-export function surface({ bones, shown }: { bones?: Matrix4[]; shown?: IUniform<number> } = {}) {
+/** The most ceiling lights on one floor. */
+export const BULBS = 5
+
+/** The ceiling lights on a floor: where each one is, then how bright. */
+export type Rooms = IUniform<Vector4[]>
+
+/**
+ * What buildings, vehicles and people are made of. `bones` is for whatever bends, `rooms` keeps the weather out,
+ * and nothing above `cut` is drawn.
+ */
+export function surface({
+  bones,
+  shown,
+  rooms,
+  cut,
+}: { bones?: Matrix4[]; shown?: IUniform<number>; rooms?: Rooms; cut?: IUniform<number> } = {}) {
   const made = new ShaderMaterial({
     vertexShader: SHAPE,
     fragmentShader: SURFACE,
-    defines: { ...(bones && { BENDS: bones.length }), ...(shown && { FADES: 1 }) },
+    defines: {
+      ...(bones && { BENDS: bones.length }),
+      ...(shown && { FADES: 1 }),
+      ...(rooms && { INDOORS: 1, BULBS }),
+      ...(cut && { CUT: 1 }),
+    },
     side: FrontSide,
   })
 
-  made.uniforms = own({ ...(bones && { bones: { value: bones } }), ...(shown && { shown }) })
+  made.uniforms = own({
+    ...(bones && { bones: { value: bones } }),
+    ...(shown && { shown }),
+    ...(rooms && { rooms }),
+    ...(cut && { cut }),
+  })
 
   return made
 }
 
 /** The same shapes as the sun sees them. */
-export function shadow(bones?: Matrix4[]) {
+export function shadow(bones?: Matrix4[], cut?: IUniform<number>) {
   const made = new ShaderMaterial({
     vertexShader: SHAPE,
-    fragmentShader: 'void main() { gl_FragColor = vec4(1.0); }',
+    fragmentShader: cut
+      ? 'varying vec3 where; uniform float cut; void main() { if (where.y > cut) discard; gl_FragColor = vec4(1.0); }'
+      : 'void main() { gl_FragColor = vec4(1.0); }',
     defines: bones ? { BENDS: bones.length } : {},
     side: DoubleSide,
     colorWrite: false,
@@ -302,7 +351,7 @@ export function shadow(bones?: Matrix4[]) {
     polygonOffsetUnits: 2,
   })
 
-  if (bones) made.uniforms = { bones: { value: bones } }
+  made.uniforms = { ...(bones && { bones: { value: bones } }), ...(cut && { cut }) }
 
   return made
 }
