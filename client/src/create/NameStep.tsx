@@ -50,7 +50,7 @@ export function NameStep({ life, set, people }: StepProps) {
         </Button>
       </Panel>
       <Panel title="Their tribe">
-        <p className="dim">It’s where their people come into Saltmere’s story. It doesn’t change what they can do.</p>
+        <p className="dim">It doesn’t change what they can do.</p>
         <div className="tribes" role="group" aria-label="Tribe">
           {(Object.entries(TRIBES) as [Tribe, (typeof TRIBES)[Tribe]][]).map(([tribe, { story, habits }]) => (
             <button key={tribe} type="button" aria-pressed={life.tribe === tribe} onClick={() => set({ tribe })}>

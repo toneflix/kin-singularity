@@ -35,9 +35,7 @@ export function PersonalityStep({ life, set }: StepProps) {
   return (
     <>
       <h2 className="ask">What’s {life.name} like?</h2>
-      <p className="ask-more">
-        This is just where {words.they} start{words.s}. You can change it any time, and life will change it too.
-      </p>
+      <p className="ask-more">You can change it any time, and life will change it too.</p>
       <div className="presets" role="group" aria-label="Ready-made personalities">
         {(Object.keys(PRESETS) as PresetId[]).map((id) => (
           <button key={id} type="button" aria-pressed={id === life.preset} onClick={() => (setDraft(null), write(id))}>
@@ -78,14 +76,14 @@ export function PersonalityStep({ life, set }: StepProps) {
               </Button>
             </div>
             {life.age < 3 && (
-              <p className="dim centre">Babies don’t think in words yet. This is who {words.they}’ll grow into.</p>
+              <p className="dim centre">This is who {words.they}’ll grow into.</p>
             )}
           </>
         ) : (
           <>
             <p className="dim">
-              Write it the way {words.they}’d say it. Core never changes unless you change it. Add (locked) to the end
-              of any other line to keep it too.
+              Write it the way {words.they}’d say it. Core lines never change on their own. Add (locked) to the
+              end of any other line to keep it too.
             </p>
             <label className="sr" htmlFor="new-personality">
               PERSONALITY.MD

@@ -145,8 +145,8 @@ function Alone({ p, now, speed }: { p: PersonDetail; now: number; speed: number 
       <p>
         <strong>{p.name} has nobody</strong>
         {p.alone!.until === null
-          ? 'They’re getting by alone for now. You can watch, but they have to find help themselves.'
-          : `${speed ? `${realTime(p.alone!.until - now, speed)} left for someone to stop.` : 'Time is paused.'} You can watch, but you can’t tip anyone off.`}
+          ? 'They have to find help themselves.'
+          : `${speed ? `${realTime(p.alone!.until - now, speed)} left for someone to stop.` : 'Time is paused.'} You can’t tip anyone off.`}
       </p>
     </div>
   )
@@ -173,9 +173,7 @@ function Life({
     <>
       {p.free && <Free p={p} slots={slots} onClaim={() => (send({ t: 'claim', id: p.id }), onStar())} />}
       {p.kind === 'character' && p.alive && !p.yours && !p.free && (
-        <p className="card dim">
-          Another handler is watching over {p.name}. You can follow along, but what’s on their mind stays private.
-        </p>
+        <p className="card dim">Another handler is watching over {p.name}.</p>
       )}
       {p.alive && p.thought && (
         <p className="thought">
@@ -246,21 +244,18 @@ function Life({
           Keep an eye on {p.name}
         </Button>
       )}
-      {p.kind === 'npc' && (
-        <p className="card dim">{p.name} is an NPC. They follow simple rules and don’t use any AI.</p>
-      )}
     </>
   )
 }
 
 function Spirits({ id }: { id: NonNullable<PersonDetail['spirits']> }) {
-  const { name, text } = SPIRITS.find((s) => s.id === id)!
+  const spirits = SPIRITS.find((s) => s.id === id)!
 
   return (
     <div className={`card spirits ${id}`}>
       <span>Lately</span>
-      <strong>{name}</strong>
-      <small>{text}</small>
+      <strong>{spirits.name}</strong>
+      {'hint' in spirits && <small>{spirits.hint}</small>}
     </div>
   )
 }
@@ -272,7 +267,7 @@ function Free({ p, slots, onClaim }: { p: PersonDetail; slots: number; onClaim: 
       <h3>Nobody’s watching over {p.name}</h3>
       <p>
         {slots
-          ? 'Take them on and you’ll see what they think and hide. You can whisper to them, and send them money once they’re grown up.'
+          ? 'You’ll see what they think and hide, and you can whisper to them.'
           : 'You’re already watching over as many people as you can.'}
       </p>
       {slots > 0 && (
@@ -296,7 +291,7 @@ function Living({ p }: { p: PersonDetail }) {
         <strong>
           {home ? home.name : p.alone && p.age < 13 ? 'Nowhere yet' : rent ? 'A shared room' : capital(p.home)}
         </strong>
-        {owner && <p>It’s {p.name}’s own. No rent to pay.</p>}
+        {owner && <p>Owned by {p.name}</p>}
         {landlord && (
           <p>
             {number(rent)} a week to {landlord.name}
@@ -422,7 +417,7 @@ function Whisper({ p, send }: { p: PersonDetail; send: (m: FromClient) => void }
   return (
     <form className="card" id="whisper" onSubmit={go}>
       <h3>Whisper to {p.name}</h3>
-      <p className="dim">It’ll feel like a thought of their own. They might listen, or they might not.</p>
+      <p className="dim">They’ll think it’s their own idea, and they might not listen.</p>
       <label className="sr" htmlFor="whisper-text">
         Your whisper
       </label>
@@ -449,7 +444,7 @@ function Gift({ p, send, funds }: { p: PersonDetail; send: (m: FromClient) => vo
 
   if (p.age < 18)
     return (
-      <p className="card dim">{p.name} is too young to be sent money. Help the grown-up looking after them instead.</p>
+      <p className="card dim">{p.name} is too young to be sent money.</p>
     )
 
   const n = Number(amount)
@@ -457,7 +452,7 @@ function Gift({ p, send, funds }: { p: PersonDetail; send: (m: FromClient) => vo
   return (
     <form className="card" onSubmit={(e) => (e.preventDefault(), send({ t: 'gift', id: p.id, amount: n }))}>
       <h3>Send {p.name} some handsels</h3>
-      <p className="dim">They’ll get a letter from the bank about an old refund. You’ve got {number(funds)} to give.</p>
+      <p className="dim">It’ll look like an old refund from the bank. You’ve got {number(funds)} to give.</p>
       <div className="row">
         <label className="sr" htmlFor="gift-amount">
           How many handsels
@@ -542,7 +537,7 @@ function Mind({ p, now, send }: { p: PersonDetail; now: number; send: (m: FromCl
       <div className="card">
         <h3>PERSONALITY.MD</h3>
         <p className="dim">
-          Core lines never change unless you change them. Add (locked) to the end of any other line to keep it too.
+          Core lines never change on their own. Add (locked) to the end of any other line to keep it too.
         </p>
         <label className="sr" htmlFor="personality">
           PERSONALITY.MD

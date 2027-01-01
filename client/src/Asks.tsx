@@ -31,10 +31,9 @@ export function AsksPage({
 
   return (
     <Sheet title="Questions" onClose={onClose}>
-      <p className="dim">
-        Nobody ties your characters to someone else’s without asking you first. A question waits for a week.
-      </p>
-      {!asks.length && (
+      {asks.length > 0 ? (
+        <p className="dim">A question waits for a week.</p>
+      ) : (
         <p className="card dim">
           Nothing to answer right now. To ask about someone else’s character, open their page.
         </p>
@@ -88,12 +87,10 @@ function Incoming({ ask, send, onOpen }: { ask: AskView; send: Send; onOpen: (id
       </div>
       <p className="dim">
         {newcomer
-          ? `${who.name} isn’t here yet. ${who.age ? `They’re ${who.age}` : 'They’re a newborn'}, and they’ll move in with ${other.name}, who’ll be the one looking after them.`
-          : word === 'friend'
-            ? 'If you say yes, they’ll get talking. Whether they stay friends is up to them.'
-            : word === 'partner'
-              ? 'If you say yes, they’ll be a couple. Whether it lasts is up to them.'
-              : 'If you say yes, they’ll find out from an old letter. What they make of it is up to them.'}
+          ? `${who.name} is ${who.age || 'a newborn'}. ${other.name} would look after them.`
+          : word === 'friend' || word === 'partner'
+            ? 'Whether it lasts is up to them.'
+            : 'They’ll find out from an old letter.'}
       </p>
       <div className="two">
         <Button onClick={() => reply(false)}>No</Button>
@@ -105,13 +102,13 @@ function Incoming({ ask, send, onOpen }: { ask: AskView; send: Send; onOpen: (id
   )
 }
 
-function outcome({ state, problem, who, with: other, word, newcomer }: AskView) {
+function outcome({ state, problem }: AskView) {
   if (problem) return `${state === 'yes' ? 'They said yes, but it couldn’t happen. ' : ''}${problem}`
   if (state === 'waiting') return 'Waiting for an answer.'
   if (state === 'late') return 'Nobody answered in time.'
   if (state === 'no') return 'They said no. You can ask again in a week.'
 
-  return newcomer ? `They said yes. ${who.name} is here.` : `They said yes. ${who.name} is ${other.name}’s ${word}.`
+  return 'They said yes.'
 }
 
 function Outgoing({ ask, send, onOpen }: { ask: AskView; send: Send; onOpen: (id: string) => void }) {
@@ -193,7 +190,7 @@ export function AskForm({
           <p>
             {between.incoming
               ? `${p.name}’s handler has already asked you about ${you.name}.`
-              : `You’ve asked about ${you.name} and ${p.name}. Their handler hasn’t answered yet.`}
+              : `You’ve already asked about ${you.name} and ${p.name}.`}
           </p>
           <Button main className="wide" onClick={onAsks}>
             See your questions
@@ -202,10 +199,7 @@ export function AskForm({
       ) : (
         <>
           <Options label={`${you.name} would be ${p.name}’s`} value={kind} options={kinds} onPick={setAs} />
-          <p className="dim">
-            {p.name}’s handler decides, and nothing happens until they do. Romance isn’t on the list, because that’s up
-            to {you.name} and {p.name}.
-          </p>
+          <p className="dim">Romance isn’t on the list. That’s up to the two of them.</p>
           <Button main className="wide" onClick={() => send({ t: 'ask', mine: you.id, theirs: p.id, as: kind })}>
             Ask their handler
           </Button>

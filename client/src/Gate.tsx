@@ -218,7 +218,7 @@ export function Gate({
             folder.
           </p>
         )}
-        {step === 'join' && <p>You’re signed in with {SERVICES[service]}. Just pick the name you’ll go by here.</p>}
+        {step === 'join' && <p>You’re signed in with {SERVICES[service]}. Pick a name to go by here.</p>}
         {has('signup', 'forgot') && (email || step === 'forgot') && (
           <Field id="email" label="Your email" type="email" autoComplete="email" {...text('email')} />
         )}
@@ -259,9 +259,7 @@ export function Gate({
             id="password"
             type="password"
             label={has('reset', 'recover') ? 'Your new password' : 'Your password'}
-            help={
-              step === 'signin' ? undefined : `At least ${PASSWORD_MIN} characters. A few words together work well.`
-            }
+            help={step === 'signin' ? undefined : `At least ${PASSWORD_MIN} characters`}
             minLength={step === 'signin' ? undefined : PASSWORD_MIN}
             maxLength={PASSWORD_MAX}
             autoComplete={step === 'signin' ? 'current-password' : 'new-password'}
@@ -370,8 +368,7 @@ function Recovery({ pass, onDone }: { pass: Pass; onDone: () => void }) {
     <div className="card">
       <h2>Keep this safe, {pass.name}</h2>
       <p>
-        This recovery code is the only way back in if you forget your password. We can’t show it to you again, so write
-        it down or save it somewhere private.
+        This recovery code is the only way back in if you forget your password. We can’t show it to you again.
       </p>
       <p className="recovery">{pass.recovery}</p>
       <Button onClick={copy}>{copied ? 'Copied' : 'Copy the code'}</Button>

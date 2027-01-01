@@ -23,7 +23,7 @@ export function StartStep({ life, set, people, city }: StepProps) {
   const story = guardian
     ? `${life.name} will live with ${guardian.name}.`
     : life.age < 3
-      ? `${life.name} will be left on a doorstep somewhere in Saltmere, with a note. You can watch, but you can’t tip anyone off.`
+      ? `${life.name} will be left on a doorstep somewhere in Saltmere, with a note. You can’t tip anyone off.`
       : life.age < 13
         ? `${life.name} will step off the train with nowhere to go.`
         : adult
@@ -47,12 +47,12 @@ export function StartStep({ life, set, people, city }: StepProps) {
             options={AREAS}
             onPick={(home) => set({ home })}
           />
-          <p className="dim">They’ll rent a place there if one’s free. They can move or buy their own later.</p>
+          <p className="dim">They’ll rent a place there if one’s free.</p>
         </Panel>
       )}
       {life.age >= 13 && (
         <Panel title={`What ${words.they}’${words.s ? 's' : 're'} good at`}>
-          <p className="dim">Pick up to two. It helps when a job comes up.</p>
+          <p className="dim">Pick up to two.</p>
           <div className="skills" role="group" aria-label="Skills">
             {(Object.entries(SKILLS) as [Skill, (typeof SKILLS)[Skill]][]).map(([id, { name, about }]) => (
               <button key={id} type="button" aria-pressed={life.skills.includes(id)} onClick={() => pickSkill(id)}>
@@ -63,15 +63,7 @@ export function StartStep({ life, set, people, city }: StepProps) {
           </div>
         </Panel>
       )}
-      {adult ? (
-        <Money life={life} set={set} people={people} city={city} />
-      ) : (
-        <Panel>
-          <p className="dim">
-            Only adults can start with money. {guardian ? `${guardian.name} pays for food and a bed.` : ''}
-          </p>
-        </Panel>
-      )}
+      {adult && <Money life={life} set={set} people={people} city={city} />}
     </>
   )
 }
@@ -87,7 +79,7 @@ function Money({ life, set, city }: StepProps) {
     <Panel title="A head start">
       <p className="dim">
         It comes out of your {number(city.handlerCash)} handsels. Rent is around {HOMES.flat.rent} a week.
-        {life.age >= 65 && ' Elders don’t get hired, so savings matter.'}
+        {life.age >= 65 && ' Elders don’t get hired.'}
       </p>
       {pots.map(([pot, name, about]) => {
         const other = pot === 'bank' ? life.cash : life.bank
