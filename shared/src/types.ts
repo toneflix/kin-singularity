@@ -1,6 +1,7 @@
 import type { PlaceId } from './places.ts'
 import type { Outfit, Owned } from './clothes.ts'
 import type { Look, Skill } from './creation.ts'
+import type { HomeModelId } from './property.ts'
 import type { Personality } from './personality.ts'
 import type { StandingView } from './standing.ts'
 
@@ -84,6 +85,20 @@ export interface SecretGlance {
   out: boolean
 }
 
+/** Where someone lives and what they own. */
+export interface LivingView {
+  /** Null for a shared room, the children's home or nowhere. */
+  home: { id: string; name: string; model: HomeModelId } | null
+  /** Who they pay, or null when they own it or live with someone who pays. */
+  landlord: { id: string | null; name: string } | null
+  rent: number
+  overdue: number
+  owner: boolean
+  with: string[]
+  /** What they own and rent out, or could. */
+  lets: { id: string; name: string; rent: number; tenant: string | null }[]
+}
+
 /** What everyone can see on the map. */
 export interface PersonGlance {
   id: string
@@ -114,6 +129,7 @@ export interface PersonDetail extends PersonGlance {
   bank: number
   cash: number
   home: string
+  living: LivingView
   mind: 'basic' | 'full' | 'none'
   awareness: Awareness
   thought: string
