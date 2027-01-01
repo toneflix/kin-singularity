@@ -121,7 +121,7 @@ export function Gate({
 
         return setStep(step === 'forgot' ? 'reset' : 'confirm')
       case 'go':
-        return leaveFor(answer.url, { server: place, key: answer.key })
+        return leaveFor(answer.url, { server: place, key: answer.key, connecting: false })
       case 'newcomer':
         setService(answer.service)
         setTyped((old) => ({ ...old, name: answer.name }))
@@ -166,7 +166,7 @@ export function Gate({
   }, [place])
 
   useEffect(() => {
-    if (!returned?.ticket) return
+    if (!returned?.ticket || returned.connecting) return
 
     const { ticket, key } = returned
 

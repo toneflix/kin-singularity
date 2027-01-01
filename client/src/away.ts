@@ -4,6 +4,8 @@ const KEPT = 'singularity-never-away'
 interface Away {
   server: string
   key: string
+  /** They were already signed in, and are adding another way in. */
+  connecting: boolean
 }
 
 export interface Return extends Away {
@@ -33,10 +35,13 @@ function read(): Return | null {
     return {
       server: away?.server ?? '',
       key: away?.key ?? '',
+      connecting: away?.connecting ?? false,
       ticket: away && ticket,
       problem:
         ended === 'cancelled'
-          ? 'No problem, you can still sign in another way.'
+          ? away?.connecting
+            ? 'No problem, nothing has changed.'
+            : 'No problem, you can still sign in another way.'
           : ended || !away
             ? 'That sign-in didn’t work. Try again.'
             : '',

@@ -1,4 +1,12 @@
-import type { CityGlance, FromClient, FromServer, PersonDetail, PersonGlance, StoryEvent } from '@singularity/shared'
+import type {
+  CityGlance,
+  FromClient,
+  FromServer,
+  Methods,
+  PersonDetail,
+  PersonGlance,
+  StoryEvent,
+} from '@singularity/shared'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { socketAddress } from './settings.ts'
 
@@ -14,6 +22,8 @@ export interface World {
   person: PersonDetail | null
   /** The character who has just been created. */
   born: string | null
+  /** The ways this handler can sign in, once they've asked. */
+  methods: Methods | null
   /** No more old story to fetch. */
   beginning: boolean
 }
@@ -28,6 +38,7 @@ const EMPTY: World = {
   events: [],
   person: null,
   born: null,
+  methods: null,
   beginning: false,
 }
 
@@ -121,6 +132,8 @@ export function useWorld(server: string, token: string) {
 
               return { ...w, events: [...fresh, ...w.events], beginning: !fresh.length }
             })
+          case 'methods':
+            return setWorld((w) => ({ ...w, methods: m.methods }))
           case 'born':
             setWorld((w) => ({ ...w, born: m.id }))
 

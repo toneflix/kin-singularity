@@ -1104,6 +1104,21 @@ input::placeholder {
   height: 24px;
   accent-color: var(--pri);
 }
+.methods {
+  display: grid;
+  gap: 10px;
+}
+.methods > div {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.methods span {
+  flex: 1;
+  display: grid;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 .services {
   display: grid;
   gap: 8px;

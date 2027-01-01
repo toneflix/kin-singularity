@@ -4,16 +4,19 @@ import {
   isNight,
   weekday,
   type Brewing,
+  type FromClient,
   type PersonDetail,
   type StoryEvent,
 } from '@singularity/shared'
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { returned } from './away.ts'
 import { Button, EventRow, Face, Looks, NEEDS, Need, Sheet, number } from './bits.tsx'
 import { CityMap } from './CityMap.tsx'
 import { Creator } from './create/Creator.tsx'
 import { Gate, Waiting } from './Gate.tsx'
 import { Icon } from './icons.tsx'
 import { PersonBody, type Tab } from './PersonSheet.tsx'
+import { SignInMethods } from './SignInMethods.tsx'
 import { useSettings, type Settings } from './settings.ts'
 import { THEMES, wear, type ThemeName } from './themes.ts'
 import { Welcome } from './Welcome.tsx'
@@ -84,6 +87,20 @@ function Play({ settings, change }: { settings: Settings; change: (s: Partial<Se
     }
   }, [world.state, world.events])
 
+  // Finishes adding another way to sign in.
+  const [trouble, setTrouble] = useState('')
+
+  useEffect(() => {
+    if (world.state !== 'live' || !returned?.connecting) return
+
+    const { ticket, key, problem } = returned
+
+    returned.connecting = false
+    setPage('settings')
+    setTrouble(problem)
+    if (ticket) send({ t: 'connect', ticket, key })
+  }, [world.state])
+
   // Points a handler with nobody towards someone to watch over.
   const welcomed = useRef(false)
 
@@ -91,7 +108,7 @@ function Play({ settings, change }: { settings: Settings; change: (s: Partial<Se
     if (world.state !== 'live' || welcomed.current) return
 
     welcomed.current = true
-    if (!world.people.some((p) => p.yours && p.alive)) setPage('welcome')
+    if (!world.people.some((p) => p.yours && p.alive)) setPage((now) => (now === 'settings' ? now : 'welcome'))
   }, [world.state])
 
   useEffect(() => {
@@ -283,7 +300,9 @@ function Play({ settings, change }: { settings: Settings; change: (s: Partial<Se
         {page === 'theme' && <Themes now={settings.theme} pick={(theme) => change({ theme })} onClose={shut} />}
         {page === 'settings' && (
           <SettingsPage
-            handler={world.handler}
+            world={world}
+            trouble={trouble}
+            send={send}
             settings={settings}
             change={change}
             onClose={shut}
@@ -560,14 +579,18 @@ function Themes({ now, pick, onClose }: { now: ThemeName; pick: (t: ThemeName) =
 }
 
 function SettingsPage({
-  handler,
+  world,
+  trouble,
+  send,
   settings,
   change,
   onClose,
   onTheme,
   onSignOut,
 }: {
-  handler: string
+  world: World
+  trouble: string
+  send: (m: FromClient) => void
   settings: Settings
   change: (s: Partial<Settings>) => void
   onClose: () => void
@@ -580,12 +603,14 @@ function SettingsPage({
     <Sheet title="Settings" onClose={onClose}>
       <div className="card row">
         <p>
-          You’re signed in as <strong>{handler}</strong>
+          You’re signed in as <strong>{world.handler}</strong>
         </p>
         <Button icon="key" onClick={onSignOut}>
           Sign out
         </Button>
       </div>
+      {trouble && <p className="problem">{trouble}</p>}
+      <SignInMethods methods={world.methods} server={settings.server} send={send} />
       <Button icon="brush" className="wide" onClick={onTheme}>
         Change your theme
       </Button>
