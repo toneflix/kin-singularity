@@ -1,4 +1,4 @@
-import type { PlaceId } from '@singularity/shared'
+import type { PlaceId, Skill } from '@singularity/shared'
 import type { JobId } from './world.ts'
 
 export interface Job {
@@ -12,6 +12,16 @@ export interface Job {
   doing: string
   /** The city can't do without it, so a newcomer arrives if it stays empty. */
   critical: boolean
+}
+
+/** Which work suits each skill, best first. */
+export const SUITS: Record<Skill, JobId[]> = {
+  lifting: ['docker', 'foreman'],
+  fixing: ['engineer', 'water'],
+  caring: ['nurse', 'teacher'],
+  selling: ['grocer', 'barkeep', 'baker'],
+  numbers: ['clerk', 'officer'],
+  moving: ['courier', 'tram'],
 }
 
 export const JOBS: Record<JobId, Job> = {
@@ -133,6 +143,16 @@ export const JOBS: Record<JobId, Job> = {
     wage: 90,
     payer: 'city',
     doing: 'Racing parcels across town',
+    critical: false,
+  },
+  helper: {
+    title: 'market helper',
+    place: 'square',
+    from: 16,
+    to: 20,
+    wage: 40,
+    payer: 'city',
+    doing: 'Stacking crates after school',
     critical: false,
   },
   tram: {

@@ -1,0 +1,182 @@
+import {
+  GUARDIANS,
+  PLAIN_LOOK,
+  STAGES,
+  buildsFor,
+  sketch,
+  stageOf,
+  toMarkdown,
+  type CityGlance,
+  type FromClient,
+  type NewLife,
+  type PersonGlance,
+} from '@singularity/shared'
+import { useEffect, useRef, useState } from 'react'
+import { Button } from '../bits.tsx'
+import { Icon } from '../icons.tsx'
+import { AgeStep } from './AgeStep.tsx'
+import { LooksStep } from './LooksStep.tsx'
+import { NameStep } from './NameStep.tsx'
+import { PeopleStep } from './PeopleStep.tsx'
+import { PersonalityStep } from './PersonalityStep.tsx'
+import { StartStep } from './StartStep.tsx'
+import { FIRST_NAMES, SURNAMES, WORDS, capital, pick } from './words.ts'
+
+export interface StepProps {
+  life: NewLife
+  set: (some: Partial<NewLife>) => void
+  people: PersonGlance[]
+  city: CityGlance
+}
+
+function blank(): NewLife {
+  const age = 27
+
+  return {
+    name: pick(FIRST_NAMES.she),
+    surname: pick(SURNAMES),
+    pronoun: 'she',
+    age,
+    tribe: null,
+    look: PLAIN_LOOK,
+    guardian: null,
+    ties: [],
+    preset: 'dreamer',
+    markdown: toMarkdown('', { sections: sketch('dreamer', age) }),
+    home: 'mill_street',
+    skills: [],
+    bank: 500,
+    cash: 50,
+    trust: null,
+  }
+}
+
+/** Whether two ages could be a couple: both adults, and neither too young for the other. */
+const couldPair = (a: number, b: number) => a >= 18 && b >= 18 && Math.min(a, b) >= Math.max(a, b) / 2 + 7
+
+export const canPartner = (life: NewLife, p: PersonGlance) => p.single && couldPair(life.age, p.age)
+
+export const canRaise = (life: NewLife, p: PersonGlance, as: keyof typeof GUARDIANS) =>
+  p.age >= 18 && p.age - life.age >= GUARDIANS[as].gap
+
+/** Drops whatever no longer fits after a new age. */
+function fit(life: NewLife, before: NewLife, people: PersonGlance[]): NewLife {
+  if (life.age === before.age) return life
+
+  const { age } = life
+  const adult = age >= 18
+  const find = (id: string) => people.find((p) => p.id === id)
+  const carer = life.guardian && find(life.guardian.id)
+
+  return {
+    ...life,
+    guardian: carer && !adult && canRaise(life, carer, life.guardian!.as) ? life.guardian : null,
+    ties: life.ties.filter((t) => {
+      const p = find(t.id)
+
+      return p && (t.as !== 'partner' || canPartner(life, p)) && (t.as !== 'friend' || age >= 3)
+    }),
+    look: buildsFor(age).includes(life.look.build) ? life.look : { ...life.look, build: 'average' },
+    markdown: adult === before.age >= 18 ? life.markdown : toMarkdown('', { sections: sketch(life.preset, age) }),
+    skills: age >= 13 ? life.skills : [],
+    bank: adult ? life.bank || (before.age >= 18 ? 0 : 500) : 0,
+    cash: adult ? life.cash || (before.age >= 18 ? 0 : 50) : 0,
+    trust: age < 3 ? life.trust : null,
+  }
+}
+
+const STEPS = [
+  { title: () => 'New life', next: () => 'their family and friends', Body: AgeStep },
+  { title: () => 'Family and friends', next: () => 'a name', Body: PeopleStep },
+  { title: () => 'Name and tribe', next: (w: Words) => `${w.their} looks`, Body: NameStep },
+  {
+    title: (w: Words) => `${capital(w.their)} looks`,
+    next: (w: Words) => `who ${w.they} ${w.s ? 'is' : 'are'}`,
+    Body: LooksStep,
+  },
+  {
+    title: (w: Words) => `Who ${w.they} ${w.s ? 'is' : 'are'}`,
+    next: (w: Words) => `how ${w.they} start${w.s}`,
+    Body: PersonalityStep,
+  },
+  { title: (w: Words) => `How ${w.they} start${w.s}`, next: () => '', Body: StartStep },
+]
+
+type Words = (typeof WORDS)['she']
+
+/** Six steps from nobody to somebody. */
+export function Creator({
+  people,
+  city,
+  send,
+  problem,
+  onClose,
+}: {
+  people: PersonGlance[]
+  city: CityGlance
+  send: (m: FromClient) => void
+  /** Changes whenever the world says no to something. */
+  problem: number | null
+  onClose: () => void
+}) {
+  const [life, setLife] = useState(blank)
+  const [step, setStep] = useState(0)
+  const [sent, setSent] = useState(false)
+  const scroll = useRef<HTMLDivElement>(null)
+  const living = people.filter((p) => p.alive)
+  const words = WORDS[life.pronoun]
+  const { title, next, Body } = STEPS[step]!
+  const last = step === STEPS.length - 1
+  const named = life.name.trim() && life.surname.trim()
+
+  useEffect(() => setSent(false), [problem])
+  useEffect(() => {
+    scroll.current?.scrollTo(0, 0)
+  }, [step])
+
+  const set = (some: Partial<NewLife>) => setLife((old) => fit({ ...old, ...some }, old, living))
+
+  const go = () => {
+    if (!last) return setStep(step + 1)
+
+    setSent(true)
+    send({ t: 'create', life: { ...life, name: life.name.trim(), surname: life.surname.trim() } })
+  }
+
+  return (
+    <section className="creator" aria-label="New life" onKeyDown={(e) => e.key === 'Escape' && onClose()}>
+      <header>
+        <button
+          type="button"
+          className="round"
+          aria-label={step ? 'Go back a step' : 'Back to the city'}
+          onClick={() => (step ? setStep(step - 1) : onClose())}
+        >
+          <Icon name="back" />
+        </button>
+        <h1>{title(words)}</h1>
+        <div className="dots" role="img" aria-label={`Step ${step + 1} of ${STEPS.length}`}>
+          {STEPS.map((_, i) => (
+            <i key={i} className={i <= step ? 'on' : ''} />
+          ))}
+        </div>
+      </header>
+      <div className="steps" ref={scroll}>
+        {city.room ? (
+          <Body key={step} life={life} set={set} people={living} city={city} />
+        ) : (
+          <p className="panel">Saltmere is full for now. There’ll be room again when someone’s life ends.</p>
+        )}
+      </div>
+      <footer>
+        <Button main className="wide big" onClick={go} disabled={sent || !city.room || (step >= 2 && !named)}>
+          {last ? (sent ? 'One moment…' : `Bring ${life.name.trim()} to life`) : `Next: ${next(words)}`}
+        </Button>
+      </footer>
+    </section>
+  )
+}
+
+export const stageName = (age: number) => stageOf(age).name.toLowerCase()
+
+export { STAGES }

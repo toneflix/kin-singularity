@@ -152,7 +152,7 @@ describe('a city worth watching', () => {
   })
   it('shows a handler what their own people hide, and never an NPC’s secret', () => {
     const g = makeGame()
-    const views = new Views(g)
+    const views = new Views(g, g.cfg)
 
     expect(views.detail(g.w.people.ada!).secrets[0]).toMatchObject({ knownBy: [], out: false })
     expect(views.detail(g.w.people.bram!).secrets).toEqual([])

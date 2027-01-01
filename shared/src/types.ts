@@ -1,4 +1,5 @@
 import type { PlaceId } from './places.ts'
+import type { Look, Skill } from './creation.ts'
 import type { Personality } from './personality.ts'
 
 /** "npc" runs on code alone. "smart_npc" uses AI. "character" belongs to a handler and uses AI. */
@@ -95,6 +96,11 @@ export interface PersonGlance {
   yours: boolean
   low: NeedName | null
   bubble: { text: string; at: number } | null
+  /** Null for people with a picture of their own. */
+  look: Look | null
+  /** Set while someone under 18 has nobody. `until` is when a baby’s time runs out. */
+  alone: { until: number | null } | null
+  single: boolean
 }
 
 /** What a handler sees when they open someone's page. */
@@ -118,6 +124,9 @@ export interface PersonDetail extends PersonGlance {
   /** What they know about other people. */
   knows: { id: number; about: string; text: string }[]
   whispersLeft: number
+  skills: Skill[]
+  /** What’s left in a hidden trust fund, and whether anyone has found it. */
+  trust: { amount: number; found: boolean } | null
 }
 
 export interface CityGlance {
@@ -125,6 +134,8 @@ export interface CityGlance {
   speed: number
   treasury: number
   handlerCash: number
+  /** How many more characters this world has room for. */
+  room: number
   /** Every handsel in the world. It never changes, because money only moves. */
   supply: number
   brewing: Brewing[]

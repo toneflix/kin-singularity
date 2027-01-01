@@ -138,7 +138,7 @@ export class Aims {
   /** Once a day: see who has got there, and give people without an aim something to want. */
   daily() {
     for (const p of this.city.living()) {
-      if (!hasMind(p)) continue
+      if (!hasMind(p) || this.city.ageOf(p) < 3) continue
 
       const a = p.aim
 

@@ -33,8 +33,13 @@ abstract class Surprise {
       .map(([, p]) => p)
   }
 
+  /** Everyone old enough to have a part in it. */
+  protected people() {
+    return this.city.living().filter((p) => this.city.ageOf(p) >= 3)
+  }
+
   protected awake() {
-    return this.shuffle(this.city.living().filter(awake))
+    return this.shuffle(this.people().filter(awake))
   }
 
   protected closeness(p: Person, o: Person) {
@@ -201,7 +206,7 @@ class Fever extends Surprise {
   readonly name = 'fever'
 
   happen() {
-    const sick = this.shuffle(this.city.living().filter((p) => p.health > 70)).slice(0, 3)
+    const sick = this.shuffle(this.people().filter((p) => p.health > 70)).slice(0, 3)
 
     if (sick.length < 3) return false
 

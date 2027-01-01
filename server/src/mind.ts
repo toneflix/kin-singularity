@@ -219,6 +219,20 @@ export class Mind {
           text: `${this.city.nameOf(why.child)}, a child you care about, has nobody left to look after them.`,
           about: [why.child],
         }
+      case 'foundling': {
+        const child = this.w.people[why.child]!
+        const who =
+          this.city.ageOf(child) < 3
+            ? `a baby, alone in a blanket, with a note that says ${child.name}`
+            : `${child.name}, ${this.city.ageOf(child)}, who has nobody and sleeps rough`
+
+        return {
+          text: why.asked
+            ? `${child.name}, ${this.city.ageOf(child)}, has nobody and just asked you for help.`
+            : `You come across ${who}.`,
+          about: [why.child],
+        }
+      }
       default:
         return { text: 'You have a moment to yourself.', about: [] }
     }

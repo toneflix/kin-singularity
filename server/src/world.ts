@@ -1,12 +1,15 @@
 import type {
+  Clue,
   Debt,
   EventKind,
   Kind,
+  Look,
   Memory,
   Needs,
   Personality,
   PlaceId,
   Relationship,
+  Skill,
   StoryEvent,
   Tribe,
 } from '@singularity/shared'
@@ -36,6 +39,7 @@ export type JobId =
   | 'barkeep'
   | 'tram'
   | 'courier'
+  | 'helper'
 
 export interface Doing {
   what: 'sleep' | 'work' | 'eat' | 'school' | 'idle' | 'visit' | 'pray' | 'rest' | 'heal' | 'travel'
@@ -59,6 +63,7 @@ export type Trigger =
   | { type: 'asked_out'; by: string; text: string }
   | { type: 'hungry_and_broke' }
   | { type: 'orphan'; child: string }
+  | { type: 'foundling'; child: string; asked: boolean }
   | DilemmaTrigger
 
 export type DilemmaName =
@@ -149,6 +154,23 @@ export interface Person {
   whispers: { day: string; used: number }
   aidDay: number
   overdueRent: number
+  look?: Look
+  skills?: Skill[]
+  /** Set while someone under 18 has nobody. */
+  alone?: Alone | null
+  trust?: Trust | null
+}
+
+export interface Alone {
+  since: number
+  /** Who has already been given the chance to help. */
+  asked: string[]
+}
+
+export interface Trust {
+  clue: Clue
+  story: string
+  found: boolean
 }
 
 export interface LedgerRow {
@@ -198,6 +220,8 @@ export const bankOf = (id: string) => `bank:${id}`
 export const cashOf = (id: string) => `cash:${id}`
 
 export const savingsOf = (id: string) => `savings:${id}`
+
+export const trustOf = (id: string) => `trust:${id}`
 
 export function relate(p: Person, other: string): Bond {
   return (p.relationships[other] ??= { id: other, label: 'neighbour', closeness: 0, note: '' })

@@ -8,6 +8,7 @@ export interface Config {
   worldId: string
   speed: number
   smartNpcLimit: number
+  characterLimit: number
   accessCode: string
   allowedOrigins: string[]
   databaseUrl: string
@@ -80,6 +81,7 @@ export function readConfig(env: Env): Config {
     worldId: env.WORLD_ID?.trim() || 'saltmere',
     speed: number(env, 'WORLD_SPEED', 1, 0, MAX_SPEED),
     smartNpcLimit: number(env, 'SMART_NPC_LIMIT', 0, 0, 1000),
+    characterLimit: number(env, 'CHARACTER_LIMIT', 30, 0, 500),
     accessCode: env.ACCESS_CODE?.trim() ?? '',
     allowedOrigins: (env.ALLOWED_ORIGINS ?? '')
       .split(',')
