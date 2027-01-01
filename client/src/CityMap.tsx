@@ -1,11 +1,13 @@
-import { PLACES, stageOf, type CrowdView, type Gaze, type PersonGlance, type PlaceId, type Weather } from '@singularity/shared'
+import { PLACES, findHome, stageOf, type CrowdView, type Gaze, type IndoorsView, type PersonGlance, type PlaceId, type Weather } from '@singularity/shared'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Face, number } from './bits.tsx'
 import { City } from './city/City.ts'
 import { Hands } from './city/Hands.ts'
+import type { Peek } from './city/home/Indoors.ts'
 import { pinOf, standingAt } from './city/standing.ts'
 import { StreetLife } from './city/StreetLife.ts'
 import { capital } from './create/words.ts'
+import { Floors } from './Floors.tsx'
 import { useFollow, type Found } from './follow.ts'
 import { Icon } from './icons.tsx'
 import { still } from './motion.ts'
@@ -20,6 +22,7 @@ const NAMED = 62
 /** How close the view goes to show someone outdoors, and someone inside. */
 const CLOSE_UP = 26
 const OUTSIDE = 62
+const AT_HOME = 19
 
 /** How much one press of a button turns the city, in radians. */
 const TURN = Math.PI / 4
@@ -50,6 +53,8 @@ export function CityMap({
   beside,
   onOpen,
   onLook,
+  indoors,
+  onPeek,
   onCrowd,
   onProgress,
   onReady,
@@ -67,6 +72,10 @@ export function CityMap({
   onOpen: (id: string) => void
   /** Says where the view is, so the right people are sent. */
   onLook: (at: Partial<Gaze>) => void
+  /** The homes being looked at, as far as this handler may see them. */
+  indoors: IndoorsView[]
+  /** Says which homes to send. */
+  onPeek: (homes: string[]) => void
   /** Opens the list of everyone at a place. */
   onCrowd: (place: PlaceId) => void
   /** The server's clock, in milliseconds. */
@@ -77,6 +86,7 @@ export function CityMap({
   onReady: (how: 'ready' | 'failed') => void
 }) {
   const { rest, spots } = crowd
+  const homes = crowd.homes.join()
   const box = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const city = useRef<City | null>(null)
@@ -88,6 +98,7 @@ export function CityMap({
   const people = useMemo(() => life.placed(crowd), [life, crowd, travelling])
   const [state, setState] = useState<'building' | 'ready' | 'missing'>('building')
   const [near, setNear] = useState(false)
+  const [peek, setPeek] = useState<Peek | null>(null)
   const now = useRef({ time, weather })
   const named = useMemo(() => new Set(crowd.named), [crowd])
   const unwatched = useRef(new Set<string>())
@@ -103,9 +114,11 @@ export function CityMap({
     if (!person || !eye) return state === 'missing'
 
     const head = city.current!.headOf(life.holderOf(id))
-    const to = head ?? life.whereabouts(id) ?? pinOf(person.place)
+    const home = !travelling.has(id) && person.place !== 'sea' && person.address ? findHome(person.address) : null
+    const inside = home?.building.street === person.place ? home : null
+    const to = head ?? life.whereabouts(id) ?? inside?.building ?? pinOf(person.place)
     const { goal } = eye
-    const far = Math.min(goal.far, head ? CLOSE_UP : OUTSIDE)
+    const far = Math.min(goal.far, inside ? AT_HOME : head ? CLOSE_UP : OUTSIDE)
     const there = Math.hypot(to.x - goal.x, to.z - goal.z) < 0.1 && goal.far - far < 0.1
     const share = there || still() ? 1 : 1 - Math.exp(-seconds * 4)
     const ease = (from: number, to: number) => from + (to - from) * share
@@ -133,7 +146,7 @@ export function CityMap({
 
       put(el, head && (!unwatched.current.has(id) || of.sees(head)) ? head : null)
     }
-    for (const [place, el] of pins.current) put(el, of.above(place), () => pin)
+    for (const [place, el] of pins.current) put(el, of.indoors.open?.building.street === place ? null : of.above(place), () => pin)
 
     setNear((was) => far < (was ? NAMED * 1.08 : NAMED))
 
@@ -165,6 +178,7 @@ export function CityMap({
     const hands = new Hands(el, made.eye, letGo)
 
     city.current = made
+    made.peeked = setPeek
     made.after = () => label(made)
     made.fit(el.clientWidth, el.clientHeight)
     fit.observe(el)
@@ -179,16 +193,30 @@ export function CityMap({
 
   useEffect(() => life.update(crowd, still()), [life, crowd])
   useEffect(() => city.current?.populate(people, travelling, spots), [people, travelling, spots])
+
+  const watched = useMemo(() => new Set(homes ? homes.split(',') : []), [homes])
+  const looking = peek && peek.floor !== null ? peek.building.floors[peek.floor]!.map((u) => u.id).join() : ''
+
+  useEffect(() => city.current?.indoors.fill(indoors, watched, travelling), [indoors, watched, travelling])
+  useEffect(() => onPeek(looking ? looking.split(',') : []), [looking, onPeek])
   useEffect(() => {
     if (city.current) city.current.eye.covered = beside ? PAGE : 0
   }, [beside])
 
+  /** Everyone at home on the floor that's open. */
+  const home = useMemo(
+    () => new Map(looking ? indoors.flatMap((h) => h.people.filter((p) => !travelling.has(p.id)).map((p) => [p.id, p])) : []),
+    [looking, indoors, travelling],
+  )
+
   const { groups, apart, more } = useMemo(() => {
     const groups = new Map<PlaceId, PersonGlance[]>()
-    const apart: PersonGlance[] = []
+    const apart: PersonGlance[] = [...home.values()]
     const more = { ...rest }
 
     for (const p of people) {
+      if (home.has(p.id)) continue
+
       const unnamed = isUnwatched(p) && p.id !== marked
 
       const followed = near || (unnamed && named.has(p.id))
@@ -202,11 +230,11 @@ export function CityMap({
     for (const place of Object.keys(more) as PlaceId[]) if (!groups.has(place)) groups.set(place, [])
 
     return { groups, apart, more }
-  }, [people, rest, travelling, near, marked, named])
+  }, [people, rest, travelling, near, marked, named, home])
 
   unwatched.current = useMemo(
-    () => new Set(apart.filter((p) => isUnwatched(p) && p.id !== marked).map((p) => p.id)),
-    [apart, marked],
+    () => new Set(apart.filter((p) => isUnwatched(p) && p.id !== marked && !home.has(p.id)).map((p) => p.id)),
+    [apart, marked, home],
   )
 
   /** The places where someone is named. */
@@ -224,13 +252,13 @@ export function CityMap({
         if (
           p.bubble &&
           !travelling.has(p.id) &&
-          (!isUnwatched(p) || isOut(p)) &&
+          (!isUnwatched(p) || isOut(p) || home.has(p.id)) &&
           p.bubble.at > (last.get(p.place)?.bubble?.at ?? -Infinity)
         )
           last.set(p.place, p)
 
     return new Set([...last.values()].map((p) => p.id))
-  }, [people, travelling, bubbles])
+  }, [people, travelling, bubbles, home])
 
   const holder = marked && life.holderOf(marked)
   const keep = <K,>(all: Map<K, HTMLElement>, key: K) => (el: HTMLElement | null) => {
@@ -316,10 +344,14 @@ export function CityMap({
           >
             <Face id={p.id} name={p.name} size={26} />
             <b>{p.name}</b>
-            {p.low && <em>!</em>}
+            {p.low && !p.asleep && <em>!</em>}
+            {p.asleep && <em className="zz">z</em>}
             {speaking.has(p.id) && <Bubble key={p.bubble!.at} text={p.bubble!.text} />}
           </button>
         ))}
+      {state === 'ready' && peek && (
+        <Floors peek={peek} watched={watched} onFloor={(floor) => (letGo(), city.current?.indoors.choose(floor))} />
+      )}
       {state !== 'missing' && (
         <div className="zoom">
           <button type="button" aria-label="Zoom in" onClick={press((eye) => eye.zoom(1.5))}>

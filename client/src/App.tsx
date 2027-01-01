@@ -76,7 +76,7 @@ export function App() {
 
 /** The game itself, for one handler in one world. */
 function Play({ settings, change }: { settings: Settings; change: (s: Partial<Settings>) => void }) {
-  const { world, note, send, open, look, wonder, clock } = useWorld(settings.server, settings.token)
+  const { world, note, send, open, look, peek, wonder, clock } = useWorld(settings.server, settings.token)
   const [page, setPage] = useState<Page>(null)
   const [person, setPerson] = useState<string | null>(null)
   const [tab, setTab] = useState<Tab>('life')
@@ -252,6 +252,8 @@ function Play({ settings, change }: { settings: Settings; change: (s: Partial<Se
           beside={!!person && matchMedia(WIDE).matches}
           onOpen={show}
           onLook={look}
+          indoors={world.indoors}
+          onPeek={peek}
           onCrowd={showPlace}
           onProgress={setLoaded}
           clock={clock}

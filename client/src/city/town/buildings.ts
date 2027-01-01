@@ -90,8 +90,8 @@ export interface Building {
   beside: [number, number]
 }
 
-const STOREY = 3.1
-const GROUND = 3.5
+export const STOREY = 3.1
+export const GROUND = 3.5
 
 export const heightOf = ({ floors }: Pick<Building, 'floors'>) => GROUND + STOREY * (floors - 1)
 

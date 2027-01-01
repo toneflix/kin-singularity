@@ -175,7 +175,7 @@ export class Crowd {
     handler: string,
     always: (string | null)[],
     busy: string[],
-  ): Omit<CrowdView, 'people'> & { people: Person[] } {
+  ): Omit<CrowdView, 'people' | 'homes'> & { people: Person[] } {
     const yours = (this.watched.get(handler) ?? [])
       .toSorted((a, b) => Number(b.alive) - Number(a.alive))
       .slice(0, MOST.yours)
@@ -203,6 +203,16 @@ export class Crowd {
       bustle: this.memory.bustle,
       ...this.movements(seen),
     }
+  }
+
+  /** The homes where these handlers' characters live. */
+  homesOf(handlers: Iterable<string>) {
+    const homes = new Set<string>()
+
+    for (const handler of handlers)
+      for (const p of this.watched.get(handler) ?? []) if (p.alive && p.address) homes.add(p.address)
+
+    return [...homes].sort()
   }
 
   /** Whoever can be seen outdoors or has a handler, nearest places first, until there are too many to show. */

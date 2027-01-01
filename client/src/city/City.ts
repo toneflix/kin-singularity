@@ -1,8 +1,6 @@
-import { BEHIND, hourOf, isHot, isWet, type PersonGlance, type PlaceId, type Weather } from '@singularity/shared'
+import { BEHIND, BUILDINGS, hourOf, isHot, isWet, type PersonGlance, type PlaceId, type Weather } from '@singularity/shared'
 import {
   type Box3,
-  BufferAttribute,
-  BufferGeometry,
   Mesh,
   NoToneMapping,
   PlaneGeometry,
@@ -13,13 +11,16 @@ import {
 } from 'three'
 import { Eye } from './Eye.ts'
 import { Falling } from './Falling.ts'
+import { Indoors, type Front, type Peek } from './home/Indoors.ts'
+import { levelOf } from './home/plan.ts'
 import { Shade } from './Shade.ts'
+import { shapeOf } from './shape.ts'
 import { pinOf } from './standing.ts'
 import type { StreetLife } from './StreetLife.ts'
 import { air, heavens, picture, shadow, surface, water } from './surface.ts'
 import type { Town } from './town/builder.worker.ts'
 import { tallAt, type Ground } from './town/ground.ts'
-import type { Block } from './town/Kit.ts'
+import { partOf } from './town/homes.ts'
 import { WATER } from './town/shape.ts'
 import { FILES, Troupe } from './Troupe.ts'
 
@@ -48,6 +49,9 @@ const PARTS = 1 + FILES.length
 
 /** How many pictures to draw with everything in place before anyone sees them. */
 const REHEARSALS = 2
+
+/** Long enough for everyone at home to get where they're going, in seconds. */
+const AT_ONCE = 60
 
 /** What the city says while it's getting ready. */
 export interface Opening {
@@ -82,8 +86,12 @@ export function darkness(time: number) {
 /** Saltmere in 3D, drawn onto a canvas. */
 export class City {
   readonly eye: Eye
+  /** The building that's open, and everyone at home in it. */
+  readonly indoors: Indoors
   /** Called after every picture, so names can follow the people they belong to. */
   after: () => void = () => {}
+  /** Called when the view comes close to a building people live in, and when it goes away again. */
+  peeked: (peek: Peek | null) => void = () => {}
   private readonly pen: WebGLRenderer
   private readonly scene = new Scene()
   private readonly cityShades = new Scene()
@@ -91,6 +99,7 @@ export class City {
   private readonly cityShade: Shade
   private readonly moverShade: Shade
   private readonly parts: { mesh: Mesh; reach: Box3; far: number; all: number }[] = []
+  private readonly fronts = new Map<string, Front>()
   private readonly falling: Falling
   private readonly builder: Worker
   private ground: Ground | null = null
@@ -126,6 +135,11 @@ export class City {
     this.cityShade = new Shade(roomy ? 4096 : 2048)
     this.moverShade = new Shade(roomy ? 2048 : 1024)
     this.falling = new Falling(roomy ? 1 : 0.6)
+    this.indoors = new Indoors(this.scene, this.moverShades, this.fronts)
+    this.indoors.changed = (peek) => {
+      this.eye.lookInto(peek && peek.floor !== null ? levelOf(peek.floor) : null)
+      this.peeked(peek)
+    }
     this.setting()
 
     this.builder = new Worker(new URL('./town/builder.worker.ts', import.meta.url), { type: 'module' })
@@ -161,13 +175,11 @@ export class City {
     this.eye.fit(width, height)
   }
 
-  headOf = (id: string) => this.troupe?.headOf(id) ?? null
+  headOf = (id: string) => this.indoors.headOf(id) ?? this.troupe?.headOf(id) ?? null
 
   /** Whether nothing tall stands between the camera and someone with their head here. */
   sees(head: Vector3) {
-    const { ground } = this
-
-    if (!ground) return true
+    if (!this.ground) return true
 
     const chest = head.clone().setY(head.y - CHEST)
     const from = this.eye.camera.position
@@ -177,7 +189,7 @@ export class City {
     for (let i = 1; i < steps; i++) {
       at.lerpVectors(chest, from, i / steps)
       if (at.y > TALLEST) return true
-      if (tallAt(ground, at.x, at.z) > at.y) return false
+      if (this.tall(at.x, at.z) > at.y) return false
     }
 
     return true
@@ -194,6 +206,7 @@ export class City {
     this.over = true
     cancelAnimationFrame(this.frame)
     this.builder.terminate()
+    this.indoors.dispose()
     this.troupe?.dispose()
     this.cityShade.dispose()
     this.moverShade.dispose()
@@ -201,6 +214,13 @@ export class City {
     for (const { mesh } of this.parts) mesh.geometry.dispose()
 
     this.pen.dispose()
+  }
+
+  /** How tall the building at a spot is, without the floors that have been taken off. */
+  private readonly tall = (x: number, z: number) => {
+    const { open } = this.indoors
+
+    return open && this.indoors.covers(x, z) ? open.level : this.ground ? tallAt(this.ground, x, z) : 0
   }
 
   private arrive() {
@@ -224,14 +244,18 @@ export class City {
   private raise({ blocks, ground }: Town) {
     const solid = surface()
     const dark = shadow()
+    const homes = new Map(BUILDINGS.map(({ id }) => [partOf(id), id]))
 
     for (const block of blocks) {
       const shape = shapeOf(block)
       const mesh = new Mesh(shape, solid)
+      const cast = new Mesh(shape, dark)
+      const home = homes.get(block.part)
 
       shape.computeBoundingBox()
       this.scene.add(mesh)
-      this.cityShades.add(new Mesh(shape, dark))
+      this.cityShades.add(cast)
+      if (home) this.fronts.set(home, { seen: mesh, cast })
       this.parts.push({ mesh, reach: shape.boundingBox!, far: block.far, all: block.faces.length })
     }
 
@@ -261,12 +285,15 @@ export class City {
     const { time, weather, clock } = this.now()
     const round = this.still ? 0 : ((clock - BEHIND) / 1000) % OVER
 
-    eye.step(this.still ? 0 : seconds, (x, z) => (this.ground ? tallAt(this.ground, x, z) : 0))
+    if (this.ground) this.indoors.watch(eye.goal)
+    eye.step(this.still ? 0 : seconds, this.tall)
     if (!this.still) life.step(clock)
 
     this.breathe(seconds, round, time, weather)
+    this.falling.spare(this.indoors.open?.building)
     this.falling.step(this.still ? 0 : seconds, round, weather, eye.camera, this.canvas.height)
     this.troupe?.play(life, round, air.night.value, weather, eye.camera)
+    if (this.troupe) this.indoors.play(this.still ? AT_ONCE : seconds, (clock - BEHIND) / 1000, this.troupe.figures, eye.camera.position, eye.now)
     for (const { mesh, reach, far, all } of this.parts)
       mesh.geometry.setDrawRange(0, reach.distanceToPoint(eye.camera.position) < DETAILED ? all : far)
 
@@ -275,7 +302,7 @@ export class City {
     const close = eye.now.far < CLOSE
 
     air.closeUp.value = close ? 1 : 0
-    this.moverShade.draw(pen, close ? [this.moverShades, this.cityShades] : [this.moverShades], new Vector3(eye.now.x, 0, eye.now.z), around)
+    this.moverShade.draw(pen, close ? [this.moverShades, this.cityShades] : [this.moverShades], new Vector3(eye.now.x, eye.level, eye.now.z), around)
     air.moverShade.value = this.moverShade.picture
     air.moverShadeAt.value = this.moverShade.at
     air.moverShadeDot.value.set(...this.moverShade.dot(around * 2))
@@ -331,16 +358,4 @@ export class City {
     if (usual > SLOW) this.sharp = Math.max(Math.min(SOFTEST, most), this.sharp * 0.85)
     else if (usual < FAST) this.sharp = Math.min(most, this.sharp * 1.1)
   }
-}
-
-function shapeOf({ at, normal, colour, glow, faces }: Block) {
-  const shape = new BufferGeometry()
-
-  shape.setAttribute('position', new BufferAttribute(at, 3))
-  shape.setAttribute('finish', new BufferAttribute(normal, 4, true))
-  shape.setAttribute('colour', new BufferAttribute(colour, 4, true))
-  shape.setAttribute('glow', new BufferAttribute(glow, 4, true))
-  shape.setIndex(new BufferAttribute(faces, 1))
-
-  return shape
 }

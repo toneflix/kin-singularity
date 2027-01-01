@@ -137,6 +137,19 @@ export interface PersonGlance {
   single: boolean
   /** What they came in, or null when they walked. */
   riding: Riding | null
+  /** The home they live in. Only sent to their own handler and that handler's fellows. */
+  address: string | null
+}
+
+/** What someone's busy with. */
+export type Pursuit = 'sleep' | 'work' | 'eat' | 'school' | 'idle' | 'visit' | 'pray' | 'rest' | 'heal' | 'travel' | 'play'
+
+/** Inside a home, for the handlers of the people who live there. */
+export interface IndoorsView {
+  id: string
+  /** Whoever's in, and what they're busy with. */
+  people: (PersonGlance & { what: Pursuit })[]
+  things: ThingView[]
 }
 
 /** What a handler sees when they open someone's page. The private parts are empty unless the character is theirs. */

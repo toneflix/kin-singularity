@@ -1,7 +1,7 @@
 import { Group, Matrix4, Mesh, Quaternion, Vector3, type BufferGeometry } from 'three'
 import type { Act, Dressed } from './cast.ts'
 import type { Figure } from './Figures.ts'
-import { shadow, surface } from './surface.ts'
+import { shadow, surface, type Rooms } from './surface.ts'
 
 /** Anything in the city that can be seen, and throws a shadow. */
 export interface Visible {
@@ -50,6 +50,8 @@ export class Doll implements Visible {
     readonly who: Dressed,
     private readonly sheltered: boolean,
     grips: boolean,
+    /** The light in the rooms around them, when they're at home. */
+    rooms?: Rooms,
   ) {
     const count = figure.about.bones!.length
     const layers = who.layers.filter((l) => !(l.name === 'handR' && (sheltered || grips)) && !(l.name === 'handL' && grips))
@@ -62,8 +64,8 @@ export class Doll implements Visible {
     this.turns = this.bones.map(() => new Quaternion())
     this.spots = this.bones.map(() => new Vector3())
     this.shapes = { near: figure.join(layers, 'near'), far: figure.join(layers, 'far') }
-    this.solid = surface({ bones: this.bones })
-    this.fading = surface({ bones: this.bones, shown: this.shown })
+    this.solid = surface({ bones: this.bones, rooms })
+    this.fading = surface({ bones: this.bones, shown: this.shown, rooms })
     this.fadingCloth = surface({ shown: this.shown })
     this.dark = shadow(this.bones)
     this.body = new Mesh(this.shapes.near, this.solid)
@@ -79,6 +81,14 @@ export class Doll implements Visible {
   /** How tall they are, in metres. */
   get tall() {
     return this.figure.about.tall! * this.who.size
+  }
+
+  /** How high they are when they sit on the ground, in metres. */
+  get perch() {
+    const { bones, moves, tall } = this.figure.about
+    const frame = moves!.sit?.frames[0]
+
+    return frame ? (bones![0]!.at[1] + frame.at(-2)! - tall! * 0.07) * this.who.size : 0
   }
 
   /** Whether they're under an umbrella. */

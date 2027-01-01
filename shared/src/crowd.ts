@@ -30,6 +30,8 @@ export interface CrowdView {
   kerbs: Record<string, Kerbed[]>
   /** Which spot people stand on, when they're out somewhere, by their id. */
   spots: Record<string, number>
+  /** The homes this handler can see inside. */
+  homes: string[]
   /** How many more are at each place. */
   rest: Partial<Record<PlaceId, number>>
   /** How full the streets have been lately, oldest first. */

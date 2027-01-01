@@ -9,9 +9,13 @@ export interface Sight {
   readable: string[]
 }
 
+/** Their own handler can look in on them at home, and so can that handler's fellows. */
+export const canWatch = (p: Person, handler: string, fellows: ReadonlySet<string>) =>
+  !!p.handler && (p.handler === handler || fellows.has(p.handler))
+
 /** Their own handler can read it, and so can that handler's fellows unless it's been kept private. */
 export const canRead = (p: Person, handler: string, fellows: ReadonlySet<string>) =>
-  !!p.handler && (p.handler === handler || (fellows.has(p.handler) && !p.keepsPersonality))
+  canWatch(p, handler, fellows) && (p.handler === handler || !p.keepsPersonality)
 
 export function sightOf(people: Person[], handler: string, fellows: ReadonlySet<string>): Sight {
   return {

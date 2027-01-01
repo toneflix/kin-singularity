@@ -11,6 +11,7 @@ import {
   type CityGlance,
   type CrowdView,
   type HomeView,
+  type IndoorsView,
   type Gaze,
   type NeedName,
   type Personality,
@@ -24,7 +25,7 @@ import type { Config } from './config.ts'
 import { Crowds, type Crowd } from './crowds.ts'
 import type { Game } from './game.ts'
 import { JOBS } from './jobs.ts'
-import { canRead, canSee, sightOf } from './sight.ts'
+import { canRead, canSee, canWatch, sightOf } from './sight.ts'
 import { bankOf, cashOf, hasMind, purseOf, trustOf, type City, type Person } from './world.ts'
 
 export const realDay = (now: number) => new Date(now).toISOString().slice(0, 10)
@@ -114,9 +115,10 @@ export class Views {
     { crowd, city, brewing }: Snapshot,
     look: Gaze = WHOLE_CITY,
     open: string | null = null,
+    fellows: ReadonlySet<string> = new Set(),
   ): { crowd: CrowdView; city: CityGlance } {
     return {
-      crowd: this.crowdFor(handler, { crowd, brewing }, look, open),
+      crowd: this.crowdFor(handler, { crowd, brewing }, look, open, fellows),
       city: {
         ...city,
         handlerCash: this.city.balance(purseOf(handler)),
@@ -133,19 +135,28 @@ export class Views {
     { crowd, brewing }: Pick<Snapshot, 'crowd' | 'brewing'>,
     look: Gaze,
     open: string | null,
+    fellows: ReadonlySet<string>,
   ): CrowdView {
     const busy = this.game.unfinished.seenBy(handler, brewing).flatMap((b) => b.who)
     const view = crowd.from(look, handler, [look.find, open], busy)
 
-    return { ...view, people: view.people.map((p) => this.glance(p, handler)) }
+    return {
+      ...view,
+      people: view.people.map((p) => this.glance(p, handler, fellows)),
+      homes: crowd.homesOf([handler, ...fellows]),
+    }
   }
 
   isSingle(p: Person) {
     return !Object.values(p.relationships).some((r) => r.label === 'partner' && this.w.people[r.id]?.alive)
   }
 
-  glance(p: Person, handler: string): PersonGlance {
-    return { ...this.person(p), yours: p.handler === handler }
+  glance(p: Person, handler: string, fellows: ReadonlySet<string> = new Set()): PersonGlance {
+    return {
+      ...this.person(p),
+      yours: p.handler === handler,
+      address: (canWatch(p, handler, fellows) && p.address) || null,
+    }
   }
 
   /** Their job, or what they do instead. */
@@ -172,7 +183,7 @@ export class Views {
     return sightOf(Object.values(this.w.people), handler, fellows)
   }
 
-  private person(p: Person): Omit<PersonGlance, 'yours'> {
+  private person(p: Person): Omit<PersonGlance, 'yours' | 'address'> {
     const low =
       (Object.entries(p.needs) as [NeedName, number][]).filter(([, v]) => v < 25).sort((a, b) => a[1] - b[1])[0]?.[0] ??
       null
@@ -207,6 +218,7 @@ export class Views {
     return {
       ...all,
       ...PRIVATE,
+      address: (canWatch(p, handler, fellows) && p.address) || null,
       personality: p.personality && canRead(p, handler, fellows) ? forReading(p.personality) : null,
       living: { ...all.living, overdue: 0 },
       relationships: all.relationships.map(fromOutside),
@@ -222,6 +234,7 @@ export class Views {
     return {
       ...this.person(p),
       yours,
+      address: (yours && p.address) || null,
       surname: p.surname,
       tribe: p.tribe,
       health: Math.round(p.health),
@@ -294,6 +307,29 @@ export class Views {
     const { homes } = this.game.simulation
 
     return homes.all().map((h) => homes.view(h))
+  }
+
+  /** Inside some homes, leaving out any where no character of this handler's or their fellows' lives. */
+  indoors(handler: string, ids: readonly string[], fellows: ReadonlySet<string> = new Set()): IndoorsView[] {
+    const { homes } = this.game.simulation
+
+    return ids.flatMap((id) => {
+      const home = homes.deeds.find(id)
+      const watched = home ? homes.residents(home).filter((p) => canWatch(p, handler, fellows)) : []
+      const own = watched.find((p) => p.handler === handler)
+      const host = own ?? watched[0]
+
+      if (!home || !host) return []
+
+      return {
+        id,
+        people: homes.inside(home).map((p) => ({ ...this.glance(p, handler, fellows), what: p.doing.what })),
+        things: homes.things
+          .view(host)
+          .filter((t) => t.spot)
+          .map((t) => (own ? t : { ...t, from: null })),
+      }
+    })
   }
 
   vehicles(): VehicleView[] {

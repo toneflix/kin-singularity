@@ -18,7 +18,7 @@ function makeTrips() {
 
     const view = crowds.now(people, 1).from({ x: 0, z: 0, far: 260, find: null }, 'nobody', ids, [])
 
-    return { ...view, people: view.people.map((p) => ({ ...p, age: 30 })) as unknown as PersonGlance[] }
+    return { ...view, homes: [], people: view.people.map((p) => ({ ...p, age: 30 })) as unknown as PersonGlance[] }
   }
 
   for (const id of ids) people[id] = { ...people[id]!, place: 'square', riding: undefined, job: null }

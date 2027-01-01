@@ -32,6 +32,8 @@ export interface Piece extends Turn, Finish {
 
 /** A part of the city that's drawn in one go. Everything after `far` is only for close by. */
 export interface Block {
+  /** Which part of the city this is. */
+  part: string
   at: Float32Array
   normal: Int8Array
   colour: Uint8Array
@@ -99,8 +101,9 @@ class Heap {
   readonly faces: number[] = []
   readonly fine: number[] = []
 
-  get block(): Block {
+  block(part: string): Block {
     return {
+      part,
       at: new Float32Array(this.at),
       normal: new Int8Array(this.normal),
       colour: new Uint8Array(this.colour),
@@ -135,7 +138,7 @@ export class Kit {
   }
 
   get blocks(): Block[] {
-    return [...this.heaps.values()].filter((h) => h.faces.length).map((h) => h.block)
+    return [...this.heaps].filter(([, h]) => h.faces.length).map(([part, h]) => h.block(part))
   }
 
   /** Makes something in its own space, such as a tree around its trunk. */
@@ -259,6 +262,39 @@ export class Kit {
 
         normal.push(...n)
         at.push(...n.map((v) => v * r))
+        if (i === seg || j === rings) continue
+
+        const a = j * (seg + 1) + i
+
+        faces.push(a + 1, a, a + seg + 1, a + 1, a + seg + 1, a + seg + 2)
+      }
+
+    this.add(at, normal, faces, x, y, z, colour, o)
+  }
+
+  /** A box with its edges well rounded off, such as a cushion, with its middle on y. */
+  cushion(w: number, h: number, d: number, x: number, y: number, z: number, colour: string, o: Piece = {}) {
+    const [seg, rings, round] = [o.seg ?? 20, o.rings ?? 10, 0.4]
+    const bulge = (v: number, by: number) => Math.sign(v) * Math.abs(v) ** by
+    const at: number[] = []
+    const normal: number[] = []
+    const faces: number[] = []
+
+    for (let j = 0; j <= rings; j++)
+      for (let i = 0; i <= seg; i++) {
+        const [down, turn] = [(Math.PI * j) / rings, (i / seg) * 2 * Math.PI]
+        const [c, s, up, out] = [-Math.cos(turn), Math.sin(turn), Math.cos(down), Math.sin(down)]
+
+        at.push(
+          (bulge(c, round) * bulge(out, round) * w) / 2,
+          (bulge(up, round) * h) / 2,
+          (bulge(s, round) * bulge(out, round) * d) / 2,
+        )
+        normal.push(
+          (bulge(c, 2 - round) * bulge(out, 2 - round)) / w,
+          bulge(up, 2 - round) / h,
+          (bulge(s, 2 - round) * bulge(out, 2 - round)) / d,
+        )
         if (i === seg || j === rings) continue
 
         const a = j * (seg + 1) + i
