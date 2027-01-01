@@ -79,7 +79,7 @@ export class Figure {
     const faces: number[] = []
     let to = 0
 
-    for (const { part, colour: tint, glow: shine } of worn) {
+    for (const { part, colour: tint, glow: shine, plain } of worn) {
       const paint = tint ? rgb(tint).map((v) => bright[v]!) : null
       const light = shine ? rgb(shine) : [0, 0, 0]
 
@@ -89,7 +89,7 @@ export class Figure {
         for (let c = 0; c < 3; c++) {
           at[q * 3 + c] = low[c]! + (lists.at![p * 3 + c]! / 65535) * (high[c]! - low[c]!)
           colour[q * 4 + c] = paint
-            ? dull(bright[lists.colour![p * 3 + c]!]! * paint[c]!)
+            ? dull((plain ? 1 : bright[lists.colour![p * 3 + c]!]!) * paint[c]!)
             : lists.colour![p * 3 + c]!
           glow[q * 4 + c] = light[c]!
           if (bends) {
@@ -98,6 +98,7 @@ export class Figure {
           }
         }
         for (let c = 0; c < 4; c++) finish[q * 4 + c] = lists.normal![p * 4 + c]!
+        if (plain) finish[q * 4 + 3] = 0
 
         if (bends) band[q] = lists.band![p]! / 100
       }

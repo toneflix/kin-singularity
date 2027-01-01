@@ -93,6 +93,28 @@ export class Ways {
     return near < 0 ? at : this.spot(near)
   }
 
+  /** The closest spot in a room with space for two people to stand face to face, and which way one looks at the other. */
+  pair(room: Rect, near: Point): { middle: Point; way: Point } | null {
+    const isFree = (x: number, z: number) =>
+      within(room, { x, z }) && !!this.free[this.index(Math.floor(x / GRID), Math.floor(z / GRID))]
+    let best = { far: Infinity, found: null as { middle: Point; way: Point } | null }
+
+    for (let i = 0; i < this.free.length; i++) {
+      const middle = this.spot(i)
+
+      for (const way of [
+        { x: 1, z: 0 },
+        { x: 0, z: 1 },
+      ]) {
+        const far = Math.hypot(middle.x - near.x, middle.z - near.z) + way.z
+
+        if (far < best.far && [-0.5, 0, 0.5].every((s) => isFree(middle.x + way.x * s, middle.z + way.z * s))) best = { far, found: { middle, way } }
+      }
+    }
+
+    return best.found
+  }
+
   /** Leaves out every turn that isn't needed. */
   private straightened(way: Point[]) {
     const out = [way[0]!]

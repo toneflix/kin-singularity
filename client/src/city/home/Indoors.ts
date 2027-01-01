@@ -10,6 +10,7 @@ import { TALL, levelOf, planOf, within, type Plan } from './plan.ts'
 import { Resident } from './Resident.ts'
 import { placed, type Placed } from './rooms.ts'
 import { Storey, type Use } from './Storey.ts'
+import { Tryst } from './Tryst.ts'
 import { Ways } from './Ways.ts'
 
 /** How close the view has to be for a building to open, and how far before it shuts again, in metres. */
@@ -23,6 +24,9 @@ const BESIDE = 5
 const LIT = 1
 const SPILL = 0.3
 const UNLIT = 0.04
+
+/** The most time people at home make up for when pictures come slowly, in seconds. */
+const CATCH_UP = 1
 
 /** What can be seen of a home's outside: its walls, and what the sun sees of them. */
 export interface Front {
@@ -55,8 +59,12 @@ export class Indoors {
   private levels: Level[] = []
   private storey: Storey | null = null
   private made = ''
+  /** The shared time in the last picture, in seconds. */
+  private last = Infinity
   private readonly residents = new Map<string, Resident>()
   private readonly fresh = new Set<string>()
+  /** Couples in each other's arms here, by when they began. */
+  private readonly trysts = new Map<number, Tryst>()
   private travelling: ReadonlySet<string> = new Set()
   private readonly cut = { value: 0 }
   private readonly rooms: Rooms = { value: Array.from({ length: BULBS }, () => new Vector4()) }
@@ -124,6 +132,9 @@ export class Indoors {
     if (!this.peek || this.peek.floor === null) return
 
     const { floor, building } = this.peek
+    const passed = Math.max(seconds, Math.min(CATCH_UP, clock - this.last))
+
+    this.last = clock
 
     // Waits for the server before taking the roof off.
     if (building.floors[floor]!.some((u) => this.watched.has(u.id) && !this.homes.has(u.id))) return
@@ -142,10 +153,27 @@ export class Indoors {
       if (!home) continue
 
       const people = home.people.filter((p) => !this.travelling.has(p.id))
-      const goals = choose(unit.id, people, this.levels.flatMap((l) => l.goals.get(unit.id) ?? []), clock)
+      const all = this.levels.flatMap((l) => l.goals.get(unit.id) ?? [])
+      const goals = choose(unit.id, people, all, clock)
       const first = !this.fresh.has(unit.id)
 
       this.fresh.add(unit.id)
+      for (const embrace of home.embraces) {
+        if (this.trysts.has(embrace.at)) continue
+
+        const from = choose(unit.id, people, all, embrace.at / 1000).get(embrace.who[0])
+
+        this.trysts.set(embrace.at, new Tryst(embrace, from, this.levels))
+      }
+
+      for (const tryst of this.trysts.values()) {
+        const { home: where, who } = tryst.embrace
+
+        if (where !== unit.id) continue
+        if (tryst.isOn(clock)) tryst.goals?.forEach((goal, i) => goals.has(who[i]!) && goals.set(who[i]!, goal))
+        if (tryst.cuts(clock)) for (const id of who) if (goals.has(id)) this.residents.get(id)?.jump(goals.get(id)!)
+      }
+
       for (const p of people) {
         const goal = goals.get(p.id)
 
@@ -159,7 +187,7 @@ export class Indoors {
 
         resident.person = p
         this.residents.set(p.id, resident)
-        resident.step(seconds, goal, (on, from, to) => this.levels[on]!.ways.between(from, to), entries)
+        resident.step(passed, goal, (on, from, to) => this.levels[on]!.ways.between(from, to), entries)
         if (resident.using && resident.floor === floor) using.push({ ...resident.using, unit: unit.id })
       }
     }
@@ -169,6 +197,9 @@ export class Indoors {
         resident.leave()
         this.residents.delete(id)
       }
+
+    for (const [at, tryst] of this.trysts) if (tryst.isOver(clock)) this.trysts.delete(at)
+    for (const tryst of this.trysts.values()) tryst.play(clock, this.residents, { bodies, scene: this.scene, corner: storey.corner, floor, eye })
 
     const shown = [...this.residents.values()].filter((r) => r.floor === floor || (r.leave(), false))
 
@@ -251,6 +282,8 @@ export class Indoors {
     for (const r of this.residents.values()) r.leave()
     this.residents.clear()
     this.fresh.clear()
+    for (const t of this.trysts.values()) t.leave()
+    this.trysts.clear()
     this.levels = []
     this.storey?.dispose()
     this.storey = null

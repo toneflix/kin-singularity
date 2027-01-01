@@ -1,3 +1,4 @@
+import type { Embrace } from './embraces.ts'
 import type { Bustle, Kerbed, Trip } from './outings.ts'
 import type { PlaceId } from './places.ts'
 import type { PersonGlance } from './types.ts'
@@ -30,6 +31,8 @@ export interface CrowdView {
   kerbs: Record<string, Kerbed[]>
   /** Which spot people stand on, when they're out somewhere, by their id. */
   spots: Record<string, number>
+  /** Couples making out in the open. */
+  embraces: Embrace[]
   /** The homes this handler can see inside. */
   homes: string[]
   /** How many more are at each place. */

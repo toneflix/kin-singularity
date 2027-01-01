@@ -2,11 +2,13 @@ import {
   BEHIND,
   Streets,
   Walk,
+  partsAt,
   rounded,
   seeded,
   stageOf,
   tramAt,
   type CrowdView,
+  type Embrace,
   type Kerbed,
   type PersonGlance,
   type Point,
@@ -14,6 +16,7 @@ import {
   type Trip,
 } from '@singularity/shared'
 import type { Dressed } from './cast.ts'
+import { Couple } from './Couple.ts'
 import { dressed } from './dress.ts'
 import { Errand, type Kerbside } from './Errand.ts'
 import { Boarding, Hailing, Mover, Parked, type Placed, type Stage } from './movers.ts'
@@ -79,6 +82,7 @@ export class StreetLife {
   private street = new Street(this.streets)
   private readonly travellers = new Map<string, Traveller>()
   private gone: Parked[] = []
+  private couples = new Map<string, Couple>()
   /** Babies being carried, and who has them. */
   private readonly carried = new Map<string, string>()
   private view: CrowdView | null = null
@@ -111,6 +115,17 @@ export class StreetLife {
     return [...this.travellers].flatMap(([id, { errand }]) => (errand && !errand.arrived ? [[id, errand.now]] : []))
   }
 
+  /** Whoever's making out in the open right now. */
+  get embracing(): Couple[] {
+    const now = this.beat * BEAT * 1000
+
+    return [...this.couples.values()].filter(
+      (c) => c.isOn(now) && !c.lovers.some(({ id }) => this.travellers.get(id)?.errand?.arrived === false),
+    )
+  }
+
+  isEmbracing = (id: string) => this.embracing.some((c) => c.lovers.some((l) => l.id === id))
+
   /** Whoever has this person in their arms, or the person themselves. */
   holderOf(id: string) {
     return this.carried.get(id) ?? id
@@ -120,15 +135,26 @@ export class StreetLife {
   whereabouts(id: string): Point | null {
     const errand = this.travellers.get(this.holderOf(id))?.errand
 
-    return errand && !errand.arrived ? errand.now.at : null
+    if (errand && !errand.arrived) return errand.now.at
+
+    return this.embracing.find((c) => c.lovers.some((l) => l.id === id))?.middle ?? null
   }
 
-  /** Everyone at the place where they should be seen. People whose trip hasn't started yet are still where they were. */
-  placed({ people, trips }: CrowdView): PersonGlance[] {
-    return people.map((p) => {
-      const next = trips[p.id]?.find((t) => t.at > this.beat * BEAT * 1000)
+  /**
+   * Everyone at the place where they should be seen. People whose trip hasn't started yet are still where they were,
+   * and so are couples who haven't finished making out.
+   */
+  placed({ people, trips, embraces }: CrowdView): PersonGlance[] {
+    const now = this.beat * BEAT * 1000
 
-      return next && this.beat ? { ...p, place: next.from } : p
+    if (!now) return people
+
+    return people.map((p) => {
+      const trip = trips[p.id]?.find((t) => t.at > now)
+      const embrace = embraces.find((e) => e.who.includes(p.id) && partsAt(e) > now)
+      const place = embrace && !(trip && trip.at < embrace.at) ? embrace.place : trip?.from
+
+      return place ? { ...p, place } : p
     })
   }
 
@@ -147,6 +173,7 @@ export class StreetLife {
         if (trips && p.alive && !isBaby(p)) this.hear(p, trips, view)
       }
 
+    this.pair(still ? [] : view.embraces, here)
     this.park(view)
     this.crawl(view.people.filter((p) => p.alive && !p.asleep && p.place === 'beach' && isBaby(p)))
     this.tell()
@@ -167,6 +194,8 @@ export class StreetLife {
     for (const placed of this.placedOnes()) placed.blend(share)
     for (const endless of [...this.boats, ...this.crawlers.values()])
       endless.go((seconds * endless.speed) % endless.walk.length)
+
+    for (const couple of this.couples.values()) couple.play(seconds)
 
     this.tram = tramAt(seconds - BEAT)
     this.tell()
@@ -243,6 +272,19 @@ export class StreetLife {
 
     traveller.errand?.step(this.street.at(beat))
     if (traveller.errand?.over) traveller.errand = null
+  }
+
+  /** Brings couples together, and lets go of the ones who've finished. */
+  private pair(embraces: Embrace[], here: ReadonlyMap<string, PersonGlance>) {
+    const before = this.couples
+
+    this.couples = new Map()
+    for (const e of embraces) {
+      const key = `${e.who} ${e.at}`
+      const [a, b] = e.who.map((id) => here.get(id))
+
+      if (a && b) this.couples.set(key, before.get(key) ?? new Couple(e, [a, b]))
+    }
   }
 
   private readonly kerbside: Kerbside = {
@@ -351,13 +393,14 @@ export class StreetLife {
     return [...this.street.movers, ...this.taxis, ...this.journeys.map(([, now]) => now)]
   }
 
-  /** Says who's on their way, when that has changed. */
+  /** Says who's on their way or in someone's arms, when that has changed. */
   private tell() {
     this.carried.clear()
     for (const [id, { errand }] of this.travellers)
       if (errand && !errand.arrived) for (const baby of errand.babies) this.carried.set(baby.id, id)
 
-    const travelling = [...this.journeys.map(([id]) => id), ...this.carried.keys()].sort()
+    const together = this.embracing.flatMap((c) => c.lovers.map((l) => l.id))
+    const travelling = [...this.journeys.map(([id]) => id), ...this.carried.keys(), ...together].sort()
     const key = travelling.join()
 
     if (key === this.told) return

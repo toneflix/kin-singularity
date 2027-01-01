@@ -6,6 +6,8 @@ export interface Layer {
   name: string
   colour?: string
   glow?: string
+  /** One colour all over that doesn't shine, such as eyelids. */
+  plain?: boolean
 }
 
 /** What someone's figure is put together from. */

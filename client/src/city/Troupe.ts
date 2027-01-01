@@ -1,9 +1,12 @@
 import { TRACK, isCovered, isWet, stageOf, type PersonGlance, type Weather } from '@singularity/shared'
 import { Vector3, type Camera, type Scene } from 'three'
 import type { Act, Body, Dressed } from './cast.ts'
+import { between, clinch } from './clinch.ts'
+import { ARMS_LENGTH, type Couple } from './Couple.ts'
 import { Doll, type Visible } from './Doll.ts'
 import { dressed } from './dress.ts'
 import { Figure } from './Figures.ts'
+import { LoveBubble } from './LoveBubble.ts'
 import { LARGER, type Boarding, type Mover, type Parked, type Placed } from './movers.ts'
 import { Garage, Ride } from './Ride.ts'
 import { standingAt } from './standing.ts'
@@ -47,6 +50,7 @@ interface Stander {
 export class Troupe {
   private readonly dolls = new Map<string, Turn<Doll>>()
   private readonly rides = new Map<object, Turn<Ride>>()
+  private readonly bubbles = new Map<object, Turn<LoveBubble>>()
   private readonly names = new WeakMap<Dressed, number>()
   private readonly heads = new Map<string, Vector3>()
   private readonly steps = new WeakMap<object, number>()
@@ -129,6 +133,7 @@ export class Troupe {
     for (const [id, now] of life.journeys) this.over(id, now, this.wet ? 3.2 : 2.5)
     for (const [id, crawler] of life.crawlers) this.over(id, crawler, 0.9)
     for (const [key, parked] of life.parked) if (parked.who) this.over(key.replace(/ boat$/, ''), parked, 2.2)
+    for (const couple of life.embracing) this.couple(couple, camera)
     for (const s of this.standers) this.stander(s, camera)
 
     this.tram.put(life.tram, 0.06, TRACK.z, { x: 1, z: 0 }, 1)
@@ -137,7 +142,7 @@ export class Troupe {
   }
 
   dispose() {
-    for (const { made } of [...this.dolls.values(), ...this.rides.values()]) this.leave(made)
+    for (const { made } of [...this.dolls.values(), ...this.rides.values(), ...this.bubbles.values()]) this.leave(made)
     this.leave(this.tram)
     this.garage.dispose()
   }
@@ -201,6 +206,41 @@ export class Troupe {
       group.position.x -= heading.z * right + heading.x * back
       group.position.z += heading.x * right - heading.z * back
       group.position.y += up
+    }
+  }
+
+  /** Two people walking up to each other, in each other's arms, or behind their love bubble. */
+  private couple(couple: Couple, camera: Camera) {
+    const { lovers, middle, held, bubble, hidden, since } = couple
+    const ground = footing(middle.x, middle.z)
+
+    if (bubble !== null) {
+      const known = this.bubbles.get(couple)
+      const made = known?.made ?? new LoveBubble()
+
+      if (!known) this.enter(made)
+
+      this.bubbles.set(couple, { made, used: this.round })
+      made.play({ ...middle, y: ground }, bubble, Math.atan2(camera.position.x - middle.x, camera.position.z - middle.z))
+    }
+
+    const arms = held > 0 ? clinch(this.figures, [lovers[0].shut, lovers[1].shut], since) : null
+
+    for (const [i, lover] of lovers.entries()) {
+      const { who, shut, act, gone, at, heading } = lover
+      const floor = footing(at.x, at.z)
+      const doll = arms ? this.figure(shut, false, false) : this.doll(who, lover, act, 0, camera)
+
+      if (arms) {
+        const closer = ((ARMS_LENGTH - arms.apart) / 2) * held
+
+        doll.bend(between(this.figures[who.body].about.moves!.stand.frames[0]!, arms.frames[i]!, held))
+        doll.put(at.x + heading.x * closer, floor + (ground - floor) * held, at.z + heading.z * closer, heading, LARGER)
+        doll.detail(camera.position.distanceTo(doll.root.position) < CLOSE)
+        doll.fade(hidden ? 0 : 1)
+      } else if (act === 'walk') doll.pose('walk', gone / (doll.stride('walk') * who.size * LARGER))
+
+      this.heads.set(lover.id, new Vector3(at.x, floor + doll.tall * LARGER + (doll.open ? 0.75 : 0.35), at.z))
     }
   }
 
@@ -305,7 +345,7 @@ export class Troupe {
 
   /** Sends off whoever wasn't needed this time. */
   private sweep() {
-    for (const all of [this.dolls, this.rides] as Map<unknown, Turn<Visible>>[])
+    for (const all of [this.dolls, this.rides, this.bubbles] as Map<unknown, Turn<Visible>>[])
       for (const [key, { made, used }] of all) {
         if (used === this.round) continue
 

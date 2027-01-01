@@ -101,17 +101,24 @@ export class Doll implements Visible {
 
   /** Bends them into a moment of a movement, from 0 to 1. Some movements end, and others go round and round. */
   pose(act: Act, share: number) {
-    const { bones, moves } = this.figure.about
+    const { moves } = this.figure.about
     const { frames } = moves![act] ?? moves!.stand ?? moves!.crawl
     const ends = act === 'mount' || act === 'board'
     const along = ends ? Math.min(1, Math.max(0, share)) * (frames.length - 1) : (((share % 1) + 1) % 1) * frames.length
     const first = Math.min(frames.length - 1, Math.floor(along))
-    const [a, b, t] = [frames[first]!, frames[ends ? Math.min(frames.length - 1, first + 1) : (first + 1) % frames.length]!, along - first]
-    const held = this.sheltered ? moves![act === 'carry' ? 'shelter' : 'hold']?.frames[0] : undefined
+    const next = ends ? Math.min(frames.length - 1, first + 1) : (first + 1) % frames.length
+
+    this.bend(frames[first]!, frames[next]!, along - first, this.sheltered ? (act === 'carry' ? 'shelter' : 'hold') : null)
+  }
+
+  /** Bends them into one frame, or part of the way to another. */
+  bend(a: readonly number[], b = a, t = 0, umbrella: 'hold' | 'shelter' | null = null) {
+    const { bones, moves } = this.figure.about
+    const held = umbrella ? moves![umbrella]?.frames[0] : undefined
     const last = a.length - 2
 
     for (const [i, { name, parent, at }] of bones!.entries()) {
-      const from = held && (/(arm|hand)R$/.test(name) || (act === 'carry' && /(arm|hand)L$/.test(name))) ? held : null
+      const from = held && (/(arm|hand)R$/.test(name) || (umbrella === 'shelter' && /(arm|hand)L$/.test(name))) ? held : null
 
       turn.fromArray(from ?? a, i * 4)
       if (!from) turn.slerp(other.fromArray(b, i * 4), t)

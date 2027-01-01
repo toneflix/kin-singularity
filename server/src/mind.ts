@@ -268,6 +268,11 @@ export class Mind {
           text: `${this.city.nameOf(why.by)} tells you they have feelings for you: “${why.text}”`,
           about: [why.by],
         }
+      case 'kissed':
+        return {
+          text: `${this.city.nameOf(why.by)} leans in and kisses you${why.text ? `: “${why.text}”` : '.'}`,
+          about: [why.by],
+        }
       case 'invited':
         return {
           text: `${this.city.nameOf(why.by)} asks you to come ${this.decisions.trip(why.activity)}: “${why.text}”`,

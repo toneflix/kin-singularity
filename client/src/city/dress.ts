@@ -64,6 +64,16 @@ export function dressed({ look, age, wearing }: { look: Look; age: number; weari
   }
 }
 
+/** The same person with their eyes closed. */
+export function eyesShut(who: Dressed): Dressed {
+  const skin = who.layers.find((l) => l.name === 'skin')?.colour
+
+  return {
+    ...who,
+    layers: who.layers.filter((l) => l.name !== 'iris').map((l) => (l.name === 'eyes' ? { name: 'eyes', colour: skin, plain: true } : l)),
+  }
+}
+
 /** Someone passing by, who nobody knows. */
 export function stranger(random: () => number): Dressed {
   const pick = <T>(from: readonly T[]) => from[Math.floor(random() * from.length)]!

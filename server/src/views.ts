@@ -3,6 +3,7 @@ import {
   WHISPERS_PER_DAY,
   awarenessStage,
   bustleAt,
+  isOutdoors,
   WHOLE_CITY,
   outlook,
   seasonOf,
@@ -154,6 +155,7 @@ export class Views {
   glance(p: Person, handler: string, fellows: ReadonlySet<string> = new Set()): PersonGlance {
     return {
       ...this.person(p),
+      doing: this.doingOf(p, handler),
       yours: p.handler === handler,
       address: (canWatch(p, handler, fellows) && p.address) || null,
     }
@@ -183,6 +185,18 @@ export class Views {
     return sightOf(Object.values(this.w.people), handler, fellows)
   }
 
+  /** What someone's doing. A couple's time together at home is only for their own handlers. */
+  private doingOf(p: Person, handler?: string) {
+    const kissing = this.crowds.embracedBy(p.id)
+    const close = kissing ?? (p.doing.what === 'rest' && p.doing.with?.[0])
+    const isHome = kissing ? !!p.embrace?.home : !isOutdoors(p.place)
+    const isTheirs = [p.handler, this.w.people[close || '']?.handler].includes(handler)
+
+    if (close && isHome && !isTheirs) return 'At home'
+
+    return kissing ? `Kissing ${this.city.nameOf(kissing)}` : p.doing.text
+  }
+
   private person(p: Person): Omit<PersonGlance, 'yours' | 'address'> {
     const low =
       (Object.entries(p.needs) as [NeedName, number][]).filter(([, v]) => v < 25).sort((a, b) => a[1] - b[1])[0]?.[0] ??
@@ -195,7 +209,7 @@ export class Views {
       age: this.city.ageOf(p),
       job: this.occupation(p),
       place: p.place,
-      doing: p.doing.text,
+      doing: this.doingOf(p, p.handler),
       asleep: p.doing.what === 'sleep',
       alive: p.alive,
       free: p.kind === 'character' && p.alive && !p.handler,
@@ -218,6 +232,7 @@ export class Views {
     return {
       ...all,
       ...PRIVATE,
+      doing: this.doingOf(p, handler),
       address: (canWatch(p, handler, fellows) && p.address) || null,
       personality: p.personality && canRead(p, handler, fellows) ? forReading(p.personality) : null,
       living: { ...all.living, overdue: 0 },
@@ -323,7 +338,12 @@ export class Views {
 
       return {
         id,
-        people: homes.inside(home).map((p) => ({ ...this.glance(p, handler, fellows), what: p.doing.what })),
+        people: homes.inside(home).map((p) => ({
+          ...this.glance(p, handler, fellows),
+          what: p.doing.what,
+          close: (p.doing.what === 'rest' && p.doing.with?.[0]) || null,
+        })),
+        embraces: this.crowds.embracesIn(id),
         things: homes.things
           .view(host)
           .filter((t) => t.spot)

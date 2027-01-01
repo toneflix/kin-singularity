@@ -2,7 +2,7 @@ import { stageOf, type IndoorsView, type Point } from '@singularity/shared'
 import { Vector3 } from 'three'
 import type { Body, Dressed } from '../cast.ts'
 import { Doll } from '../Doll.ts'
-import { dressed } from '../dress.ts'
+import { dressed, eyesShut } from '../dress.ts'
 import type { Figure } from '../Figures.ts'
 import { LARGER } from '../movers.ts'
 import type { Rooms } from '../surface.ts'
@@ -21,16 +21,15 @@ const SETTLE = 0.55
 const OUTDOOR = ['umbrella', 'bag', 'hat'] as const
 const DAYTIME = ['shoes', 'jacket', 'glasses', 'neck', 'hands'] as const
 
-/** What someone looks like at home, with their eyes shut if they're asleep. */
-function athome(p: Inside): Dressed {
+/** What someone looks like at home. */
+function athome(p: Inside, shut: boolean): Dressed {
   const wearing = { ...p.wearing }
 
   for (const slot of p.asleep ? [...OUTDOOR, ...DAYTIME] : OUTDOOR) delete wearing[slot]
 
   const who = dressed({ ...p, wearing })
-  const skin = who.layers.find((l) => l.name === 'skin')?.colour
 
-  return p.asleep ? { ...who, layers: who.layers.map((l) => (/^(eyes|iris)$/.test(l.name) ? { name: l.name, colour: skin } : l)) } : who
+  return shut ? eyesShut(who) : who
 }
 
 /** Works out the way from one spot to another on one floor. */
@@ -71,15 +70,20 @@ export class Resident {
     return this.on?.uses ? { what: this.on.uses, seconds: this.since } : null
   }
 
+  /** Whether they've got to a goal yet. */
+  isAt = (key: string) => this.on?.key === key
+
   /** The bed they're lying in. */
   get bed() {
     return this.settled > 0.6 ? this.on?.bed : undefined
   }
 
   get head() {
-    return this.doll?.root.visible ? this.top : null
+    return this.doll?.root.visible || this.held ? this.top : null
   }
 
+  /** How they bend and where they stand while someone holds them. Null the rest of the time. */
+  held: { frame: number[]; at: Point; hidden: boolean } | null = null
   private readonly top = new Vector3()
 
   private get baby() {
@@ -125,10 +129,12 @@ export class Resident {
 
   /** Puts them in the picture, `low` metres up, if the floor they're on can be seen. */
   show(bodies: Record<Body, Figure>, rooms: Rooms, corner: Vector3) {
-    const key = JSON.stringify([this.person.look, this.person.wearing, Math.floor(this.person.age), this.person.asleep])
+    const { held } = this
+    const shut = this.person.asleep || !!held
+    const key = JSON.stringify([this.person.look, this.person.wearing, Math.floor(this.person.age), this.person.asleep, shut])
 
     if (key !== this.key) {
-      const who = athome(this.person)
+      const who = athome(this.person, shut)
 
       this.leave()
       this.doll = new Doll(bodies[who.body], who, false, false, rooms)
@@ -137,6 +143,20 @@ export class Resident {
 
     const doll = this.doll!
     const { on, settled, heading } = this
+
+    if (held) {
+      doll.bend(held.frame)
+      doll.put(corner.x + held.at.x, corner.y, corner.z + held.at.z, heading, LARGER)
+      for (const group of [doll.root, doll.shade]) group.rotation.x = 0
+      doll.detail(true)
+      doll.fade(held.hidden ? 0 : 1)
+      this.top.set(corner.x + held.at.x, corner.y + doll.tall * LARGER + 0.25, corner.z + held.at.z)
+
+      return doll
+    }
+
+    doll.fade(1)
+
     const down = on && on.how !== 'stand' && settled > 0.35 ? on.how : null
     const share = on ? settled : 0
     const from = on && on.how !== 'stand' ? on : null
@@ -166,6 +186,18 @@ export class Resident {
     if (lying) this.top.set(this.top.x - heading.x * doll.tall * LARGER * 0.9, this.top.y, this.top.z - heading.z * doll.tall * LARGER * 0.9)
 
     return doll
+  }
+
+  /** Puts them straight where they're going. */
+  jump(goal: Goal) {
+    this.target = goal
+    this.floor = goal.floor
+    this.arrive(1)
+  }
+
+  /** What they look like with someone's arms round them. */
+  get inArms() {
+    return athome(this.person, true)
   }
 
   leave() {
