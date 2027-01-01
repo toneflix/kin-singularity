@@ -20,10 +20,12 @@ import type { Config } from './config.ts'
 import { Directory } from './directory.ts'
 import { Fellows } from './fellows.ts'
 import { Sorry, type Game } from './game.ts'
+import { Leaderboard } from './leaderboard.ts'
 import type { Memberships } from './memberships.ts'
 import { Office } from './office.ts'
 import { Flutterwave } from './flutterwave.ts'
 import type { Plans } from './plans.ts'
+import { Profiles } from './profiles.ts'
 import { Roles } from './roles.ts'
 import type { Store } from './store.ts'
 import { Views } from './views.ts'
@@ -85,6 +87,8 @@ interface Running {
   views: Views
   directory: Directory
   fellows: Fellows
+  leaderboard: Leaderboard
+  profiles: Profiles
   plans: Plans
   memberships: Memberships
   cashier: Cashier
@@ -118,13 +122,17 @@ export class GameServer {
     const { flutterwave } = this.cfg
     const cashier = new Cashier(plans, memberships, stores.plans, flutterwave && new Flutterwave(flutterwave), game.parcels)
 
+    const leaderboard = new Leaderboard(game, accounts, stores.profiles)
+
     this.running = {
       game,
       store,
       accounts,
       views,
       directory: new Directory(game, views, accounts),
-      fellows: new Fellows(game, store, accounts.fellows),
+      fellows: new Fellows(game, store, accounts.fellows, stores.profiles),
+      leaderboard,
+      profiles: new Profiles({ game, views, leaderboard, ties: accounts.fellows, store: stores.profiles }),
       plans,
       memberships,
       cashier,
@@ -143,10 +151,30 @@ export class GameServer {
   private request(req: IncomingMessage, res: ServerResponse) {
     const [path, query] = (req.url ?? '').split('?')
     const service = req.method === 'GET' ? /^\/auth\/([a-z]+)\/callback$/.exec(path!)?.[1] : undefined
+    const picture = req.method === 'GET' ? /^\/pictures\/([0-9a-f-]{36})$/.exec(path!)?.[1] : undefined
 
     if (req.method === 'POST' && path === '/flutterwave/webhook') void this.hearFlutterwave(req, res)
+    else if (picture) void this.showPicture(picture, res)
     else if (service) void this.comeBack(service, new URLSearchParams(query), res)
     else this.health(req, res)
+  }
+
+  /** Sends a handler's picture. A new picture gets a new address. */
+  private async showPicture(id: string, res: ServerResponse) {
+    try {
+      const jpeg = (await this.running?.profiles.picture(id)) ?? null
+
+      res.writeHead(jpeg ? 200 : 404, {
+        'content-type': jpeg ? 'image/jpeg' : 'text/plain',
+        'cache-control': jpeg ? 'private, max-age=86400' : 'no-store',
+        'cross-origin-resource-policy': 'cross-origin',
+        'x-content-type-options': 'nosniff',
+      })
+      res.end(jpeg ?? undefined)
+    } catch (e) {
+      console.error(e)
+      res.writeHead(503).end()
+    }
   }
 
   /** Meets someone's browser on its way back from signing in somewhere else. */
@@ -370,6 +398,18 @@ export class GameServer {
         return this.send(v, { t: 'fellows', page: await this.running!.fellows.list(handler, m) })
       case 'fellow':
         return this.send(v, { t: 'fellow', life: await this.running!.fellows.life(handler, m.name, m.before) })
+      case 'leaders':
+        return this.send(v, { t: 'leaders', board: await this.running!.leaderboard.page(handler, m.page) })
+      case 'profile':
+        return this.send(v, { t: 'profile', profile: await this.running!.profiles.view(handler, m.name, m.page) })
+      case 'bio':
+        this.done(v, m.t, await this.running!.profiles.setBio(handler, m.bio))
+
+        return this.sendOwnProfile(v, handler)
+      case 'picture':
+        this.done(v, m.t, await this.running!.profiles.setPicture(handler, m.jpeg))
+
+        return this.sendOwnProfile(v, handler)
       case 'tie': {
         const { other, message, accepted } = await this.running!.fellows.act(handler, m.name, m.act)
 
@@ -593,6 +633,13 @@ export class GameServer {
       far: Math.min(WHOLE_CITY.far, Math.max(0, number(far, WHOLE_CITY.far))),
       find: typeof find === 'string' ? find : null,
     }
+  }
+
+  private async sendOwnProfile(v: Viewer, handler: string) {
+    const { accounts, profiles } = this.running!
+    const name = (await accounts.namesOf([handler])).get(handler)
+
+    this.send(v, { t: 'profile', profile: await profiles.view(handler, name, 0) })
   }
 
   private async sendMethods(v: Viewer, handler: string) {

@@ -5,6 +5,8 @@ import type { ContentSettings } from './content.ts'
 import type { CrowdView, Gaze } from './crowd.ts'
 import type { NewLife } from './creation.ts'
 import type { FellowLife, FellowPage, FellowQuery, HandlerView, TieAct } from './fellows.ts'
+import type { LeaderPage } from './leaderboard.ts'
+import type { HandlerProfile } from './profiles.ts'
 import type { PeoplePage, PeopleQuery } from './people.ts'
 import type { Checkout, Membership, Quote, Shop } from './plans.ts'
 import type { HomeView } from './property.ts'
@@ -56,6 +58,11 @@ export type FromClient =
   /** Changes what this handler and another one are to each other. */
   | { t: 'tie'; name: string; act: TieAct }
   | { t: 'fellow'; name: string; before: number | null }
+  | { t: 'leaders'; page: number }
+  | { t: 'profile'; name: string; page: number }
+  | { t: 'bio'; bio: string }
+  /** Swaps this handler's picture for a square one in base64, or removes it. */
+  | { t: 'picture'; jpeg: string | null }
   | { t: 'plans' }
   /** Starts paying for a plan. */
   /** `email` is for receipts, and only counts when the account doesn't have one. */
@@ -110,6 +117,8 @@ export type FromServer =
   /** Something has changed between this handler and another. */
   | { t: 'ties'; requests: number; news: string | null }
   | { t: 'fellow'; life: FellowLife }
+  | { t: 'leaders'; board: LeaderPage }
+  | { t: 'profile'; profile: HandlerProfile }
   /** Who watches over the character whose page is open. */
   | { t: 'watcher'; of: string; watcher: HandlerView }
   /** Their plan or what they may do has changed. */

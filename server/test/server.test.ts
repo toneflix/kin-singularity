@@ -248,7 +248,7 @@ describe('playing', () => {
     await expect.poll(() => ties(legacy)).toMatchObject({ requests: 0, news: 'Kofi said yes. You’re Fellow Watchers now.' })
     await expect
       .poll(() => legacy.got.filter((m) => m.t === 'watcher').at(-1))
-      .toEqual({ t: 'watcher', of: 'ada', watcher: { name: 'Kofi', tie: 'fellow', living: ['ada'] } })
+      .toEqual({ t: 'watcher', of: 'ada', watcher: { name: 'Kofi', picture: null, tie: 'fellow', living: ['ada'] } })
   })
   it('creates a character and opens their page', async () => {
     const { port, game } = await serve()

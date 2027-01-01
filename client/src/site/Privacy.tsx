@@ -17,7 +17,7 @@ const KEPT = [
   {
     what: 'What you do in the game',
     details:
-      'The characters you create, their personalities and stories, what you whisper to them, the handlers you’re connected to, and the content settings you’ve picked.',
+      'The characters you create, their personalities and stories, what you whisper to them, the handlers you’re connected to, your bio and picture if you add them, and the content settings you’ve picked.',
     why: 'To run the game. We need it to give you what you signed up for.',
   },
   {
@@ -69,7 +69,7 @@ export const Privacy = () => (
     </Part>
     <Part title="What other players can see">
       <p>
-        Your handler name, which characters you watch over, and the parts of their lives that happen in the open. Their
+        Your handler name, your bio and picture, your place on the leaderboard, which characters you watch over, and the parts of their lives that happen in the open. Their
         thoughts, secrets and money stay between you and them, and you choose whether Fellow Watchers can read their
         PERSONALITY.MD. Nobody can see your email address except you and the admins who look after the game.
       </p>

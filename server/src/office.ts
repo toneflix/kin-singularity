@@ -18,6 +18,7 @@ import type { Game } from './game.ts'
 import type { Memberships } from './memberships.ts'
 import type { Plans } from './plans.ts'
 import type { PlanStore } from './planstore.ts'
+import type { ProfileStore } from './profilestore.ts'
 import type { Roles } from './roles.ts'
 import type { Listed, RoleStore } from './rolestore.ts'
 import { Sorry } from './sorry.ts'
@@ -42,7 +43,7 @@ interface Parts {
   plans: Plans
   memberships: Memberships
   cashier: Cashier
-  stores: { roles: RoleStore; plans: PlanStore }
+  stores: { roles: RoleStore; plans: PlanStore; profiles: ProfileStore }
 }
 
 const text = (x: unknown) => (typeof x === 'string' ? x : '')
@@ -84,6 +85,8 @@ export class Office {
         return this.setRole(me, mine, text(ask.id), text(ask.role))
       case 'suspend':
         return this.suspend(me, mine, text(ask.id), ask.on === true)
+      case 'clearProfile':
+        return this.clearProfile(me, mine, text(ask.id))
       case 'give':
         return this.give(me, mine, text(ask.id), text(ask.plan), ask.cycles)
       case 'roles':
@@ -175,7 +178,7 @@ export class Office {
   }
 
   private async file(me: string, mine: Permission[], id: string): Promise<AdminAnswer> {
-    const { game, roles, plans, memberships } = this.parts
+    const { game, roles, plans, memberships, stores } = this.parts
     const handler = await this.found(id)
     const you = id === me
 
@@ -186,10 +189,11 @@ export class Office {
     const file: HandlerFile = {
       handler: rowOf(handler),
       you,
+      ...(await stores.profiles.get(id)),
       membership: memberships.of(id),
       characters: game.city.living().flatMap((p) => (p.handler === id ? { id: p.id, name: p.name } : [])),
       roles: giveable.map(({ slug, name }) => ({ slug, name })),
-      maySuspend: over,
+      mayManage: over,
       plans: mine.includes('subscriptions.manage')
         ? plans.all.map(({ id, name, isDefault, interval, every }) => ({ id, name, isDefault, interval, every }))
         : [],
@@ -221,6 +225,14 @@ export class Office {
       message: on ? `${handler.name} is suspended and signed out.` : `${handler.name} can sign in again.`,
       ...(on ? { dismiss: id } : {}),
     }
+  }
+
+  private async clearProfile(me: string, mine: Permission[], id: string): Promise<Done> {
+    const handler = await this.manageable(me, mine, id)
+
+    await this.parts.stores.profiles.clear(id)
+
+    return { answer: await this.file(me, mine, id), message: `${handler.name}’s bio and picture are gone.` }
   }
 
   private async give(me: string, mine: Permission[], id: string, wanted: string, cycles: unknown): Promise<Done> {

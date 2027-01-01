@@ -23,6 +23,8 @@ export type AdminAsk =
   | { do: 'handler'; id: string }
   | { do: 'setRole'; id: string; role: string }
   | { do: 'suspend'; id: string; on: boolean }
+  /** Removes a handler's bio and picture. */
+  | { do: 'clearProfile'; id: string }
   /** Puts a handler on a plan for free. The default plan ends what they were given. */
   | { do: 'give'; id: string; plan: string; cycles: number }
   | { do: 'roles' }
@@ -40,6 +42,7 @@ export const ADMIN_NEEDS: Record<AdminAsk['do'], Permission[]> = {
   handler: ['handlers.view', 'handlers.manage', 'subscriptions.manage'],
   setRole: ['handlers.manage'],
   suspend: ['handlers.manage'],
+  clearProfile: ['handlers.manage'],
   give: ['subscriptions.manage'],
   roles: ['roles.manage'],
   saveRole: ['roles.manage'],
@@ -85,12 +88,15 @@ export interface HandlerListing extends HandlerQuery {
 export interface HandlerFile {
   handler: HandlerRow
   you: boolean
+  bio: string
+  /** The id of their picture. */
+  picture: string | null
   membership: Membership
   characters: { id: string; name: string }[]
   /** The roles whoever's looking may give them. Empty when they can't change it. */
   roles: { slug: string; name: string }[]
-  /** Whether whoever's looking may suspend them or let them back in. */
-  maySuspend: boolean
+  /** Whether whoever's looking may suspend them, let them back in or clear their profile. */
+  mayManage: boolean
   /** The plans whoever's looking may put them on. Empty when they can't. */
   plans: Pick<Plan, 'id' | 'name' | 'isDefault' | 'interval' | 'every'>[]
 }

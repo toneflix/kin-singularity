@@ -8,6 +8,7 @@ import {
 } from '@singularity/shared'
 import { useEffect, useState } from 'react'
 import { Button } from '../bits.tsx'
+import { HandlerFace } from '../HandlerFace.tsx'
 import { dateText } from '../Plans.tsx'
 import type { AdminPages } from '../world.ts'
 import { Field, Loading, Steps, Sure, useSteps, type SectionProps } from './parts.tsx'
@@ -115,7 +116,7 @@ function HandlerPage({ id, ask, open, live, pages }: Props & { id: string }) {
 }
 
 function FileBody({ file, ask }: { file: HandlerFile; ask: Props['ask'] }) {
-  const { handler, membership, characters, roles, plans, you, maySuspend } = file
+  const { handler, membership, characters, roles, plans, you, mayManage } = file
   const { id, name } = handler
   const { until } = membership
 
@@ -134,7 +135,23 @@ function FileBody({ file, ask }: { file: HandlerFile; ask: Props['ask'] }) {
           )}
           <dt>Watches over</dt>
           <dd>{characters.map((c) => c.name).join(', ') || 'Nobody'}</dd>
+          {file.bio && (
+            <>
+              <dt>Bio</dt>
+              <dd>{file.bio}</dd>
+            </>
+          )}
         </dl>
+        {file.picture && <HandlerFace name={name} picture={file.picture} size={96} />}
+        {mayManage && (file.bio || file.picture) && (
+          <Sure
+            question={`Remove ${name}’s bio and picture? They can add new ones.`}
+            yes="Remove them"
+            onYes={() => ask({ do: 'clearProfile', id })}
+          >
+            Remove bio and picture
+          </Sure>
+        )}
         {roles.length > 0 ? (
           <Field label="Role">
             {(ids) => (
@@ -150,7 +167,7 @@ function FileBody({ file, ask }: { file: HandlerFile; ask: Props['ask'] }) {
         ) : (
           you && <p className="dim">This is your own account, so another admin has to change its role.</p>
         )}
-        {maySuspend &&
+        {mayManage &&
           (handler.suspended ? (
             <>
               <p className="problem">{name} is suspended and can’t sign in.</p>

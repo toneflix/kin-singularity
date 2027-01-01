@@ -131,9 +131,9 @@ export class Accounts {
     return this.store.fellows
   }
 
-  /** Who may do what, and who's on which plan. */
+  /** Who may do what, who's on which plan, and what handlers say about themselves. */
   get stores() {
-    return { roles: this.store.roles, plans: this.store.plans }
+    return { roles: this.store.roles, plans: this.store.plans, profiles: this.store.profiles }
   }
 
   /** Finds someone by their handler name or email address. */

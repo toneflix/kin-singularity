@@ -5,6 +5,7 @@ import pg from 'pg'
 import type { Config } from './config.ts'
 import { FELLOW_TABLES, FileFellows, PostgresFellows, type FellowStore, type SavedTie } from './fellowstore.ts'
 import { FilePlans, PostgresPlans, type PlanStore, type SavedPlans } from './planstore.ts'
+import { FileProfiles, PROFILE_TABLES, PostgresProfiles, type ProfileStore, type SavedProfile } from './profilestore.ts'
 import { FileRoles, PostgresRoles, type RoleStore } from './rolestore.ts'
 
 export interface Handler {
@@ -45,6 +46,7 @@ export interface AccountStore {
   readonly fellows: FellowStore
   readonly roles: RoleStore
   readonly plans: PlanStore
+  readonly profiles: ProfileStore
   open(): Promise<void>
   find(key: string): Promise<Handler | null>
   findByEmail(email: string): Promise<Handler | null>
@@ -79,6 +81,7 @@ interface Saved {
   ties?: SavedTie[]
   roles?: Role[]
   plans?: SavedPlans
+  profiles?: SavedProfile[]
 }
 
 /** For trying the game on your own computer. */
@@ -103,6 +106,8 @@ class FileAccounts implements AccountStore {
     () => this.write(),
   )
 
+  readonly profiles = new FileProfiles(() => this.write())
+
   constructor(cfg: Config) {
     this.dir = cfg.dataDir
     this.file = join(cfg.dataDir, 'handlers.json')
@@ -121,6 +126,7 @@ class FileAccounts implements AccountStore {
       this.fellows.ties = saved.ties ?? []
       this.roles.restore(saved.roles)
       this.plans.saved = saved.plans ?? this.plans.saved
+      this.profiles.saved = saved.profiles ?? []
     } catch (e) {
       if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e
     }
@@ -248,6 +254,7 @@ class FileAccounts implements AccountStore {
           ties: this.fellows.ties,
           roles: this.roles.saved,
           plans: this.plans.saved,
+          profiles: this.profiles.saved,
         } satisfies Saved)
 
         await writeFile(`${this.file}.new`, state, { mode: 0o600 })
@@ -282,18 +289,21 @@ class PostgresAccounts implements AccountStore {
   readonly fellows: FellowStore
   readonly roles: PostgresRoles
   readonly plans: PostgresPlans
+  readonly profiles: PostgresProfiles
 
   constructor(cfg: Config) {
     this.pool = new pg.Pool({ connectionString: cfg.databaseUrl, max: 3 })
     this.fellows = new PostgresFellows(this.pool)
     this.roles = new PostgresRoles(this.pool)
     this.plans = new PostgresPlans(this.pool)
+    this.profiles = new PostgresProfiles(this.pool)
     this.pool.on('error', (e) => console.error('Lost an accounts connection:', e.message))
   }
 
   async open() {
     await this.pool.query(TABLES)
     await this.pool.query(FELLOW_TABLES)
+    await this.pool.query(PROFILE_TABLES)
     await this.roles.open()
     await this.plans.open()
   }

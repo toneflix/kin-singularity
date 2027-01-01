@@ -16,6 +16,7 @@ import {
 } from '@singularity/shared'
 import { useEffect, useMemo, useState } from 'react'
 import { Button, EventRow, Face, Sheet } from './bits.tsx'
+import { HandlerFace } from './HandlerFace.tsx'
 import { PersonRow } from './People.tsx'
 
 type Send = (m: FromClient) => void
@@ -42,6 +43,7 @@ export function FellowsPage({
   send,
   onOpen,
   onFellow,
+  onProfile,
   onClose,
 }: {
   pages: FellowPages
@@ -51,6 +53,7 @@ export function FellowsPage({
   send: Send
   onOpen: (id: string) => void
   onFellow: (name: string) => void
+  onProfile: (name: string) => void
   onClose: () => void
 }) {
   const [typed, setTyped] = useState('')
@@ -76,7 +79,7 @@ export function FellowsPage({
       <>
         <ul className="list">
           {page.handlers.map((h) => (
-            <HandlerRow key={h.name} handler={h} names={names} send={send} onOpen={onOpen} onFellow={onFellow} />
+            <HandlerRow key={h.name} handler={h} names={names} send={send} onOpen={onOpen} onFellow={onFellow} onProfile={onProfile} />
           ))}
         </ul>
         {page.next && (
@@ -138,18 +141,22 @@ function HandlerRow({
   send,
   onOpen,
   onFellow,
+  onProfile,
 }: {
   handler: HandlerView
   names: Map<string, string>
   send: Send
   onOpen: (id: string) => void
   onFellow: (name: string) => void
+  onProfile: (name: string) => void
 }) {
   if (h.tie !== 'fellow')
     return (
       <li className="handler">
-        <Initial name={h.name} />
-        <strong>{h.name}</strong>
+        <button type="button" className="person-row" onClick={() => onProfile(h.name)}>
+          <HandlerFace name={h.name} picture={h.picture} />
+          <strong>{h.name}</strong>
+        </button>
         <TieButtons handler={h} send={send} />
       </li>
     )
@@ -157,7 +164,7 @@ function HandlerRow({
   return (
     <li className="handler">
       <button type="button" className="person-row" onClick={() => onFellow(h.name)}>
-        <Initial name={h.name} />
+        <HandlerFace name={h.name} picture={h.picture} />
         <span>
           <strong>{h.name}</strong>
           {!h.living.length && <span>Nobody to watch over yet</span>}
@@ -167,12 +174,6 @@ function HandlerRow({
     </li>
   )
 }
-
-const Initial = ({ name }: { name: string }) => (
-  <i className="square initial" aria-hidden="true">
-    {[...name][0]}
-  </i>
-)
 
 function Watched({
   ids,
@@ -195,7 +196,7 @@ function Watched({
 }
 
 /** What this handler can do about another one right now. */
-function TieButtons({ handler: { name, tie }, send }: { handler: HandlerView; send: Send }) {
+export function TieButtons({ handler: { name, tie }, send }: { handler: Pick<HandlerView, 'name' | 'tie'>; send: Send }) {
   const act = (act: TieAct) => send({ t: 'tie', name, act })
 
   if (tie === 'asking')
@@ -226,19 +227,24 @@ export function Watcher({
   watcher,
   send,
   onFellow,
+  onProfile,
 }: {
   /** The character's name. */
   name: string
   watcher: HandlerView | null
   send: Send
   onFellow: (name: string) => void
+  onProfile: (name: string) => void
 }) {
   if (!watcher) return <p className="card dim">Another handler is watching over {name}.</p>
 
   return (
     <div className="card watcher">
       <p>
-        <strong>{watcher.name}</strong> is watching over {name}
+        <button type="button" className="handler-name" onClick={() => onProfile(watcher.name)}>
+          {watcher.name}
+        </button>{' '}
+        is watching over {name}
         {watcher.tie === 'asking' && ` and has sent you a ${FELLOW_WORDS.request}`}.
       </p>
       {watcher.tie === 'fellow' ? (
@@ -262,6 +268,7 @@ export function FellowPageOf({
   names,
   send,
   onOpen,
+  onProfile,
   onBack,
 }: {
   name: string
@@ -275,6 +282,7 @@ export function FellowPageOf({
   names: Map<string, string>
   send: Send
   onOpen: (id: string) => void
+  onProfile: (name: string) => void
   onBack: () => void
 }) {
   const [leaving, setLeaving] = useState(false)
@@ -311,6 +319,9 @@ export function FellowPageOf({
 
   return (
     <Sheet title={name} onClose={onBack}>
+      <Button icon="ppl" className="wide" onClick={() => onProfile(name)}>
+        Open their profile
+      </Button>
       {theirs.size ? (
         <ul className="list">
           {list.map((p) => (

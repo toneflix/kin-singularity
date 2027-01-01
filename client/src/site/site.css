@@ -19,9 +19,15 @@
   gap: 8px;
 }
 .site-name {
+  display: flex;
+  align-items: center;
+  gap: 10px;
   font: 800 22px Unbounded, Nunito, sans-serif;
   letter-spacing: -0.02em;
   text-decoration: none;
+}
+.site-name img {
+  width: 40px;
 }
 .site header nav {
   display: flex;
