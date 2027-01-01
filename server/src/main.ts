@@ -1,3 +1,4 @@
+import { ADMIN_ROLE } from '@singularity/shared'
 import { Accounts } from './accounts.ts'
 import { openAccountStore, type AccountStore } from './accountstore.ts'
 import { AiGateway } from './ai.ts'
@@ -5,6 +6,8 @@ import { readConfig, type Config } from './config.ts'
 import { Doorway } from './doorway.ts'
 import { Game } from './game.ts'
 import { openMailer } from './mailer.ts'
+import { Memberships } from './memberships.ts'
+import { Plans } from './plans.ts'
 import { newCity } from './seed.ts'
 import { GameServer } from './server.ts'
 import { openServices } from './services.ts'
@@ -43,9 +46,16 @@ class Host {
 
     const saved = await this.store.load()
     const city = saved ? new City(saved) : newCity(this.cfg.worldId)
+    const plans = new Plans(this.accounts.plans)
+    const memberships = new Memberships(plans, this.accounts.plans)
+    const door = this.door()
 
-    this.game = new Game(city, this.cfg, new AiGateway(this.cfg))
-    this.server.start(this.game, this.store, this.door())
+    await plans.open()
+    await memberships.refresh([...new Set(city.living().flatMap((p) => p.handler ?? []))])
+    await this.appoint(door)
+
+    this.game = new Game(city, this.cfg, new AiGateway(this.cfg), memberships)
+    this.server.start(this.game, this.store, door, plans, memberships)
     this.describe()
     this.run(this.game)
   }
@@ -80,8 +90,24 @@ class Host {
     })
   }
 
+  /** Makes the first admin, who can then give roles to everyone else. */
+  private async appoint(door: Accounts) {
+    const { firstAdmin } = this.cfg
+
+    if (!firstAdmin) return
+
+    const handler = await door.lookUp(firstAdmin)
+
+    if (handler) await this.accounts.roles.setRole(handler.id, ADMIN_ROLE)
+    console.log(
+      handler
+        ? `${handler.name} is an admin.`
+        : 'FIRST_ADMIN doesn’t match any account yet. Create that account, then start the server again.',
+    )
+  }
+
   private describe() {
-    const { databaseUrl, dataDir, full, mail, speed } = this.cfg
+    const { databaseUrl, dataDir, full, mail, paddle, speed } = this.cfg
 
     if (!databaseUrl) console.log(`No DATABASE_URL, so the world is saved in the "${dataDir}" folder.`)
     console.log(
@@ -90,6 +116,9 @@ class Host {
         : `Characters think with ${full.model}.`,
     )
     console.log(mail ? `Emails go through ${mail.provider}.` : 'Email is off, so people get recovery codes instead.')
+    console.log(
+      paddle ? `Paddle takes ${paddle.sandbox ? 'test payments only' : 'real payments'}.` : 'Payments are off.',
+    )
     console.log(speed ? `The world runs at ${speed} times normal speed.` : 'The world is paused.')
   }
 

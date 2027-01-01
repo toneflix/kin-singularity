@@ -229,7 +229,7 @@ export class Views {
     const owed = (from: string, to: string) =>
       this.w.debts.filter((d) => d.from === from && d.to === to).reduce((a, d) => a + d.amount, 0)
 
-    const mind = p.kind === 'character' ? 'full' : p.kind === 'smart_npc' ? 'basic' : 'none'
+    const mind = this.game.mindOf(p)
 
     return {
       ...this.person(p),

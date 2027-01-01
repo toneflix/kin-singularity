@@ -93,7 +93,11 @@ export class Accounts {
 
     const now = Date.now()
 
-    return this.store.useSession(digest(token), now, now + SESSION_MS)
+    const handler = await this.store.useSession(digest(token), now, now + SESSION_MS)
+
+    this.checkWelcome(handler)
+
+    return handler
   }
 
   signOut(token: string) {
@@ -120,6 +124,18 @@ export class Accounts {
   /** Who's connected to whom. */
   get fellows() {
     return this.store.fellows
+  }
+
+  /** Who may do what, and who's on which plan. */
+  get stores() {
+    return { roles: this.store.roles, plans: this.store.plans }
+  }
+
+  /** Finds someone by their handler name or email address. */
+  lookUp(who: string): Promise<Handler | null> {
+    const key = keyOf(nameOf(who))
+
+    return key.includes('@') ? this.store.findByEmail(key) : this.store.find(key)
   }
 
   /** What a handler wants to see, or where everyone starts. */
@@ -249,8 +265,7 @@ export class Accounts {
   }
 
   private async signIn(m: Ask<'signin'>): Promise<Entered> {
-    const key = keyOf(nameOf(m.name))
-    const handler = await (key.includes('@') ? this.store.findByEmail(key) : this.store.find(key))
+    const handler = await this.lookUp(text(m.name))
     const right = await checkPassword(text(m.password).slice(0, PASSWORD_MAX), handler?.password)
 
     if (!handler || !right)
@@ -408,7 +423,13 @@ export class Accounts {
     return password
   }
 
+  private checkWelcome(handler: Handler | null) {
+    if (handler?.suspended) throw new Sorry('This account is suspended. Get in touch with whoever runs this world.')
+  }
+
   private async letIn(handler: Handler, recovery: string | null = null): Promise<Entered> {
+    this.checkWelcome(handler)
+
     const token = newToken()
     const now = Date.now()
 

@@ -16,6 +16,16 @@ export interface ServiceConfig {
   secret: string
 }
 
+/** Paddle takes the payments. */
+export interface PaddleConfig {
+  apiKey: string
+  /** Used by the page, so anyone can see it. */
+  clientToken: string
+  webhookSecret: string
+  /** Test payments only. */
+  sandbox: boolean
+}
+
 export interface Config {
   port: number
   worldId: string
@@ -24,7 +34,6 @@ export interface Config {
   baseYear: number
   smartNpcLimit: number
   characterLimit: number
-  handlerLimit: number
   accessCode: string
   allowedOrigins: string[]
   databaseUrl: string
@@ -44,6 +53,9 @@ export interface Config {
   kweelaApi: string
   /** Whether to ask Kweela for people's email addresses. */
   kweelaEmail: boolean
+  paddle: PaddleConfig | null
+  /** The name or email address of the handler who becomes an admin when the server starts. */
+  firstAdmin: string
 }
 
 export const FREE_MODEL = '@cf/google/gemma-4-26b-a4b-it'
@@ -126,6 +138,26 @@ function readService(env: Env, prefix: string): ServiceConfig | null {
   return id ? { id, secret } : null
 }
 
+function readPaddle(env: Env): PaddleConfig | null {
+  const [apiKey = '', clientToken = '', webhookSecret = ''] = [
+    'PADDLE_API_KEY',
+    'PADDLE_CLIENT_TOKEN',
+    'PADDLE_WEBHOOK_SECRET',
+  ].map((key) => env[key]?.trim())
+
+  if (!apiKey && !clientToken && !webhookSecret) return null
+  if (!apiKey || !clientToken || !webhookSecret)
+    throw new Error('Set PADDLE_API_KEY, PADDLE_CLIENT_TOKEN and PADDLE_WEBHOOK_SECRET, or none of them.')
+  if (!/^(test|live)_/.test(clientToken)) throw new Error('PADDLE_CLIENT_TOKEN must start with test_ or live_.')
+
+  const sandbox = clientToken.startsWith('test_')
+
+  if (apiKey.startsWith(sandbox ? 'pdl_live_' : 'pdl_sdbx_'))
+    throw new Error('PADDLE_API_KEY and PADDLE_CLIENT_TOKEN must both be for the sandbox, or both be live.')
+
+  return { apiKey, clientToken, webhookSecret, sandbox }
+}
+
 function readUrl(env: Env, key: string, fallback: string) {
   const raw = env[key]?.trim() || fallback
 
@@ -181,7 +213,6 @@ export function readConfig(env: Env): Config {
     baseYear: whole(env, 'WORLD_BASE_YEAR', BASE_YEAR, 1, 9999),
     smartNpcLimit: number(env, 'SMART_NPC_LIMIT', 0, 0, 1000),
     characterLimit: number(env, 'CHARACTER_LIMIT', 30, 0, 500),
-    handlerLimit: number(env, 'HANDLER_CHARACTER_LIMIT', 3, 1, 500),
     accessCode: env.ACCESS_CODE?.trim() ?? '',
     allowedOrigins: (env.ALLOWED_ORIGINS ?? '')
       .split(',')
@@ -202,6 +233,8 @@ export function readConfig(env: Env): Config {
     kweela: readService(env, 'KWEELA'),
     kweelaApi: readUrl(env, 'KWEELA_API_URL', 'https://staging.kweela.com'),
     kweelaEmail: env.KWEELA_ASK_EMAIL?.trim() !== 'false',
+    paddle: readPaddle(env),
+    firstAdmin: env.FIRST_ADMIN?.trim() ?? '',
   }
 
   if (env.NODE_ENV === 'production' && (config.google || config.kweela)) {

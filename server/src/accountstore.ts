@@ -1,9 +1,11 @@
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import type { ContentSettings } from '@singularity/shared'
+import type { ContentSettings, Role } from '@singularity/shared'
 import pg from 'pg'
 import type { Config } from './config.ts'
 import { FELLOW_TABLES, FileFellows, PostgresFellows, type FellowStore, type SavedTie } from './fellowstore.ts'
+import { FilePlans, PostgresPlans, type PlanStore, type SavedPlans } from './planstore.ts'
+import { FileRoles, PostgresRoles, type RoleStore } from './rolestore.ts'
 
 export interface Handler {
   id: string
@@ -17,6 +19,11 @@ export interface Handler {
   recovery: string | null
   /** What they want to see, once they've chosen. */
   content?: ContentSettings | null
+  /** A role's slug. */
+  role?: string
+  /** When they were suspended. */
+  suspended?: number | null
+  joined?: number
 }
 
 /** Someone's account somewhere else, such as Google. */
@@ -36,6 +43,8 @@ export type Taken = 'name' | 'email' | 'identity'
 
 export interface AccountStore {
   readonly fellows: FellowStore
+  readonly roles: RoleStore
+  readonly plans: PlanStore
   open(): Promise<void>
   find(key: string): Promise<Handler | null>
   findByEmail(email: string): Promise<Handler | null>
@@ -68,6 +77,8 @@ interface Saved {
   sessions: Session[]
   identities: (Identity & { handler: string })[]
   ties?: SavedTie[]
+  roles?: Role[]
+  plans?: SavedPlans
 }
 
 /** For trying the game on your own computer. */
@@ -82,6 +93,15 @@ class FileAccounts implements AccountStore {
     () => this.handlers,
     () => this.write(),
   )
+  readonly roles = new FileRoles(
+    () => this.handlers,
+    (id) => (this.sessions = this.sessions.filter((s) => s.handler !== id)),
+    () => this.write(),
+  )
+  readonly plans = new FilePlans(
+    (ids) => this.namesOf(ids),
+    () => this.write(),
+  )
 
   constructor(cfg: Config) {
     this.dir = cfg.dataDir
@@ -90,6 +110,7 @@ class FileAccounts implements AccountStore {
 
   async open() {
     await mkdir(this.dir, { recursive: true })
+    this.roles.restore(undefined)
 
     try {
       const saved = JSON.parse(await readFile(this.file, 'utf8')) as Saved
@@ -98,6 +119,8 @@ class FileAccounts implements AccountStore {
       this.sessions = saved.sessions
       this.identities = saved.identities ?? []
       this.fellows.ties = saved.ties ?? []
+      this.roles.restore(saved.roles)
+      this.plans.saved = saved.plans ?? this.plans.saved
     } catch (e) {
       if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e
     }
@@ -122,7 +145,7 @@ class FileAccounts implements AccountStore {
     if (handler.email && this.handlers.some((h) => h.email === handler.email)) return 'email'
     if (identity && (await this.findByIdentity(identity))) return 'identity'
 
-    this.handlers.push(handler)
+    this.handlers.push({ ...handler, joined: Date.now() })
     if (identity) this.identities.push({ service: identity.service, subject: identity.subject, handler: handler.id })
     await this.write()
 
@@ -223,6 +246,8 @@ class FileAccounts implements AccountStore {
           sessions: this.sessions,
           identities: this.identities,
           ties: this.fellows.ties,
+          roles: this.roles.saved,
+          plans: this.plans.saved,
         } satisfies Saved)
 
         await writeFile(`${this.file}.new`, state, { mode: 0o600 })
@@ -243,7 +268,7 @@ create index if not exists handler_sessions_by_expiry on handler_sessions (expir
 
 const NAMES_AT_ONCE = 500
 const COLUMNS = 'id, name, key, email, password, recovery'
-const EVERYTHING = `${COLUMNS}, content`
+const EVERYTHING = `${COLUMNS}, content, role, (extract(epoch from suspended_at) * 1000)::float8 as suspended`
 
 const TAKEN: Record<string, Taken> = {
   handlers_name_taken: 'name',
@@ -255,16 +280,22 @@ const TAKEN: Record<string, Taken> = {
 class PostgresAccounts implements AccountStore {
   private readonly pool: pg.Pool
   readonly fellows: FellowStore
+  readonly roles: PostgresRoles
+  readonly plans: PostgresPlans
 
   constructor(cfg: Config) {
     this.pool = new pg.Pool({ connectionString: cfg.databaseUrl, max: 3 })
     this.fellows = new PostgresFellows(this.pool)
+    this.roles = new PostgresRoles(this.pool)
+    this.plans = new PostgresPlans(this.pool)
     this.pool.on('error', (e) => console.error('Lost an accounts connection:', e.message))
   }
 
   async open() {
     await this.pool.query(TABLES)
     await this.pool.query(FELLOW_TABLES)
+    await this.roles.open()
+    await this.plans.open()
   }
 
   find(key: string) {

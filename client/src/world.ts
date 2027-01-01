@@ -2,6 +2,8 @@ import {
   START_CONTENT,
   WHOLE_CITY,
   WHO_MAX,
+  type Account,
+  type AdminAnswer,
   type CityGlance,
   type ContentSettings,
   type CrowdView,
@@ -17,12 +19,18 @@ import {
   type PeoplePage,
   type PersonDetail,
   type PersonGlance,
+  type Quote,
+  type Shop,
   type StoryEvent,
   type VehicleView,
 } from '@singularity/shared'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { visit } from './away.ts'
 import { withPage, type FellowPages } from './Fellows.tsx'
 import { socketAddress } from './settings.ts'
+
+/** The last answer for each page of the admin area. */
+export type AdminPages = { [P in AdminAnswer['page']]?: Extract<AdminAnswer, { page: P }> }
 
 export interface World {
   state: 'connecting' | 'door' | 'lost' | 'live'
@@ -60,6 +68,13 @@ export interface World {
   methods: Methods | null
   /** What this handler has asked to see. */
   content: ContentSettings
+  /** This handler's plan, and what their role lets them do. */
+  account: Account | null
+  shop: Shop | null
+  /** The transaction that's ready to be paid. */
+  checkout: { transaction: string } | null
+  quote: Quote | null
+  admin: AdminPages
   /** No more old story to fetch. */
   beginning: boolean
 }
@@ -89,6 +104,11 @@ const EMPTY: World = {
   draft: null,
   methods: null,
   content: START_CONTENT,
+  account: null,
+  shop: null,
+  checkout: null,
+  quote: null,
+  admin: {},
   beginning: false,
 }
 
@@ -254,6 +274,7 @@ export function useWorld(server: string, token: string) {
               name: m.world,
               handler: m.handler,
               content: m.content,
+              account: m.account,
               crowd: m.crowd,
               known: meet(w.known, m.crowd.people),
               city: m.city,
@@ -315,6 +336,18 @@ export function useWorld(server: string, token: string) {
             return setWorld((w) => ({ ...w, content: m.content }))
           case 'methods':
             return setWorld((w) => ({ ...w, methods: m.methods }))
+          case 'account':
+            return setWorld((w) => ({ ...w, account: m.account }))
+          case 'shop':
+            return setWorld((w) => ({ ...w, shop: m.shop }))
+          case 'checkout':
+            return setWorld((w) => ({ ...w, checkout: { transaction: m.transaction } }))
+          case 'quote':
+            return setWorld((w) => ({ ...w, quote: m.quote }))
+          case 'visit':
+            return visit(m.url)
+          case 'admin':
+            return setWorld((w) => ({ ...w, admin: { ...w.admin, [m.answer.page]: m.answer } }))
           case 'draft':
             return setWorld((w) => ({ ...w, draft: m.life }))
           case 'born':

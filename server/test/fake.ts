@@ -1,6 +1,7 @@
 import { AiGateway } from '../src/ai.ts'
 import { readConfig } from '../src/config.ts'
 import { Game } from '../src/game.ts'
+import type { Perks } from '../src/memberships.ts'
 import { newCity } from '../src/seed.ts'
 
 export const CLOUD = { CLOUDFLARE_ACCOUNT_ID: 'acc', CLOUDFLARE_API_TOKEN: 'tok' }
@@ -9,10 +10,11 @@ export function makeGame(
   env: Record<string, string> = {},
   extra: ConstructorParameters<typeof AiGateway>[1] = {},
   seed?: number,
+  perks?: Perks,
 ) {
   const cfg = readConfig(env)
 
-  return new Game(newCity('test', seed), cfg, new AiGateway(cfg, extra))
+  return new Game(newCity('test', seed), cfg, new AiGateway(cfg, extra), perks)
 }
 
 /** The handler in the tests. */

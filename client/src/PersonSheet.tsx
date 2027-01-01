@@ -62,6 +62,7 @@ export function PersonBody({
   onAsks,
   watcher,
   onFellow,
+  onPlans,
 }: {
   p: PersonDetail
   now: number
@@ -81,6 +82,7 @@ export function PersonBody({
   /** Who watches over them, when it's somebody else. */
   watcher: HandlerView | null
   onFellow: (name: string) => void
+  onPlans: () => void
 }) {
   const theirs = p.kind === 'character' && p.alive && !p.yours && !p.free
   const tabs = p.yours
@@ -123,7 +125,7 @@ export function PersonBody({
       </div>
       {theirs && shown !== 'mind' && <AskForm key={`ask ${p.id}`} p={p} mine={mine} asks={asks} send={send} onAsks={onAsks} />}
       {theirs && shown === 'life' && <Watcher name={p.name} watcher={watcher} send={send} onFellow={onFellow} />}
-      {shown === 'life' && <Life p={p} send={send} now={now} star={star} onStar={onStar} funds={funds} slots={slots} />}
+      {shown === 'life' && <Life p={p} send={send} now={now} star={star} onStar={onStar} funds={funds} slots={slots} onPlans={onPlans} />}
       {shown === 'mind' && <Mind key={p.id} p={p} now={now} send={send} />}
       {shown === 'people' && <Bonds p={p} onOpen={onOpen} />}
       {shown === 'memories' && (
@@ -171,6 +173,7 @@ function Life({
   onStar,
   funds,
   slots,
+  onPlans,
 }: {
   p: PersonDetail
   now: number
@@ -179,10 +182,11 @@ function Life({
   onStar: () => void
   funds: number
   slots: number
+  onPlans: () => void
 }) {
   return (
     <>
-      {p.free && <Free p={p} slots={slots} onClaim={() => (send({ t: 'claim', id: p.id }), onStar())} />}
+      {p.free && <Free p={p} slots={slots} onPlans={onPlans} onClaim={() => (send({ t: 'claim', id: p.id }), onStar())} />}
       {p.alive && p.thought && (
         <p className="thought">
           <small>On {p.name}’s mind</small>“<Told text={p.thought} />”
@@ -269,18 +273,32 @@ function Spirits({ id }: { id: NonNullable<PersonDetail['spirits']> }) {
 }
 
 /** Offers a character nobody is watching over. */
-function Free({ p, slots, onClaim }: { p: PersonDetail; slots: number; onClaim: () => void }) {
+function Free({
+  p,
+  slots,
+  onClaim,
+  onPlans,
+}: {
+  p: PersonDetail
+  slots: number
+  onClaim: () => void
+  onPlans: () => void
+}) {
   return (
     <div className="card free">
       <h3>Nobody’s watching over {p.name}</h3>
       <p>
         {slots
           ? 'You’ll see what they think and hide, and you can whisper to them.'
-          : 'You’re already watching over as many people as you can.'}
+          : 'You’re already watching over as many people as your plan allows.'}
       </p>
-      {slots > 0 && (
+      {slots > 0 ? (
         <Button main icon="eye" className="wide" onClick={onClaim}>
           Watch over {p.name}
+        </Button>
+      ) : (
+        <Button main icon="star" className="wide" onClick={onPlans}>
+          See the plans
         </Button>
       )}
     </div>

@@ -36,6 +36,7 @@ import { PersonFactory, newLines } from './seed.ts'
 
 import type { Simulation } from './sim.ts'
 
+import type { Perks } from './memberships.ts'
 import { Sorry } from './sorry.ts'
 
 import type { Ties } from './ties.ts'
@@ -62,14 +63,14 @@ export class Arrivals {
   private readonly simulation: Simulation
   private readonly ties: Ties
   private readonly limit: number
-  private readonly perHandler: number
+  private readonly perks: Perks
 
-  constructor(city: City, simulation: Simulation, ties: Ties, limit: number, perHandler: number) {
+  constructor(city: City, simulation: Simulation, ties: Ties, limit: number, perks: Perks) {
     this.city = city
     this.simulation = simulation
     this.ties = ties
     this.limit = limit
-    this.perHandler = perHandler
+    this.perks = perks
   }
 
   /** How many more characters there's room for. */
@@ -79,7 +80,12 @@ export class Arrivals {
 
   /** How many more characters this handler can watch over. */
   slots(handler: string) {
-    return Math.max(0, this.perHandler - this.city.living().filter((p) => p.handler === handler).length)
+    return Math.max(0, this.allowed(handler) - this.city.living().filter((p) => p.handler === handler).length)
+  }
+
+  /** How many characters this handler's plan lets them watch over. */
+  private allowed(handler: string) {
+    return this.perks.characters(handler) || this.limit
   }
 
   /** Puts a character nobody is watching over in this handler's care. */
@@ -135,10 +141,11 @@ export class Arrivals {
   }
 
   private checkSlots(handler: string) {
-    if (!this.slots(handler))
-      throw new Sorry(
-        `You’re already watching over ${this.perHandler} ${this.perHandler === 1 ? 'character' : 'characters'}. That’s as many as you can have at once.`,
-      )
+    if (this.slots(handler)) return
+
+    const most = this.allowed(handler)
+
+    throw new Sorry(`Your plan lets you watch over ${most} ${most === 1 ? 'character' : 'characters'} at once.`)
   }
 
   private check(handler: string, life: NewLife): Draft {

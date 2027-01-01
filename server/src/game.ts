@@ -15,6 +15,7 @@ import type { AiGateway, Importance } from './ai.ts'
 import { Arrivals } from './arrivals.ts'
 import { Asks } from './asks.ts'
 import type { Config } from './config.ts'
+import { NO_PLANS, type Perks } from './memberships.ts'
 import { Mind, readChoice, readReflection, reflectByNature, tidy } from './mind.ts'
 import { Decisions, MOMENT_GAP, type Choice } from './moments.ts'
 import { Unfinished } from './brewing.ts'
@@ -56,10 +57,12 @@ export class Game {
   readonly asks: Asks
   readonly cfg: Config
   readonly ai: AiGateway
+  private readonly perks: Perks
   private thinking = new Map<string, Promise<void>>()
   private owedMinutes = 0
 
-  constructor(city: City, cfg: Config, ai: AiGateway) {
+  constructor(city: City, cfg: Config, ai: AiGateway, perks: Perks = NO_PLANS) {
+    this.perks = perks
     this.city = city
     this.simulation = new Simulation(city)
     this.decisions = new Decisions(city, this.simulation)
@@ -78,7 +81,7 @@ export class Game {
 
     const ties = new Ties(city, this.decisions)
 
-    this.arrivals = new Arrivals(city, this.simulation, ties, cfg.characterLimit, cfg.handlerLimit)
+    this.arrivals = new Arrivals(city, this.simulation, ties, cfg.characterLimit, perks)
     this.asks = new Asks({ city, simulation: this.simulation, arrivals: this.arrivals, ties, now: () => this.ai.now() })
     this.cfg = cfg
     this.ai = ai
@@ -119,6 +122,17 @@ export class Game {
     }
   }
 
+  /** Which mind someone thinks with. A plan's full minds go to the characters who've been in the city longest. */
+  mindOf(p: Person): 'none' | 'basic' | 'full' {
+    if (!hasMind(p)) return 'none'
+    if (p.kind !== 'character' || !p.handler || !this.perks.fullMind(p.handler)) return 'basic'
+
+    const most = this.perks.characters(p.handler) || Infinity
+    const theirs = this.city.living().filter((o) => o.handler === p.handler)
+
+    return theirs.indexOf(p) < most ? 'full' : 'basic'
+  }
+
   /** Lets every thought in progress finish. */
   async settle() {
     while (this.thinking.size) await Promise.all(this.thinking.values())
@@ -136,7 +150,7 @@ export class Game {
 
     if (!hasMind(p)) return this.settleOn(p, why, this.decisions.chooseByNature(p, why, options))
     this.think(p, async () => {
-      const model = p.kind === 'smart_npc' ? this.cfg.basic : this.cfg.full
+      const model = this.mindOf(p) === 'full' ? this.cfg.full : this.cfg.basic
       const answer =
         model.provider === 'none'
           ? null
@@ -168,7 +182,7 @@ export class Game {
 
   private async reflect(p: Person) {
     const { ask, memories } = this.mind.reflectionAsk(p)
-    const model = p.kind === 'smart_npc' ? this.cfg.basic : this.cfg.reflection
+    const model = this.mindOf(p) === 'full' ? this.cfg.reflection : this.cfg.basic
     const answer = model.provider === 'none' ? null : await this.ai.ask(this.w, model, 3, ask)
 
     if (!p.alive) return
