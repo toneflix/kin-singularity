@@ -163,7 +163,7 @@ export class GameServer {
     res.end(to ? '' : 'That sign-in has run out. Go back to the game and try again.')
   }
 
-  /** Takes in news from Paystack. Anything but a 200 makes Paystack send it again later. */
+  /** Takes in news from Paystack. Anything but a 200 gets it sent again later. */
   private async hearPaystack(req: IncomingMessage, res: ServerResponse) {
     const answer = (status: number) => res.writeHead(status, { 'content-type': 'text/plain' }).end()
 
@@ -171,7 +171,11 @@ export class GameServer {
 
     try {
       const body = await this.bodyOf(req)
-      const handler = await this.running.cashier.hear(String(req.headers['x-paystack-signature'] ?? ''), body)
+      const signatures = {
+        paystack: String(req.headers['x-paystack-signature'] ?? ''),
+        relay: String(req.headers['x-relay-signature'] ?? ''),
+      }
+      const handler = await this.running.cashier.hear(signatures, body)
 
       answer(200)
       if (handler) await this.accountChanged(handler)

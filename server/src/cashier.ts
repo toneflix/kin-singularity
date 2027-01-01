@@ -13,7 +13,7 @@ import {
 import { randomUUID } from 'node:crypto'
 import { Guard } from './guard.ts'
 import type { Memberships } from './memberships.ts'
-import { PaystackError, type Bill, type Charge, type Paystack } from './paystack.ts'
+import { PaystackError, type Bill, type Charge, type Paystack, type Signatures } from './paystack.ts'
 import type { Plans } from './plans.ts'
 import type { Deal, Payment, PaymentKind, PlanStore, Subscription } from './planstore.ts'
 import { Sorry } from './sorry.ts'
@@ -175,8 +175,8 @@ export class Cashier {
   }
 
   /** Takes in a message from Paystack. Returns the handler it was about, if it was about one of ours. */
-  async hear(signature: string, body: string): Promise<string | null> {
-    if (!this.paystack?.isGenuine(signature, body)) throw new Sorry('That didn’t come from Paystack.')
+  async hear(signatures: Signatures, body: string): Promise<string | null> {
+    if (!this.paystack?.isGenuine(signatures, body)) throw new Sorry('That didn’t come from Paystack.')
 
     const reference = this.paystack.read(body)
 
@@ -245,6 +245,14 @@ export class Cashier {
     }
 
     if (!this.paystack) return false
+
+    const paid = await this.paystack.find(s.deal.last)
+
+    if (paid?.state === 'refunded') {
+      await this.takeBack((await this.store.payment(s.deal.last))!)
+
+      return true
+    }
 
     const reference = `${s.id}.${s.ends}.${s.deal.tries}`
     const old = await this.store.payment(reference)
