@@ -82,10 +82,7 @@ export function App() {
     setTab('life')
   }, [world.born])
 
-  const looks = useMemo(
-    () => new Map(world.people.flatMap((p) => (p.look ? [[p.id, { look: p.look, age: p.age }] as const] : []))),
-    [world.people],
-  )
+  const looks = useMemo(() => new Map(world.people.map((p) => [p.id, p])), [world.people])
 
   const names = useMemo(() => new Map(world.people.map((p) => [p.id, p.name])), [world.people])
 

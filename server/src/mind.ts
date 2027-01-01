@@ -5,6 +5,7 @@ import {
   YEAR,
   awarenessStage,
   clockText,
+  pieceName,
   toMarkdown,
   weekday,
   type Change,
@@ -18,6 +19,8 @@ import type { Ask } from './ai.ts'
 import { JOBS } from './jobs.ts'
 
 import type { Choice, Option } from './moments.ts'
+
+import { Wardrobe } from './wardrobe.ts'
 
 import { type City, awake, bankOf, cashOf, type Person, type StoredMemory, type Trigger } from './world.ts'
 
@@ -144,9 +147,11 @@ function addChange(p: Person, c: Change) {
 /** Turns a person’s life into questions for an AI model, and applies the answers to their personality. */
 export class Mind {
   private readonly city: City
+  private readonly wardrobe: Wardrobe
 
-  constructor(city: City) {
+  constructor(city: City, wardrobe = new Wardrobe(city)) {
     this.city = city
+    this.wardrobe = wardrobe
   }
 
   private get w() {
@@ -174,7 +179,10 @@ export class Mind {
           about: [],
         }
       case 'spoken_to':
-        return { text: `${this.city.nameOf(why.by)} just said to you: “${why.text || 'hello'}”`, about: [why.by] }
+        return {
+          text: `${this.city.nameOf(why.by)} just said to you${why.about ? `, about your ${pieceName(why.about.piece)}` : ''}: “${why.text || 'hello'}”`,
+          about: [why.by],
+        }
       case 'asked_for_loan':
         return {
           text: `${this.city.nameOf(why.by)} asks to borrow ${why.amount} handsels: “${why.text}”`,
@@ -218,19 +226,23 @@ export class Mind {
       .filter((o) => o !== p && o.place === p.place && awake(o))
       .map((o) => o.id)
 
+    const notices = this.wardrobe.notices(p)
     const about = [...news.about, ...here]
     const people = [...new Set([...about, ...options.flatMap((o) => ('to' in o.act ? [o.act.to] : []))])]
       .slice(0, 6)
       .map((id) => {
         const r = p.relationships[id]
 
-        return `${this.city.nameOf(id)}: ${r?.label ?? 'someone you barely know'}${r?.note ? `. ${r.note}` : ''} (closeness ${r?.closeness ?? 0} of 100)`
+        const wearing = notices && here.includes(id) ? this.wardrobe.describe(this.w.people[id]!) : ''
+
+        return `${this.city.nameOf(id)}: ${r?.label ?? 'someone you barely know'}${r?.note ? `. ${r.note}` : ''} (closeness ${r?.closeness ?? 0} of 100)${wearing ? `, wearing ${wearing}` : ''}`
       })
 
     const n = p.needs
     const data = [
       clean(toMarkdown(p.name, p.personality!)),
       `You are ${p.name} ${p.surname}, ${this.city.ageOf(p)}, ${p.tribe}${p.job ? `, ${JOBS[p.job].title}` : ''}.`,
+      `You're wearing ${this.wardrobe.describe(p) || 'the same thing as always'}.${notices ? ' You notice what people wear.' : ''}`,
       `It's ${weekday(this.w.time)}, ${clockText(this.w.time)}. You're at ${PLACES[p.place].name}: ${p.doing.text.toLowerCase()}.`,
       `You feel ${level(n.food, ['starving', 'a bit hungry', 'fed'])}, ${level(n.rest, ['exhausted', 'tired', 'rested'])}, ${level(n.company, ['lonely', 'a little alone', 'good about people'])}, ${level(n.calm, ['overwhelmed', 'uneasy', 'calm'])}.`,
       `Money: ${this.city.balance(bankOf(p.id))} in the bank, ${this.city.balance(cashOf(p.id))} in your pocket.${p.overdueRent ? ` You owe ${p.overdueRent} rent.` : ''}`,

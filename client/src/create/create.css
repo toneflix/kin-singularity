@@ -18,6 +18,14 @@
   background-blend-mode: multiply;
   mask: var(--art) 0 0 / 100% 100%;
 }
+.portrait > .inner {
+  clip-path: inset(0 25%);
+}
+
+.portrait.figure > .inner {
+  clip-path: inset(0 37%);
+}
+
 .portrait.figure {
   background: none;
   aspect-ratio: 0.62;
@@ -218,6 +226,62 @@ i.face {
   font-weight: 900;
   font-size: 14px;
 }
+.slots {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 7px;
+}
+.slots button {
+  display: grid;
+  justify-items: center;
+  gap: 3px;
+  min-height: 62px;
+  padding: 6px 2px;
+  border: 3px solid var(--line);
+  border-radius: 15px;
+  background: var(--panel2);
+  font-weight: 900;
+  font-size: 13px;
+}
+.slots i {
+  width: 24px;
+  height: 24px;
+  border-radius: 8px;
+  border: 2px solid var(--line);
+}
+.slots i.none {
+  border-style: dashed;
+  opacity: 0.6;
+}
+.wearing {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.wearing > .figure {
+  flex: none;
+  width: 120px;
+}
+.wearing ul {
+  list-style: none;
+  margin: 8px 0;
+  padding: 0;
+  display: grid;
+  gap: 5px;
+}
+.wearing li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 800;
+}
+.wearing li i {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 6px;
+  border: 2px solid var(--line);
+}
 .swatches {
   display: flex;
   align-items: center;
@@ -241,6 +305,17 @@ i.face {
   height: 100%;
   border-radius: 50%;
   border: 2px solid var(--line);
+}
+.clothes .swatches {
+  display: grid;
+  justify-content: stretch;
+  align-items: start;
+  gap: 7px;
+}
+.clothes .swatches > div {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(44px, 1fr));
+  justify-items: center;
 }
 .faces {
   display: grid;

@@ -1,4 +1,12 @@
-import { PLAIN_LOOK, sketch, toMarkdown, type FromClient, type FromServer, type NewLife } from '@singularity/shared'
+import {
+  PLAIN_LOOK,
+  PLAIN_OUTFIT,
+  sketch,
+  toMarkdown,
+  type FromClient,
+  type FromServer,
+  type NewLife,
+} from '@singularity/shared'
 import { afterEach, describe, expect, it } from 'vitest'
 import { WebSocket } from 'ws'
 import { readConfig } from '../src/config.ts'
@@ -70,6 +78,7 @@ describe('connecting', () => {
       age: 30,
       tribe: null,
       look: PLAIN_LOOK,
+      outfit: PLAIN_OUTFIT,
       guardian: null,
       ties: [],
       preset: 'rebel',

@@ -1,6 +1,7 @@
 import {
   GUARDIANS,
   PLAIN_LOOK,
+  PLAIN_OUTFIT,
   STAGES,
   buildsFor,
   sketch,
@@ -39,6 +40,7 @@ function blank(): NewLife {
     age,
     tribe: null,
     look: PLAIN_LOOK,
+    outfit: PLAIN_OUTFIT,
     guardian: null,
     ties: [],
     preset: 'dreamer',

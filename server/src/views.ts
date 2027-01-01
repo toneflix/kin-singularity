@@ -1,5 +1,6 @@
 import {
   PLACES,
+  PLAIN_LOOK,
   WHISPERS_PER_DAY,
   awarenessStage,
   type CityGlance,
@@ -72,7 +73,8 @@ export class Views {
       yours: p.kind === 'character',
       low,
       bubble: p.bubble && this.w.time - p.bubble.at < 60 ? p.bubble : null,
-      look: p.look ?? null,
+      look: p.look ?? PLAIN_LOOK,
+      wearing: p.wearing ?? {},
       alone: p.alone ? { until: this.game.untilLost(p) } : null,
       single: !Object.values(p.relationships).some((r) => r.label === 'partner' && this.w.people[r.id]?.alive),
     }
@@ -119,6 +121,7 @@ export class Views {
       ),
       whispersLeft: p.whispers.day === realDay(this.ai.now()) ? WHISPERS_PER_DAY - p.whispers.used : WHISPERS_PER_DAY,
       skills: p.skills ?? [],
+      wardrobe: p.wardrobe ?? [],
       trust: p.trust ? { amount: this.city.balance(trustOf(p.id)), found: p.trust.found } : null,
     }
   }

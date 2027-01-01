@@ -42,10 +42,11 @@ npx tsx server/src/week.ts 30 --all --seed=7   # 30 days, every event, a differe
 - **Handsels are never made or lost.** Every payment moves money from one account to another, and the tests check the total. All handsels in this prototype are game-only.
 - **Once a year** (one real day at normal speed) characters reflect, and one or two lines of their `PERSONALITY.MD` may change. Core and locked lines never do. You can undo anything.
 - **Romance is for adults only**, and never with someone who knew the other as a child. Code enforces this, not the AI.
-
 - **You can bring someone new into the world.** Choose their age, family and friends, tribe, looks, start and one of eight ready-made personalities, then rewrite whatever you like. Build decides what their body can do.
 - **Under-18s can start with nobody.** A baby dies after three of their days unless someone stops. A child has to beg, steal or find help. A teenager can work after school and rent a shared room.
 - **A baby can have a hidden trust fund.** Whoever takes them in may find out about it. It opens when they turn 18.
+- **Everyone has a wardrobe.** You pick what someone arrives in. After that they get dressed from what they own, suit it to work or someone special, and buy new things with their own money.
+- **People notice clothes, if they're the type.** Outgoing, ambitious or bold people pay attention. Whether they pay a compliment, tease or turn nasty depends on their taste and how kind they are. It changes how close two people are, and how often someone wears that thing again.
 
 ## Checks
 

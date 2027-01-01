@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { Button } from '../bits.tsx'
 import { Figure, Portrait } from '../Portrait.tsx'
 import type { StepProps } from './Creator.tsx'
+import { Clothes } from './Clothes.tsx'
 import { Options, Panel, Swatches } from './Options.tsx'
 import { WORDS, capital, pick } from './words.ts'
 
@@ -41,9 +42,13 @@ const BEARD = [
   ['yes', 'Beard'],
 ] as const
 
+type Side = 'face' | 'body' | 'clothes'
+
+const SIDES = named(['face', 'body', 'clothes'] as const)
+
 export function LooksStep({ life, set }: StepProps) {
-  const [side, setSide] = useState<'face' | 'body'>('face')
-  const { look, age } = life
+  const [side, setSide] = useState<Side>('face')
+  const { look, age, outfit } = life
   const words = WORDS[life.pronoun]
   const stage = stageOf(age).id
   const grown = age >= 18
@@ -62,19 +67,32 @@ export function LooksStep({ life, set }: StepProps) {
   return (
     <div className={`looks ${side}`}>
       <div className="stage">
-        {side === 'body' && stage === 'adult' ? <Figure look={look} age={age} /> : <Portrait look={look} age={age} />}
+        {side !== 'face' && grown ? (
+          <Figure look={look} age={age} wearing={outfit} />
+        ) : (
+          <Portrait look={look} age={age} wearing={outfit} />
+        )}
         {side === 'body' && <Body life={life} they={words.they} />}
       </div>
       <Panel>
         <div className="tabs" role="tablist">
-          <button type="button" role="tab" aria-selected={side === 'face'} onClick={() => setSide('face')}>
-            Face
-          </button>
-          <button type="button" role="tab" aria-selected={side === 'body'} onClick={() => setSide('body')}>
-            Body
-          </button>
+          {SIDES.filter(([id]) => id !== 'clothes' || stage !== 'baby').map(([id, name]) => (
+            <button key={id} type="button" role="tab" aria-selected={side === id} onClick={() => setSide(id)}>
+              {name}
+            </button>
+          ))}
         </div>
-        {side === 'face' ? (
+        {side === 'clothes' && (
+          <>
+            <Clothes outfit={outfit} whole={grown} change={(outfit) => set({ outfit })} />
+            <p className="dim centre">
+              {grown
+                ? `This is what ${words.they} arrive${words.s} in. After that, ${words.they} choose${words.s} what to wear and buy${words.s} ${words.their} own.`
+                : `This is what ${words.they} start${words.s} in. After that, ${words.they} choose${words.s} what to wear.`}
+            </p>
+          </>
+        )}
+        {side === 'face' && (
           <>
             {grown && <Options label="Face" value={look.face} options={FACES} onPick={(face) => change({ face })} />}
             <Swatches label="Skin" value={look.skin} options={SKIN} onPick={(skin) => change({ skin })} />
@@ -116,7 +134,8 @@ export function LooksStep({ life, set }: StepProps) {
               Surprise me
             </Button>
           </>
-        ) : (
+        )}
+        {side === 'body' && (
           <>
             <Options
               label="Height"
@@ -130,14 +149,6 @@ export function LooksStep({ life, set }: StepProps) {
               options={named(buildsFor(age))}
               onPick={(build) => change({ build })}
             />
-            {stage === 'adult' && (
-              <Options
-                label="First outfit"
-                value={look.outfit}
-                options={named(LOOKS.outfit)}
-                onPick={(outfit) => change({ outfit })}
-              />
-            )}
             <p className="dim centre">
               {grown
                 ? `Build decides what ${words.they} can lift, how far ${words.they} can go and how quickly ${words.they} get${words.s} hungry.`
