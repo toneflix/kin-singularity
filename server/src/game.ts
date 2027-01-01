@@ -65,6 +65,7 @@ export class Game {
       this.simulation.wardrobe,
       this.simulation.homes,
       this.simulation.standing,
+      this.simulation.weather,
     )
     this.arrivals = new Arrivals(city, this.simulation, this.decisions, cfg.characterLimit, cfg.handlerLimit)
     this.cfg = cfg

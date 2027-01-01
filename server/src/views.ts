@@ -2,6 +2,8 @@ import {
   PLAIN_LOOK,
   WHISPERS_PER_DAY,
   awarenessStage,
+  outlook,
+  seasonOf,
   type Brewing,
   type CityGlance,
   type HomeView,
@@ -124,6 +126,7 @@ export class Views {
       bubble: p.bubble && this.w.time - p.bubble.at < 60 ? p.bubble : null,
       look: p.look ?? PLAIN_LOOK,
       wearing: p.wearing ?? {},
+      exposure: p.alive ? this.game.simulation.weather.exposure(p) : null,
       alone: p.alone ? { until: this.game.untilLost(p) } : null,
       single: !Object.values(p.relationships).some((r) => r.label === 'partner' && this.w.people[r.id]?.alive),
     }
@@ -181,7 +184,7 @@ export class Views {
         ? p.memories
             .slice(-30)
             .reverse()
-            .map(({ lesson: _, tense: __, ...m }) => m)
+            .map(({ lesson: _, tense: __, gave: ___, ...m }) => m)
         : [],
       personality: p.personality,
       traits: TRAITS.flatMap(([k, high, low]) => (p.traits[k] >= 0.7 ? [high] : p.traits[k] <= 0.3 ? [low] : [])).slice(
@@ -223,12 +226,15 @@ export class Views {
   }
 
   private cityNow(): Snapshot['city'] {
+    const { weather } = this.game.simulation
+
     return {
       time: this.w.time,
       speed: this.cfg.speed,
       treasury: this.city.balance('city'),
       room: this.game.arrivals.room(),
       supply: this.w.supply,
+      weather: { ...weather.now, season: seasonOf(this.w.time), outlook: outlook(weather.seed, this.w.time) },
       ai: { provider: this.cfg.full.provider, model: this.cfg.full.model, ...this.ai.usage(this.w) },
     }
   }

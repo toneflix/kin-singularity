@@ -1,4 +1,4 @@
-import { HOUR, dayOf, hourOf } from '@singularity/shared'
+import { HOUR, dayOf, feelsLike, hourOf, isHot, isWet } from '@singularity/shared'
 
 import type { Simulation } from './sim.ts'
 
@@ -17,6 +17,14 @@ interface Ending {
   shared: string
   lesson: string
 }
+
+/** Nobody gets in the sea when it feels colder than this, in °C. */
+const TOO_COLD_TO_SWIM = 9
+
+const IN_WATER: ActivityId[] = ['swim', 'surf']
+
+/** Whether someone's in the sea, where the rain and their clothes don't matter. */
+export const inWater = (p: Person) => p.doing.activity !== undefined && IN_WATER.includes(p.doing.activity)
 
 /** Something to do at the beach. The numbers are for each hour spent doing it. */
 abstract class Activity {
@@ -40,9 +48,9 @@ abstract class Activity {
   readonly ages: readonly [number, number] = [3, 200]
   /** Handsels to hire what you need from the hut. */
   readonly hire: number = 0
-  /** Young children only do this with a grown-up on the beach. */
-  readonly inWater: boolean = false
   readonly needsPartner: boolean = false
+  /** Whether someone can hold an umbrella while they do it. */
+  readonly handsFree: boolean = false
   protected readonly city: City
   protected readonly simulation: Simulation
 
@@ -56,10 +64,18 @@ abstract class Activity {
 
   abstract end(p: Person, others: Person[]): Ending
 
+  /** Young children only do this with a grown-up on the beach. */
+  private get inWater() {
+    return IN_WATER.includes(this.id)
+  }
+
   /** Whether someone could do this right now. */
   open(p: Person) {
     const hour = hourOf(this.city.state.time)
     const age = this.city.ageOf(p)
+    const { now } = this.simulation.weather
+
+    if (now.sky === 'storm' || (this.inWater && feelsLike(now) < TOO_COLD_TO_SWIM)) return false
 
     if (hour < this.hours[0] || hour > this.hours[1] || age < this.ages[0] || age > this.ages[1]) return false
     if (this.inWater && age < 13 && !this.grownUpWatching(p)) return false
@@ -87,6 +103,7 @@ class Waves extends Activity {
   readonly tiring = -4
   readonly lift = 2.5
   override readonly hours = [6, 21] as const
+  override readonly handsFree = true
 
   pull(p: Person) {
     return 0.5 + (100 - p.needs.calm) / 80 + (1 - p.traits.social) * 0.5
@@ -121,10 +138,14 @@ class Swim extends Activity {
   readonly company = 6
   readonly tiring = 7
   readonly lift = 4
-  override readonly inWater = true
 
   pull(p: Person) {
-    return 0.5 + p.traits.bold * 0.7 + (p.tribe === 'Tidekin' ? 0.3 : 0)
+    return (
+      0.5 +
+      p.traits.bold * 0.7 +
+      (p.tribe === 'Tidekin' ? 0.3 : 0) +
+      (isHot(this.simulation.weather.now) ? 0.6 : 0)
+    )
   }
 
   end(p: Person, others: Person[]) {
@@ -156,7 +177,6 @@ class Surf extends Activity {
   readonly lift = 5
   override readonly ages = [12, 62] as const
   override readonly hire = 8
-  override readonly inWater = true
 
   pull(p: Person) {
     return p.traits.bold * 1.6 - 0.2 + (this.simulation.body(p).stamina - 50) / 100
@@ -274,6 +294,8 @@ class Bonfire extends Activity {
   override readonly hours = [18, 22] as const
 
   override open(p: Person) {
+    if (isWet(this.simulation.weather.now)) return false
+
     return super.open(p) && (this.city.isAdult(p) || hourOf(this.city.state.time) < 20)
   }
 
@@ -380,7 +402,8 @@ export class Beach {
 
     return (
       (0.2 + Math.max(0, best.pull) * 0.6 + (this.simulation.spirits.isLow(p) ? 1 : 0)) *
-      (this.playedToday(p) ? 0.3 : 1)
+      (this.playedToday(p) ? 0.3 : 1) *
+      this.simulation.weather.appeal()
     )
   }
 
@@ -416,6 +439,7 @@ export class Beach {
 
     for (const o of people) {
       this.simulation.start(o, 'play', a.doing, 'beach', a.minutes)
+      if (!a.handsFree) this.simulation.wardrobe.foldUmbrella(o)
       o.doing.activity = a.id
       o.doing.fresh = !this.playedToday(o)
       o.doing.with = a.needsPartner ? [] : joining.map((x) => x.id)

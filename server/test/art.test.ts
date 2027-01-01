@@ -22,7 +22,7 @@ it('has a picture of every garment on every face', () => {
 })
 
 it('has a picture of every garment on every body', () => {
-  const worn = (['top', 'bottom', 'shoes', 'jacket', 'neck', 'bag'] as const).flatMap(named)
+  const worn = (['top', 'bottom', 'shoes', 'jacket', 'neck', 'bag', 'hands'] as const).flatMap(named)
   const skin = LOOKS.skin.flatMap((s) => [`skin-${s}`, `arms-${s}`])
   const bodies = LOOKS.face.flatMap((f) => LOOKS.build.map((b) => `${f}/${b}`))
   const heads = LOOKS.face.flatMap((f) => ['glasses', 'cap', 'beanie'].map((x) => `${f}/body${x}`))

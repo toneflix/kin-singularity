@@ -11,6 +11,7 @@ import {
 } from '@singularity/shared'
 import { useState } from 'react'
 import { Button } from '../bits.tsx'
+import { Umbrella } from '../Umbrella.tsx'
 import { Options, Swatches } from './Options.tsx'
 import { capital, pick } from './words.ts'
 
@@ -23,10 +24,12 @@ const SLOT_NAMES: Record<Slot, string> = {
   neck: 'Neck',
   glasses: 'Glasses',
   bag: 'Bag',
+  hands: 'Gloves',
+  umbrella: 'Umbrella',
 }
 
 /** What can be seen on someone who's only drawn to the shoulders. */
-const IN_PORTRAIT: Slot[] = ['top', 'jacket', 'hat', 'neck', 'glasses']
+const IN_PORTRAIT: Slot[] = ['top', 'jacket', 'hat', 'neck', 'glasses', 'umbrella']
 
 const PALETTE = (Object.entries(COLOURS) as [Colour, (typeof COLOURS)[Colour]][]).map(
   ([id, { name, hex }]) => [id, capital(name), hex] as const,
@@ -94,6 +97,12 @@ export function Clothes({
           options={PALETTE}
           onPick={(colour) => wear({ ...piece, colour })}
         />
+      )}
+      {piece?.slot === 'umbrella' && (
+        <p className="umbrella-note">
+          <Umbrella colour={piece.colour} size={44} />
+          They’ll put it up when it rains.
+        </p>
       )}
       <Button icon="brush" className="wide" onClick={surprise}>
         Surprise me

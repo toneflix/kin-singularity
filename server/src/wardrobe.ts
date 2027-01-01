@@ -6,14 +6,19 @@ import {
   SLOTS,
   aPiece,
   garmentOf,
+  isOutdoors,
+  isWet,
   pieceName,
   samePiece,
+  warmthOf,
   type Colour,
   type Outfit,
   type Owned,
   type Piece,
   type Slot,
 } from '@singularity/shared'
+
+import { Climate, warmthNeeded } from './climate.ts'
 
 import { FIRST_LOOKS, anyLook } from './firstlooks.ts'
 
@@ -32,26 +37,50 @@ export type Mood = 'work' | 'free' | 'best' | 'comfy'
 
 const BRIGHT: Colour[] = ['red', 'coral', 'yellow', 'pink', 'purple', 'teal']
 
-const WORKWEAR: Partial<Record<JobId, { jacket?: string; shoes?: string; smart?: boolean }>> = {
+const WORKWEAR: Partial<Record<JobId, { jacket?: string; shoes?: string; smart?: boolean; outside?: boolean }>> = {
   baker: { jacket: 'apron' },
   grocer: { jacket: 'apron' },
   barkeep: { jacket: 'apron' },
-  docker: { shoes: 'boots' },
-  foreman: { shoes: 'boots' },
+  docker: { shoes: 'boots', outside: true },
+  foreman: { shoes: 'boots', outside: true },
+  courier: { outside: true },
   engineer: { shoes: 'boots' },
   water: { shoes: 'boots' },
-  officer: { smart: true },
+  officer: { smart: true, outside: true },
   teacher: { smart: true },
   clerk: { smart: true },
 }
 
 /** How often each extra goes on, when someone owns one. */
-const EXTRAS: Partial<Record<Slot, number>> = { jacket: 0.55, hat: 0.3, neck: 0.45, glasses: 1, bag: 0.5 }
+const EXTRAS: Partial<Record<Slot, number>> = {
+  jacket: 0.55,
+  hat: 0.3,
+  neck: 0.45,
+  glasses: 1,
+  bag: 0.5,
+  hands: 0,
+  umbrella: 0,
+}
+
+/** What goes on last before going out, and can change without starting again. */
+const OUTER: Slot[] = ['jacket', 'hat', 'neck', 'hands', 'umbrella']
+
+/** What gets left by the door. */
+const COATS = ['coat', 'raincoat']
 
 const MOST_OWNED = 24
 
 /** Nobody buys more clothes this soon after the last time, in game minutes. */
 const BETWEEN_SHOPPING = 3 * 1440
+
+/** Something they need for the weather can't wait as long. */
+const BETWEEN_NEEDS = 1440
+
+/** Anything that keeps off this much counts as rain gear. */
+const RAINPROOF = 0.8
+
+/** How much money makes someone likely to arrive with a proper coat. */
+const COMFORTABLE = 300
 
 /** A number from -1 to 1 that's always the same for the same words. */
 function quirk(words: string) {
@@ -72,9 +101,11 @@ const everyPiece = (slot: Slot): Piece[] =>
 /** What people own, what they put on, and what they make of each other's clothes. */
 export class Wardrobe {
   private readonly city: City
+  private readonly weather: Climate
 
-  constructor(city: City) {
+  constructor(city: City, weather = new Climate(city)) {
     this.city = city
+    this.weather = weather
   }
 
   /** Gives anyone who arrived without a look or clothes both. */
@@ -91,6 +122,19 @@ export class Wardrobe {
     p.wardrobe = Object.values(wearing).map((piece) => ({ ...piece, liked: 1 }))
 
     for (const slot of ['top', 'top', 'bottom', 'jacket'] as const) this.own(p, this.favourite(p, slot))
+
+    this.packForWeather(p)
+  }
+
+  /** Careful people arrive ready for rain. Poor people arrive without a coat. */
+  private packForWeather(p: Person) {
+    const colour = this.favourite(p, 'top').colour
+    const child = !this.city.isAdult(p)
+
+    if (child || this.city.moneyOf(p.id) >= COMFORTABLE) this.own(p, { slot: 'jacket', kind: 'coat', colour })
+    if (child || p.traits.bold < 0.5) this.own(p, { slot: 'umbrella', kind: 'umbrella', colour })
+
+    this.own(p, this.city.pick([{ slot: 'hands', kind: 'gloves', colour }, { slot: 'hat', kind: 'beanie', colour }]))
   }
 
   private firstOutfit(p: Person): Outfit {
@@ -163,29 +207,167 @@ export class Wardrobe {
     return mine
   }
 
+  /** How much someone lets the weather decide what they wear, from 0.2 to 1. */
+  private sense(p: Person, mood: Mood) {
+    return clamp(1.2 - p.traits.bold * 0.8 - (mood === 'best' ? 0.3 : 0), 0.2, 1)
+  }
+
+  /** How well a piece suits the weather, given what's already on. */
+  private suits(p: Person, piece: Piece, wearing: Outfit, mood: Mood) {
+    const { feels, wet } = this.weather.ahead(p.traits.bold < 0.5)
+    const { warmth, dry } = garmentOf(piece)
+    const need = warmthNeeded(feels)
+    const most = Math.max(...Object.values(CLOTHES[piece.slot]).map((g) => g.warmth))
+
+    if ((NEEDED as readonly Slot[]).includes(piece.slot))
+      return -Math.abs(warmth - most * clamp(need / 9, 0, 1)) * this.sense(p, mood)
+
+    const short = need - warmthOf(wearing)
+    const warms = short > 0 ? Math.min(warmth, short) * 0.9 : -warmth * Math.min(1, -short / 3) * 0.7
+    const keepsDry = wet ? dry * 4 : piece.slot === 'umbrella' ? -12 : 0
+
+    return (warms + keepsDry) * this.sense(p, mood)
+  }
+
+  /** Puts on a coat, or leaves one behind, when what someone has on doesn't suit the weather outside. */
+  wrapUp(p: Person, mood: Mood = 'free') {
+    if (this.city.ageOf(p) < 3 || !p.wearing || !p.wardrobe) return
+
+    const sense = this.sense(p, mood)
+    const { feels, wet } = this.weather.ahead(p.traits.bold < 0.5)
+    const spare = warmthOf(p.wearing) - warmthNeeded(feels)
+    const fine = spare > -2 && spare < 5 && (!wet || this.weather.cover(p) >= RAINPROOF)
+
+    if (fine || (mood !== 'work' && this.city.random() > sense + 0.3)) return
+
+    const kept = Object.values(p.wearing).filter((x) => !OUTER.includes(x.slot) || x.kind === 'apron')
+    const slots = OUTER.filter((slot) => !kept.some((x) => x.slot === slot))
+
+    p.wearing = this.choose(p, slots, Object.fromEntries(kept.map((x) => [x.slot, x])), mood)
+  }
+
+  /** Folds the umbrella under a roof, takes gloves off indoors, and hangs up coats at home. */
+  comeIn(p: Person) {
+    if (!p.wearing) return
+
+    this.foldUmbrella(p)
+
+    const rest = { ...p.wearing }
+
+    if (!isOutdoors(p.place)) delete rest.hands
+    if (p.place === p.home && rest.jacket && COATS.includes(rest.jacket.kind)) delete rest.jacket
+
+    p.wearing = rest
+  }
+
+  foldUmbrella(p: Person) {
+    if (!p.wearing) return
+
+    const { umbrella: _, ...rest } = p.wearing
+
+    p.wearing = rest
+  }
+
+  /** What would help someone most and isn't in their wardrobe: something warm, or something for the rain. */
+  lacks(p: Person): 'warm' | 'dry' | null {
+    const owned = p.wardrobe ?? []
+    const warmest = SLOTS.reduce(
+      (sum, slot) => sum + Math.max(0, ...owned.filter((o) => o.slot === slot).map((o) => garmentOf(o).warmth)),
+      0,
+    )
+
+    const { feels, wet } = this.weather.ahead(true)
+
+    if (warmest < warmthNeeded(feels) - 2) return 'warm'
+
+    return wet && !owned.some((o) => garmentOf(o).dry >= RAINPROOF) ? 'dry' : null
+  }
+
+  /** Whether a piece is what someone lacks. */
+  helps(p: Person, piece: Piece) {
+    const lack = this.lacks(p)
+    const { warmth, dry } = garmentOf(piece)
+
+    if (lack === 'dry') return dry >= RAINPROOF
+    if (lack !== 'warm') return false
+
+    return !(p.wardrobe ?? []).some((o) => o.slot === piece.slot && garmentOf(o).warmth >= warmth) && warmth > 0
+  }
+
+  /** Something a person has on that would help someone who's cold or wet. */
+  spareFor(p: Person, other: Person): Piece | null {
+    const need = this.weather.exposure(other)
+
+    if (need !== 'cold' && need !== 'soaked') return null
+
+    const gain = (piece: Piece) => {
+      const on = other.wearing?.[piece.slot]
+      const { warmth, dry } = garmentOf(piece)
+      const now = on ? garmentOf(on) : { warmth: 0, dry: 0 }
+
+      return warmth - now.warmth + (isWet(this.weather.now) ? (dry - now.dry) * 3 : 0)
+    }
+
+    return (
+      OUTER.flatMap((slot) => p.wearing?.[slot] ?? [])
+        .filter((piece) => gain(piece) >= 1)
+        .sort((a, b) => gain(a) - gain(b))[0] ?? null
+    )
+  }
+
+  /** Someone takes something off and gives it away for good. */
+  handOver(p: Person, other: Person, piece: Piece) {
+    if (!p.wearing?.[piece.slot] || !samePiece(p.wearing[piece.slot]!, piece)) return false
+
+    const { slot, kind, colour } = piece
+    const { [slot]: _, ...rest } = p.wearing
+
+    p.wearing = rest
+    p.wardrobe = (p.wardrobe ?? []).filter((o) => !samePiece(o, piece))
+    this.own(other, { slot, kind, colour }).liked = 3
+    other.wearing = { ...other.wearing, [slot]: { slot, kind, colour } }
+
+    return true
+  }
+
   /** Gets someone dressed from what they own. */
   dress(p: Person, mood: Mood) {
     if (this.city.ageOf(p) < 3) return
     this.settle(p)
 
+    p.wearing = this.choose(p, SLOTS, {}, mood)
+  }
+
+  /** Fills some slots, one after the other, on top of what's already on. */
+  private choose(p: Person, slots: Slot[], on: Outfit, mood: Mood): Outfit {
     const job = mood === 'work' && p.job ? (WORKWEAR[p.job] ?? {}) : {}
 
     if (job.jacket && !p.wardrobe!.some((o) => o.kind === job.jacket))
       this.own(p, { slot: 'jacket', kind: job.jacket, colour: 'white' })
 
+    // Nobody can hold an umbrella and a crate, so the city gives everyone who works outside a raincoat.
+    const raining = !!job.outside && this.weather.ahead(true).wet
+
+    if (raining && !p.wardrobe!.some((o) => o.kind === 'raincoat'))
+      this.own(p, { slot: 'jacket', kind: 'raincoat', colour: 'yellow' })
+
     const before = p.wearing!
     const wantSmart = mood === 'best' || job.smart ? 1.2 : mood === 'comfy' ? -1.2 : this.strives(p) ? 0.8 : 0
-    const wearing: Outfit = {}
+    const wearing: Outfit = { ...on }
+    const suits = (o: Owned) => this.suits(p, o, wearing, mood)
     const score = (o: Owned) =>
       this.taste(p, o) * 0.6 +
       o.liked * 0.5 +
       wantSmart * (garmentOf(o).smart - 1.5) +
-      (o.kind === job.jacket || o.kind === job.shoes ? 8 : o.kind === 'apron' ? -9 : 0) -
+      (o.kind === job.jacket || o.kind === job.shoes || (raining && o.kind === 'raincoat') ? 8 : o.kind === 'apron' ? -9 : 0) +
+      suits(o) -
       (Object.values(wearing).some((w) => w.colour === o.colour && BRIGHT.includes(o.colour)) ? 1.5 : 0) -
       (before[o.slot] && samePiece(before[o.slot]!, o) ? 1 : 0) +
       this.city.random() * 1.5
 
-    for (const slot of SLOTS) {
+    for (const slot of slots) {
+      if (slot === 'umbrella' && job.outside) continue
+
       const best = p
         .wardrobe!.filter((o) => o.slot === slot)
         .map((o) => ({ o, s: score(o) }))
@@ -195,28 +377,40 @@ export class Wardrobe {
 
       const extra = EXTRAS[slot]
 
-      if (extra !== undefined && best.s < 6 && (best.s < -1 || this.city.random() > extra)) continue
+      const wanted = extra === undefined ? 0 : extra + suits(best.o) * 0.35
+
+      if (extra !== undefined && best.s < 6 && (best.s < -1 || this.city.random() > wanted)) continue
 
       const { kind, colour } = best.o
 
       wearing[slot] = { slot, kind, colour }
     }
 
-    p.wearing = wearing
+    return wearing
   }
 
-  /** Two things at the market someone might spend their own money on. */
+  /** Two things at the market someone might spend their own money on, with anything they need first. */
   offers(p: Person): Piece[] {
-    if (!p.wardrobe || this.city.state.time - (p.lastShopped ?? p.arrived) < BETWEEN_SHOPPING) return []
+    const waited = this.city.state.time - (p.lastShopped ?? p.arrived)
+    const needy = this.lacks(p) !== null
+
+    if (!p.wardrobe || waited < (needy ? BETWEEN_NEEDS : BETWEEN_SHOPPING)) return []
 
     const money = this.city.moneyOf(p.id)
     const stall = SLOTS.flatMap(everyPiece).filter(
-      (x) => x.kind !== 'apron' && garmentOf(x).price * 5 < money && !p.wardrobe!.some((o) => samePiece(o, x)),
+      (x) =>
+        x.kind !== 'apron' &&
+        garmentOf(x).price * (needy && this.helps(p, x) ? 2.5 : 5) < money &&
+        !p.wardrobe!.some((o) => samePiece(o, x)),
     )
 
     if (!stall.length) return []
 
-    const seen = Array.from({ length: 12 }, () => this.city.pick(stall)).sort(
+    const useful = needy ? stall.filter((x) => this.helps(p, x)) : []
+
+    if (!useful.length && waited < BETWEEN_SHOPPING) return []
+
+    const seen = Array.from({ length: 12 }, () => this.city.pick(useful.length ? useful : stall)).sort(
       (a, b) => this.longing(p, b) - this.longing(p, a),
     )
 
@@ -314,8 +508,11 @@ export class Wardrobe {
 
   /** What someone has on, in a few words. */
   describe(p: Person) {
-    const on = SLOTS.filter((s) => s !== 'glasses' && s !== 'bag').flatMap((s) => p.wearing?.[s] ?? [])
+    const on = SLOTS.filter((s) => !['glasses', 'bag', 'umbrella'].includes(s)).flatMap((s) => p.wearing?.[s] ?? [])
+    const umbrella = p.wearing?.umbrella
 
-    return new Intl.ListFormat('en-GB').format(on.map(aPiece))
+    return (
+      new Intl.ListFormat('en-GB').format(on.map(aPiece)) + (umbrella ? `, and carrying ${aPiece(umbrella)}` : '')
+    )
   }
 }

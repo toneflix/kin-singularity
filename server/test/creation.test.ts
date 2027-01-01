@@ -144,7 +144,7 @@ describe('under 18', () => {
   })
   it('usually ends with someone stopping, but not always', async () => {
     const ends = await Promise.all(
-      Array.from({ length: 24 }, async (_, i) => {
+      Array.from({ length: 40 }, async (_, i) => {
         const g = makeMine([], {}, {}, i + 1)
         const p = orphaned(g, 0)
 
@@ -156,9 +156,9 @@ describe('under 18', () => {
 
     const saved = ends.filter(Boolean).length
 
-    expect(saved).toBeGreaterThan(10)
-    expect(saved).toBeLessThan(24)
-  })
+    expect(saved).toBeGreaterThan(20)
+    expect(saved).toBeLessThan(40)
+  }, 20000)
   it('doesn’t let a handler reach a baby', () => {
     const g = makeMine([])
     const p = orphaned(g, 1)

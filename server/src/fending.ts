@@ -47,7 +47,7 @@ export class Fending {
       p.health = Math.min(p.health, clamp(left * 100, 0, 100))
       if (p.health <= 0) return this.lost(p)
     } else {
-      p.health = clamp(p.health - (age < 13 ? COLD.child : COLD.teen) / 6, 0, 100)
+      p.health = clamp(p.health - ((age < 13 ? COLD.child : COLD.teen) * this.simulation.weather.harshness()) / 6, 0, 100)
     }
 
     if (age < 13) this.notice(p, age < 3 ? NOTICE.baby : NOTICE.child)

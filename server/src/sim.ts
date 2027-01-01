@@ -1,4 +1,18 @@
-import { DAY, HOUR, YEAR, abilities, dayOf, hourOf, type PlaceId } from '@singularity/shared'
+import {
+  DAY,
+  HOUR,
+  YEAR,
+  abilities,
+  dayOf,
+  hourOf,
+  isCovered,
+  isHot,
+  isOutdoors,
+  type PlaceId,
+  type Weather,
+} from '@singularity/shared'
+
+import { Climate } from './climate.ts'
 
 import { Beach } from './beach.ts'
 
@@ -42,11 +56,13 @@ const TREASURY_TARGET = 20000
 const AID_COST = 8
 const MOST_REMEMBERED = 50
 
-const LEISURE: { place: PlaceId; text: string; pull: (p: Person) => number }[] = [
+const LEISURE: { place: PlaceId; text: string; pull: (p: Person, weather: Weather) => number }[] = [
   { place: 'pier', text: 'Watching the boats from the pier', pull: (p) => 1 + (100 - p.needs.calm) / 40 },
   { place: 'square', text: 'Wandering round the market', pull: (p) => 1 + p.traits.social },
   { place: 'bar', text: 'Having a quiet drink at the Anchor', pull: (p) => p.traits.social * 2.2 },
   { place: 'chapel', text: 'Sitting in the chapel', pull: (p) => p.traits.faith * 2 },
+  { place: 'pier', text: 'Cooling off with both feet in the water', pull: (_, w) => (isHot(w) ? 2 : 0) },
+  { place: 'square', text: 'Throwing snowballs in the square', pull: (_, w) => (w.sky === 'snow' ? 2.5 : 0) },
 ]
 
 export const CHILDRENS_HOME = 'city'
@@ -82,6 +98,7 @@ export class Simulation {
   readonly fending: Fending
   readonly wardrobe: Wardrobe
   readonly standing: Standing
+  readonly weather: Climate
   readonly spirits: Spirits
   readonly beach: Beach
   readonly homes: Homes
@@ -89,7 +106,8 @@ export class Simulation {
   constructor(city: City) {
     this.city = city
     this.fending = new Fending(city, this)
-    this.wardrobe = new Wardrobe(city)
+    this.weather = new Climate(city)
+    this.wardrobe = new Wardrobe(city, this.weather)
     this.spirits = new Spirits(city)
     this.homes = new Homes(city, this.spirits)
     this.standing = new Standing(city, this.wardrobe, this.homes)
@@ -112,8 +130,13 @@ export class Simulation {
   }
 
   start(p: Person, what: Doing['what'], text: string, place: PlaceId, minutes: number) {
+    if (p.place !== place && (p.place === p.home || isOutdoors(place)))
+      this.wardrobe.wrapUp(p, what === 'work' ? 'work' : 'free')
+
     p.doing = { what, text, since: this.w.time, until: this.w.time + minutes }
     p.place = place
+
+    if (isCovered(place)) this.wardrobe.comeIn(p)
   }
 
   /** Gives someone something to deal with at their next moment. */
@@ -151,7 +174,17 @@ export class Simulation {
     if (p.alone) this.fending.live(p)
     if (!p.alive) return
 
+    this.weather.live(p)
+
     if (this.w.time >= p.doing.until) this.next(p)
+    else if (this.weather.drivesIn(p)) this.goIn(p)
+  }
+
+  /** Gives up on being outside and goes home to dry off, warm up or cool down. */
+  private goIn(p: Person) {
+    const text = { soaked: 'Drying off at home', cold: 'Warming up at home', hot: 'Cooling off indoors' }
+
+    this.start(p, 'rest', text[this.weather.exposure(p) ?? 'soaked'], p.home, 90)
   }
 
   /** What someone's body can do. People who were here from the start are average. */
@@ -287,7 +320,7 @@ export class Simulation {
     const shop = hour >= 7 && hour < 15 && this.city.random() < 0.8 ? 'bakery' : 'grocer'
 
     if (money >= PRICES[shop] && this.city.pay(payer, `shop:${shop}`, PRICES[shop], 'food')) {
-      const home = this.city.random() < 0.6
+      const home = this.city.random() < 0.6 || this.weather.appeal() < 0.7
 
       this.start(p, 'eat', home ? 'Having something to eat' : 'Eating in the square', home ? p.home : 'square', 40)
       p.needs.food = clamp(p.needs.food + 48, 0, 100)
@@ -341,10 +374,12 @@ export class Simulation {
     }
 
     const beach = { place: 'beach' as const, text: 'Strolling along the beach', pull: () => this.beach.pull(p) }
-    const list = [...LEISURE.filter((l) => adult || (l.place !== 'bar' && l.place !== 'chapel')), beach, home]
-    const total = list.reduce((a, l) => a + l.pull(p), 0)
-    let roll = this.city.random() * total
-    const to = list.find((l) => (roll -= l.pull(p)) <= 0) ?? home
+    const leisure = LEISURE.filter((l) => adult || (l.place !== 'bar' && l.place !== 'chapel'))
+    const list = [...leisure, beach, home]
+    const weather = this.weather.now
+    const pulls = list.map((l) => l.pull(p, weather) * (l !== beach && isOutdoors(l.place) ? this.weather.appeal() : 1))
+    let roll = this.city.random() * pulls.reduce((a, b) => a + b, 0)
+    const to = list[pulls.findIndex((pull) => pull > 0 && (roll -= pull) <= 0)] ?? home
 
     if (to === beach && this.beach.wander(p)) return
 
@@ -360,6 +395,7 @@ export class Simulation {
   }
 
   private hourly() {
+    this.weather.hourly()
     if (hourOf(this.w.time) === 12) this.standing.daily()
 
     // Shops restock, pay their own upkeep, and share what's left with whoever runs them.

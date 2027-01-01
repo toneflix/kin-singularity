@@ -10,7 +10,7 @@ const SLICES: { id: Slice; icon: IconName; label: string; about: (name: string) 
   { id: 'mind', icon: 'bolt', label: 'Mind', about: (n) => `Who ${n} is, and why` },
   { id: 'whisper', icon: 'talk', label: 'Whisper', about: (n) => `Give ${n} a feeling` },
   { id: 'money', icon: 'gift', label: 'Send', about: (n) => `Help ${n} out a little` },
-  { id: 'city', icon: 'city', label: 'City', about: () => 'Money, clock and AI' },
+  { id: 'city', icon: 'city', label: 'City', about: () => 'Weather, money and AI' },
   { id: 'create', icon: 'plus', label: 'New life', about: () => 'Bring someone new into the world' },
   { id: 'settings', icon: 'cog', label: 'Settings', about: () => 'Your account, theme and world' },
 ]

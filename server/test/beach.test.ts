@@ -1,4 +1,4 @@
-import { DAY, HOUR } from '@singularity/shared'
+import { DAY, HOUR, weatherAt, type Sky } from '@singularity/shared'
 import { describe, expect, it } from 'vitest'
 import { Mind } from '../src/mind.ts'
 import { Decisions } from '../src/moments.ts'
@@ -6,13 +6,24 @@ import { newCity } from '../src/seed.ts'
 import { Simulation } from '../src/sim.ts'
 import type { Person } from '../src/world.ts'
 
-function setUp(hour = 11) {
+/** A seed that gives the sixth day, and the morning after, this weather throughout. */
+function skies(like: (w: { sky: Sky; temperature: number }) => boolean) {
+  for (let seed = 1; seed < 100000; seed++)
+    if ([0, 6, 12, 18, 24].every((h) => like(weatherAt(seed, 5 * DAY + h * HOUR)))) return seed
+
+  throw new Error('That weather never comes.')
+}
+
+const FAIR = skies((w) => w.sky === 'clear' && w.temperature < 25)
+
+function setUp(hour = 11, seed = FAIR) {
   const city = newCity('t')
   const simulation = new Simulation(city)
   const decisions = new Decisions(city, simulation)
   const w = city.state
 
   w.time = 5 * DAY + hour * HOUR
+  w.weather = { seed, stormUntil: 0, told: 'clear' }
 
   for (const p of city.living()) simulation.start(p, 'rest', 'At home', p.home, 600)
 
@@ -80,6 +91,46 @@ describe('the beach', () => {
     expect(ideas(20)).toEqual(expect.arrayContaining(['bonfire', 'waves']))
     expect(ideas(20)).not.toContain('swim')
     expect(ideas(3)).toEqual([])
+  })
+
+  it('empties in a storm, and sends anyone there home', () => {
+    const { simulation, free, pass, people } = setUp()
+    const { nia } = people
+
+    free(nia!)
+    expect(simulation.beach.start(nia!, 'sandcastle')).toBe(true)
+    simulation.weather.brew(3 * HOUR)
+    pass(0.5)
+
+    expect(nia!.place).toBe(nia!.home)
+    expect(simulation.beach.pull(nia!)).toBe(0)
+    expect(simulation.beach.start(nia!, 'waves')).toBe(false)
+  })
+
+  it('draws fewer people in the rain, and puts the bonfire out', () => {
+    const rainy = skies((w) => w.sky === 'rain' && w.temperature > 11)
+    const dry = setUp(20)
+    const wet = setUp(20, rainy)
+
+    for (const { free, people } of [dry, wet]) free(people.nia!)
+
+    expect(wet.simulation.beach.pull(wet.people.nia!)).toBeLessThan(dry.simulation.beach.pull(dry.people.nia!) / 2)
+    expect(wet.simulation.beach.ideas(wet.people.nia!).map((i) => i.id)).not.toContain('bonfire')
+  })
+
+  it('doesn’t soak swimmers, or let them swim with an umbrella', () => {
+    const { simulation, free, pass, people } = setUp(11, skies((w) => w.sky === 'rain' && w.temperature > 11))
+    const { nia } = people
+
+    free(nia!)
+    nia!.wearing = { ...nia!.wearing, umbrella: { slot: 'umbrella', kind: 'umbrella', colour: 'red' } }
+    expect(simulation.beach.start(nia!, 'swim')).toBe(true)
+    nia!.wet = 0
+    pass(0.5)
+
+    expect(nia!.wearing!.umbrella).toBeUndefined()
+    expect(simulation.weather.exposure(nia!)).toBeNull()
+    expect(nia!.doing.activity).toBe('swim')
   })
 
   it('keeps young children out of the water unless a grown-up is there', () => {

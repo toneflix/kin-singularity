@@ -27,6 +27,8 @@ const TABS: { id: Tab; label: string }[] = [
   { id: 'memories', label: 'Memories' },
 ]
 
+const EXPOSED = { cold: 'Freezing', soaked: 'Soaked through', hot: 'Far too hot' } as const
+
 const AWARE = {
   unaware: ['Unaware', 'has no idea anyone’s watching.'],
   uneasy: ['Uneasy', 'keeps feeling watched.'],
@@ -82,6 +84,7 @@ export function PersonBody({
                     ? 'AI is off'
                     : `${p.mind === 'full' ? 'Full' : 'Basic'} mind`}
             </span>
+            {p.exposure && <span className="chip hot">{EXPOSED[p.exposure]}</span>}
           </p>
           <p className="dim">{p.alive ? p.doing : 'Rest in peace'}</p>
         </div>
