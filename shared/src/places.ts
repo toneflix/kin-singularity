@@ -18,6 +18,7 @@ export const PLACES = {
   bar: { name: 'the Anchor', x: 1250, y: 700, home: false },
   chapel: { name: 'the chapel of the Unseen Hand', x: 1690, y: 560, home: false },
   pier: { name: 'the pier', x: 925, y: 850, home: false },
+  beach: { name: 'the beach', x: 1205, y: 872, home: false },
   station: { name: 'the tram stop', x: 495, y: 595, home: false },
 } as const satisfies Record<string, { name: string; x: number; y: number; home: boolean }>
 
