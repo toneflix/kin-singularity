@@ -66,13 +66,6 @@ describe('two handlers in one world', () => {
     g.w.people.edda!.alive = false
     g.claim(ME, 'mei')
   })
-  it('keeps new characters from being tied to another handler’s without asking', () => {
-    const g = makeMine(['ada'])
-
-    g.greet(YOU)
-    expect(() => g.create(YOU, life({ ties: [{ id: 'ada', as: 'friend' }] }))).toThrow(/another handler/)
-    g.create(YOU, life({ ties: [{ id: 'tomas', as: 'friend' }] }))
-  })
   it('keeps what’s private to a character’s own handler', () => {
     const g = makeMine(['ada'])
     const views = new Views(g, g.cfg)

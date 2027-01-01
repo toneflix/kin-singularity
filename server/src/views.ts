@@ -31,7 +31,7 @@ const TRAITS: [keyof Person['traits'], string, string][] = [
 
 interface Snapshot {
   people: Omit<PersonGlance, 'yours'>[]
-  city: Omit<CityGlance, 'handlerCash' | 'slots' | 'brewing'>
+  city: Omit<CityGlance, 'handlerCash' | 'slots' | 'brewing' | 'asks'>
   brewing: Brewing[]
 }
 
@@ -95,6 +95,7 @@ export class Views {
         handlerCash: this.city.balance(purseOf(handler)),
         slots: this.game.arrivals.slots(handler),
         brewing: this.game.unfinished.seenBy(handler, brewing),
+        asks: this.game.asks.seenBy(handler),
       },
     }
   }

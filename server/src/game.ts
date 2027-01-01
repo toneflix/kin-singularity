@@ -8,9 +8,10 @@ import {
   WHISPER_MAX,
   fromMarkdown,
 } from '@singularity/shared'
-import type { NewLife } from '@singularity/shared'
+import type { NewLife, TieAs } from '@singularity/shared'
 import type { AiGateway, Importance } from './ai.ts'
 import { Arrivals } from './arrivals.ts'
+import { Asks } from './asks.ts'
 import type { Config } from './config.ts'
 import { Mind, readChoice, readReflection, reflectByNature, tidy } from './mind.ts'
 import { Decisions, MOMENT_GAP, type Choice } from './moments.ts'
@@ -19,6 +20,7 @@ import { Surprises } from './surprises.ts'
 import { newLines } from './seed.ts'
 import { Simulation } from './sim.ts'
 import { Sorry } from './sorry.ts'
+import { Ties } from './ties.ts'
 import { realDay } from './views.ts'
 import { awake, bankOf, clamp, hasMind, purseOf, type City, type Person, type Trigger } from './world.ts'
 
@@ -49,6 +51,7 @@ export class Game {
   private readonly surprises: Surprises
   private readonly mind: Mind
   readonly arrivals: Arrivals
+  readonly asks: Asks
   readonly cfg: Config
   readonly ai: AiGateway
   private thinking = new Map<string, Promise<void>>()
@@ -69,7 +72,11 @@ export class Game {
       this.simulation.standing,
       this.simulation.weather,
     )
-    this.arrivals = new Arrivals(city, this.simulation, this.decisions, cfg.characterLimit, cfg.handlerLimit)
+
+    const ties = new Ties(city, this.decisions)
+
+    this.arrivals = new Arrivals(city, this.simulation, ties, cfg.characterLimit, cfg.handlerLimit)
+    this.asks = new Asks({ city, simulation: this.simulation, arrivals: this.arrivals, ties, now: () => this.ai.now() })
     this.cfg = cfg
     this.ai = ai
   }
@@ -95,7 +102,11 @@ export class Game {
     for (let i = 0; i < minutes; i++) {
       this.simulation.tick()
       if (this.w.time % 5 === 0) for (const p of this.city.living()) if (!this.thinking.has(p.id)) this.consider(p)
-      if (this.w.time % HOUR === 0) this.surprises.hourly()
+
+      if (this.w.time % HOUR === 0) {
+        this.surprises.hourly()
+        this.asks.tidy()
+      }
 
       if (this.w.time % DAY === 0) {
         this.decisions.aims.daily()
@@ -327,14 +338,12 @@ export class Game {
   }
 
   create(handler: string, life: NewLife) {
-    const p = this.arrivals.create(handler, life)
-    const message = !p.alone
-      ? `${p.name} is in Saltmere now. The rest is up to them.`
-      : this.city.ageOf(p) < 3
-        ? `${p.name} is out there, waiting for someone to stop.`
-        : `${p.name} is on their own now. Watch over them.`
+    return this.asks.arrive(handler, life)
+  }
 
-    return { id: p.id, message }
+  /** Asks another handler whether two characters can be family or friends. */
+  ask(handler: string, mine: string, theirs: string, as: TieAs) {
+    return this.asks.ask(handler, this.mine(handler, mine), this.living(theirs), as)
   }
 
   editPersonality(handler: string, id: string, markdown: string) {

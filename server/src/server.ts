@@ -302,13 +302,36 @@ export class GameServer {
 
         return this.dismiss((x) => x.token === v.token)
       case 'create': {
-        const born = game.create(handler, m.life)
+        const { born, message } = game.create(handler, m.life)
 
-        v.open = born.id
-        this.send(v, { t: 'born', ...born })
+        if (born) {
+          v.open = born.id
+          this.send(v, { t: 'born', id: born.id, message })
+        } else this.done(v, m.t, message)
 
         return this.pulse()
       }
+      case 'ask':
+        this.done(v, m.t, game.ask(handler, text(m.mine), text(m.theirs), m.as))
+
+        return this.pulse()
+      case 'answer':
+        try {
+          this.done(v, m.t, game.asks.answer(handler, Number(m.id), m.yes === true))
+        } finally {
+          this.pulse()
+        }
+
+        return
+      case 'dismiss': {
+        const message = game.asks.dismiss(handler, Number(m.id))
+
+        if (message) this.done(v, m.t, message)
+
+        return this.pulse()
+      }
+      case 'draft':
+        return this.send(v, { t: 'draft', life: game.asks.draft(handler, Number(m.id)) })
       case 'undo':
         return this.done(v, m.t, game.undo(handler, text(m.id), Number(m.change)))
     }

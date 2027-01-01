@@ -7,10 +7,12 @@ import {
   type Brewing,
   type CityGlance,
   type FromClient,
+  type NewLife,
   type PersonDetail,
   type StoryEvent,
 } from '@singularity/shared'
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { AsksPage } from './Asks.tsx'
 import { returned } from './away.ts'
 import { Button, EventRow, Face, NEEDS, Need, Sheet, number } from './bits.tsx'
 import { CityMap } from './CityMap.tsx'
@@ -43,6 +45,7 @@ type Page =
   | 'away'
   | 'create'
   | 'welcome'
+  | 'asks'
   | null
 
 const SEEN = 'singularity-never-seen'
@@ -151,6 +154,20 @@ function Play({ settings, change }: { settings: Settings; change: (s: Partial<Se
     setTab('life')
   }, [world.born])
 
+  const [draft, setDraft] = useState<NewLife | null>(null)
+
+  // Shows a handler their question once it's been asked.
+  useEffect(() => {
+    if (note?.what === 'ask' || (note?.what === 'create' && page === 'create')) (setPerson(null), setPage('asks'))
+  }, [note])
+
+  useEffect(() => {
+    if (world.draft) (setDraft(world.draft), setPerson(null), setPage('create'))
+  }, [world.draft])
+  useEffect(() => {
+    if (page !== 'create') setDraft(null)
+  }, [page])
+
   const looks = useMemo(() => new Map(world.people.map((p) => [p.id, p])), [world.people])
 
   const names = useMemo(() => new Map(world.people.map((p) => [p.id, p.name])), [world.people])
@@ -190,6 +207,8 @@ function Play({ settings, change }: { settings: Settings; change: (s: Partial<Se
     setPage(s)
   }
 
+  const waiting = world.city!.asks.filter((a) => a.incoming).length
+  const ask = () => (setPerson(null), setPage('asks'))
   const shut = () => (setPage(null), setPerson(null))
   const opened = person && world.person?.id === person ? world.person : null
 
@@ -218,6 +237,11 @@ function Play({ settings, change }: { settings: Settings; change: (s: Partial<Se
             ) : (
               <Button main icon="eye" className="find" onClick={() => setPage('welcome')}>
                 Find someone to watch over
+              </Button>
+            )}
+            {waiting > 0 && (
+              <Button main icon="talk" className="asked" onClick={ask}>
+                {waiting === 1 ? 'A question for you' : `${waiting} questions for you`}
               </Button>
             )}
             <div className="corner">
@@ -273,6 +297,9 @@ function Play({ settings, change }: { settings: Settings; change: (s: Partial<Se
                 slots={world.city!.slots}
                 funds={world.city!.handlerCash}
                 speed={world.city!.speed}
+                mine={mine.filter((p) => p.alive)}
+                asks={world.city!.asks}
+                onAsks={ask}
               />
             ) : (
               <p className="dim">One moment…</p>
@@ -301,7 +328,8 @@ function Play({ settings, change }: { settings: Settings; change: (s: Partial<Se
             </Button>
           </Sheet>
         )}
-        {page === 'people' && <People world={world} onOpen={show} onClose={shut} onCreate={() => setPage('create')} />}
+        {page === 'people' && <People world={world} onOpen={show} onClose={shut} onCreate={() => setPage('create')} onAsks={ask} />}
+        {page === 'asks' && <AsksPage asks={world.city!.asks} send={send} onOpen={show} onClose={shut} />}
         {page === 'welcome' && (
           <Welcome
             handler={world.handler}
@@ -318,6 +346,7 @@ function Play({ settings, change }: { settings: Settings; change: (s: Partial<Se
             city={world.city!}
             send={send}
             problem={note?.bad ? note.id : null}
+            start={draft}
             onClose={shut}
           />
         )}
@@ -479,11 +508,13 @@ function People({
   onOpen,
   onClose,
   onCreate,
+  onAsks,
 }: {
   world: World
   onOpen: (id: string) => void
   onClose: () => void
   onCreate: () => void
+  onAsks: () => void
 }) {
   const group = (title: string, list: World['people']) =>
     list.length > 0 && (
@@ -515,6 +546,9 @@ function People({
     <Sheet title="People" onClose={onClose}>
       <Button main icon="plus" className="wide" onClick={onCreate}>
         Bring someone new into the world
+      </Button>
+      <Button icon="talk" className="wide" onClick={onAsks}>
+        Questions between handlers{world.city!.asks.length > 0 && ` (${world.city!.asks.length})`}
       </Button>
       {group(
         'Your characters',

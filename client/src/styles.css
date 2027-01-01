@@ -1394,6 +1394,46 @@ input::placeholder {
   z-index: 5;
 }
 
+.asked {
+  position: absolute;
+  left: 14px;
+  top: calc(92px + env(safe-area-inset-top));
+  z-index: 5;
+}
+.ask-card {
+  display: grid;
+  gap: 10px;
+}
+.ask-card > .row {
+  justify-content: flex-start;
+}
+.ask-card .duo {
+  width: auto;
+}
+.ask-card .duo .face {
+  width: 48px;
+  height: 48px;
+  border: 3px solid var(--line);
+}
+.ask-card .duo > * + * {
+  margin-left: -10px;
+}
+.ask-card > .one {
+  display: grid;
+}
+.ask-card [aria-pressed='true'] {
+  background: var(--pri);
+  color: var(--on);
+}
+.ask-first {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  background: var(--panel2);
+  border-radius: 14px;
+  padding: 10px 12px;
+}
+
 @media (min-width: 900px) {
   .sheet {
     inset: 0 0 0 auto;

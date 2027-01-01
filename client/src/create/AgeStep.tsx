@@ -16,7 +16,7 @@ import {
 import { Button, Face, number } from '../bits.tsx'
 import { Icon } from '../icons.tsx'
 import { Portrait } from '../Portrait.tsx'
-import { canRaise, stageName, type StepProps } from './Creator.tsx'
+import { AskFirst, asksFirst, canRaise, stageName, type StepProps } from './Creator.tsx'
 import { Options, Panel } from './Options.tsx'
 import { realTime } from './words.ts'
 
@@ -80,6 +80,7 @@ function Carer({ life, set, people, city }: StepProps) {
   const { guardian, age } = life
   const kinds = KINDS.filter(([as]) => people.some((p) => canRaise(life, p, as)))
   const as = guardian?.as ?? 'parent'
+  const carer = people.find((p) => p.id === guardian?.id)
   const able = people.filter((p) => canRaise(life, p, as))
   const pickKind = (kind: GuardianKind) => {
     const still = people.find((p) => p.id === guardian?.id && canRaise(life, p, kind))
@@ -115,10 +116,19 @@ function Carer({ life, set, people, city }: StepProps) {
               >
                 <Face id={p.id} name={p.name} size={58} />
                 <b>{p.name}</b>
-                <span>{p.age}</span>
+                <span>
+                  {p.age}
+                  {asksFirst(p) && ', ask first'}
+                </span>
               </button>
             ))}
           </div>
+          {carer && asksFirst(carer) && (
+            <AskFirst>
+              {carer.name} has another handler. We’ll ask them, and your {stageName(age)} will arrive once they say yes.
+              Your handsels stay with you until then.
+            </AskFirst>
+          )}
         </>
       ) : (
         <Warning age={age} speed={city.speed} />
