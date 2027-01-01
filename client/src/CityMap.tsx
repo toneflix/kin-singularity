@@ -1,7 +1,19 @@
-import { CITY_HEIGHT, CITY_WIDTH, PLACES, hourOf, type PersonGlance, type PlaceId } from '@singularity/shared'
+import {
+  CITY_HEIGHT,
+  CITY_WIDTH,
+  PLACES,
+  hourOf,
+  isCovered,
+  isWet,
+  type PersonGlance,
+  type PlaceId,
+  type Weather,
+} from '@singularity/shared'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Face } from './bits.tsx'
 import { Icon } from './icons.tsx'
+import { Sky } from './Sky.tsx'
+import { Umbrella } from './Umbrella.tsx'
 
 interface View {
   x: number
@@ -23,6 +35,7 @@ function darkness(time: number) {
 export function CityMap({
   people,
   time,
+  weather,
   bubbles,
   chosen,
   focus,
@@ -30,6 +43,7 @@ export function CityMap({
 }: {
   people: PersonGlance[]
   time: number
+  weather: Weather
   bubbles: boolean
   chosen: string | null
   focus: PlaceId
@@ -142,6 +156,7 @@ export function CityMap({
         <img src="/art/saltmere-day.webp" alt="Saltmere, a harbour city, seen from above" draggable={false} />
         <img src="/art/saltmere-night.webp" alt="" draggable={false} style={{ opacity: night }} />
       </div>
+      <Sky weather={weather} />
       {[...groups].map(([place, here]) => {
         const spot = PLACES[place]
         const columns = here.length > 4 ? 3 : 2
@@ -168,6 +183,9 @@ export function CityMap({
                   aria-label={`${p.name}. ${p.doing}`}
                 >
                   <Face id={p.id} name={p.name} size={40} />
+                  {isWet(weather) && !isCovered(place) && p.wearing.umbrella && (
+                    <Umbrella colour={p.wearing.umbrella.colour} size={62} />
+                  )}
                   <b>{p.name}</b>
                   {p.low && !p.asleep && <em>!</em>}
                   {p.asleep && <em className="zz">z</em>}
