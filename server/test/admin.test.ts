@@ -54,7 +54,7 @@ async function open(names = ['Kofi', 'Mina'], env = {}) {
   const memberships = new Memberships(plans, accounts.plans)
   const game = makeGame({ ...CLOUD, AI_FULL_MODEL: 'better' }, {}, undefined, memberships)
   const cashier = new Cashier(plans, memberships, accounts.plans, new Paystack(cfg.paystack!), game.parcels)
-  const stores = { roles: accounts.roles, plans: accounts.plans }
+  const stores = { roles: accounts.roles, plans: accounts.plans, profiles: accounts.profiles }
   const office = new Office({ game, roles: new Roles(accounts.roles), plans, memberships, cashier, stores })
 
   await plans.open()
@@ -151,9 +151,10 @@ describe('roles', () => {
     await no({ do: 'setRole', id: 'Kofi', role: 'handler' }, /your own account/)
     await no({ do: 'setRole', id: ME, role: 'handler' }, /more than yours/)
     await no({ do: 'suspend', id: ME, on: true }, /more than yours/)
+    await no({ do: 'clearProfile', id: ME }, /more than yours/)
     expect((await ask('Kofi', 'handler', { do: 'handler', id: 'Mina' })).answer.file).toMatchObject({
       roles: [{ slug: 'handler' }, { slug: 'boss' }],
-      maySuspend: true,
+      mayManage: true,
       plans: [],
     })
   })
@@ -174,6 +175,14 @@ describe('looking after handlers', () => {
     expect((await find({ search: 'ama@x' })).handlers).toMatchObject([{ name: 'Ama', role: 'handler', suspended: false }])
     expect((await find({ role: 'admin' })).handlers.map((h) => h.name)).toEqual(['Legacy'])
     expect((await find({ search: '%' })).handlers).toEqual([])
+  })
+  it('can clear someone’s bio and picture', async () => {
+    const { accounts, ask } = await open()
+
+    await accounts.profiles.setBio('Kofi', 'Something nasty')
+    expect((await ask(ME, 'handler', { do: 'handler', id: 'Kofi' })).answer.file.bio).toBe('Something nasty')
+    expect((await ask(ME, 'handler', { do: 'clearProfile', id: 'Kofi' })).answer.file.bio).toBe('')
+    expect(await accounts.profiles.get('Kofi')).toEqual({ bio: '', picture: null })
   })
   it('keeps suspended handlers out until they’re let back in', async () => {
     const { office, accounts } = await open()

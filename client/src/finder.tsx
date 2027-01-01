@@ -71,7 +71,12 @@ export const SearchBox = ({
   />
 )
 
-export const Pager = ({ finder: { shown, turn } }: { finder: ReturnType<typeof useFinder> }) =>
+/** Steps through anything that comes a page at a time. */
+export const Pager = ({
+  finder: { shown, turn },
+}: {
+  finder: { shown: { page: number; pages: number } | null; turn: (page: number) => void }
+}) =>
   shown &&
   shown.pages > 1 && (
     <nav className="pager" aria-label="Pages">
