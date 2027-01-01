@@ -1381,9 +1381,10 @@ input::placeholder {
   gap: 14px;
 }
 .gate h1 {
-  display: flex;
-  align-items: center;
+  display: grid;
+  justify-items: center;
   gap: 14px;
+  text-align: center;
   font-size: 34px;
   line-height: 1.02;
   color: #fff;
@@ -1391,10 +1392,11 @@ input::placeholder {
   paint-order: stroke fill;
 }
 .gate h1 img {
-  width: 76px;
-  flex: none;
+  width: 96px;
 }
 .tagline {
+  text-align: center;
+  text-wrap: balance;
   color: #fff;
   font-weight: 900;
   font-size: 17px;
