@@ -1,5 +1,6 @@
 import {
   PLANS_MAX,
+  bundleOf,
   type Interval,
   type Money,
   type PaymentRow,
@@ -57,8 +58,17 @@ export interface Subscription {
   deal: Deal | null
 }
 
-/** 'card' pays for the next period with a new card, which is used from then on. */
-export type PaymentKind = 'start' | 'renewal' | 'card' | 'switch'
+/** 'card' pays for the next period with a new card, which is used from then on. 'shop' buys something for a character. */
+export type PaymentKind = 'start' | 'renewal' | 'card' | 'switch' | 'shop'
+
+/** What a payment in the shop is for. */
+export interface Order {
+  bundle: string
+  /** The character who gets it. */
+  person: string
+  /** It's theirs, and won't get lost if the server stops. */
+  delivered: boolean
+}
 
 export interface Payment extends Money {
   /** What Paystack calls its reference. */
@@ -67,6 +77,7 @@ export interface Payment extends Money {
   /** What it adds to, or empty for a new one. */
   subscription: string
   handler: string
+  /** Empty for something from the shop. */
   plan: string
   cycles: number
   /** Kept as it was when they paid, in case the plan changes. */
@@ -79,6 +90,7 @@ export interface Payment extends Money {
   priceCurrency: string
   state: PaymentState
   at: number
+  order?: Order | null
 }
 
 export interface PlanStore {
@@ -108,6 +120,10 @@ export interface PlanStore {
   unsettled(subscription: string): Promise<Payment | null>
   /** Payments that were started between two times and never settled, newest first. */
   unfinished(from: number, to: number, limit: number): Promise<Pick<Payment, 'id'>[]>
+  /** Paid orders from the shop that may still be on their way, oldest first. */
+  undelivered(limit: number): Promise<Payment[]>
+  /** Remembers that an order has arrived. */
+  arrived(id: string): Promise<void>
   /** Newest first. */
   payments(after: { at: number; id: string } | null, limit: number): Promise<PaymentRow[]>
   /** What was paid since then, in each currency. */
@@ -116,6 +132,18 @@ export interface PlanStore {
 
 const inOrder = (a: Plan, b: Plan) =>
   Number(b.isDefault) - Number(a.isDefault) || a.sort - b.sort || a.price - b.price || (a.id < b.id ? -1 : 1)
+
+/** A payment as admins see it. */
+const rowOf = (p: Payment, handler: string, plan: string | null | undefined): PaymentRow => ({
+  id: p.id,
+  handler,
+  what: p.order ? (bundleOf(p.order.bundle)?.name ?? p.order.bundle) : (plan ?? p.plan),
+  period: p.order ? null : { interval: p.interval, frequency: p.frequency },
+  state: p.state,
+  amount: p.amount,
+  currency: p.currency,
+  at: p.at,
+})
 
 const later = (a: Subscription, b: Subscription) => b.at - a.at
 
@@ -247,6 +275,20 @@ export class FilePlans implements PlanStore {
       .slice(0, limit)
   }
 
+  async undelivered(limit: number) {
+    return this.saved.payments
+      .filter((p) => p.state === 'paid' && p.order && !p.order.delivered)
+      .sort((a, b) => a.at - b.at)
+      .slice(0, limit)
+  }
+
+  async arrived(id: string) {
+    const payment = await this.payment(id)
+
+    if (payment?.order) payment.order = { ...payment.order, delivered: true }
+    await this.write()
+  }
+
   async payments(after: { at: number; id: string } | null, limit: number) {
     const shown = this.saved.payments
       .filter((p) => !after || p.at < after.at || (p.at === after.at && p.id < after.id))
@@ -255,16 +297,7 @@ export class FilePlans implements PlanStore {
     const names = await this.names(shown.map((p) => p.handler))
     const plans = new Map(this.saved.plans.map((p) => [p.id, p.name]))
 
-    return shown.map(({ id, handler, plan, interval, frequency, state, amount, currency, at }) => ({
-      id,
-      handler: names.get(handler) ?? '',
-      plan: plans.get(plan) ?? plan,
-      period: { interval, frequency },
-      state,
-      amount,
-      currency,
-      at,
-    }))
+    return shown.map((p) => rowOf(p, names.get(p.handler) ?? '', plans.get(p.plan)))
   }
 
   async income(since: number) {
@@ -282,7 +315,8 @@ create table if not exists plans (id text primary key, body jsonb not null);
 create table if not exists handler_subscriptions (id text primary key, handler text not null references handlers (id) on delete cascade, plan text not null references plans (id), origin text not null, cycles int not null, customer text not null, ends bigint not null, ending boolean not null, late bigint, until bigint not null, closed boolean not null, at bigint not null);
 create table if not exists handler_payments (id text primary key, handler text not null references handlers (id) on delete cascade, plan text not null references plans (id), cycles int not null, interval text not null, frequency int not null, price bigint not null, price_currency text not null, state text not null, amount bigint not null, currency text not null, at bigint not null);
 alter table handler_subscriptions add column if not exists next bigint, add column if not exists deal jsonb;
-alter table handler_payments add column if not exists kind text not null default 'start', add column if not exists subscription text not null default '', add column if not exists renews bigint not null default 0;
+alter table handler_payments add column if not exists kind text not null default 'start', add column if not exists subscription text not null default '', add column if not exists renews bigint not null default 0, add column if not exists shop_order jsonb, alter column plan drop not null;
+create index if not exists handler_payments_undelivered on handler_payments (at) where state = 'paid' and not (shop_order->>'delivered')::boolean;
 create index if not exists handler_subscriptions_due on handler_subscriptions (next) where not closed;
 create index if not exists handler_payments_unsettled on handler_payments (at) where state = 'started';
 create index if not exists handler_payments_open on handler_payments (subscription) where state = 'started';
@@ -292,7 +326,7 @@ create index if not exists handler_payments_by_time on handler_payments (at desc
 
 const SUBSCRIPTION =
   'id, handler, plan, origin as "from", cycles, customer, ends::float8 as ends, ending, late::float8 as late, until::float8 as until, closed, at::float8 as at, next::float8 as next, deal'
-const PAYMENT = 'p.id, p.kind, p.subscription, p.renews::float8 as renews, p.handler, p.plan, p.cycles, p.interval, p.frequency, p.price::float8 as price, p.price_currency as "priceCurrency", p.state, p.amount::float8 as amount, p.currency, p.at::float8 as at'
+const PAYMENT = 'p.id, p.kind, p.subscription, p.renews::float8 as renews, p.handler, coalesce(p.plan, \'\') as plan, p.shop_order as "order", p.cycles, p.interval, p.frequency, p.price::float8 as price, p.price_currency as "priceCurrency", p.state, p.amount::float8 as amount, p.currency, p.at::float8 as at'
 
 /** Shares the accounts' connections. */
 export class PostgresPlans implements PlanStore {
@@ -397,10 +431,10 @@ export class PostgresPlans implements PlanStore {
 
   async pay(p: Payment) {
     await this.pool.query(
-      `insert into handler_payments as old (id, handler, plan, cycles, interval, frequency, price, price_currency, state, amount, currency, at, kind, subscription, renews)
-      values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+      `insert into handler_payments as old (id, handler, plan, cycles, interval, frequency, price, price_currency, state, amount, currency, at, kind, subscription, renews, shop_order)
+      values ($1, $2, nullif($3, ''), $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
       on conflict (id) do update set state = $9, amount = $10, currency = $11, at = $12 where old.state <> 'refunded'`,
-      [p.id, p.handler, p.plan, p.cycles, p.interval, p.frequency, p.price, p.priceCurrency, p.state, p.amount, p.currency, p.at, p.kind, p.subscription, p.renews],
+      [p.id, p.handler, p.plan, p.cycles, p.interval, p.frequency, p.price, p.priceCurrency, p.state, p.amount, p.currency, p.at, p.kind, p.subscription, p.renews, p.order ?? null],
     )
   }
 
@@ -420,24 +454,31 @@ export class PostgresPlans implements PlanStore {
     return rows
   }
 
+  async undelivered(limit: number) {
+    const { rows } = await this.pool.query<Payment>(
+      `select ${PAYMENT} from handler_payments p where state = 'paid' and not (shop_order->>'delivered')::boolean order by at limit $1`,
+      [limit],
+    )
+
+    return rows
+  }
+
+  async arrived(id: string) {
+    await this.pool.query(
+      `update handler_payments set shop_order = shop_order || '{"delivered": true}'::jsonb where id = $1`,
+      [id],
+    )
+  }
+
   async payments(after: { at: number; id: string } | null, limit: number) {
-    const { rows } = await this.pool.query<Payment & { handlerName: string; planName: string }>(
+    const { rows } = await this.pool.query<Payment & { handlerName: string; planName: string | null }>(
       `select ${PAYMENT}, h.name as "handlerName", l.body->>'name' as "planName" from handler_payments p
-      join handlers h on h.id = p.handler join plans l on l.id = p.plan
+      join handlers h on h.id = p.handler left join plans l on l.id = p.plan
       where $1::bigint is null or (p.at, p.id) < ($1, $2) order by p.at desc, p.id desc limit $3`,
       [after?.at ?? null, after?.id ?? '', limit],
     )
 
-    return rows.map(({ id, handlerName, planName, interval, frequency, state, amount, currency, at }) => ({
-      id,
-      handler: handlerName,
-      plan: planName,
-      period: { interval, frequency },
-      state,
-      amount,
-      currency,
-      at,
-    }))
+    return rows.map((p) => rowOf(p, p.handlerName, p.planName))
   }
 
   async income(since: number) {

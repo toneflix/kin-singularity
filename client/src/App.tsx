@@ -28,6 +28,7 @@ import { FellowPageOf, FellowsPage, RequestsButton } from './Fellows.tsx'
 import { Icon } from './icons.tsx'
 import { PeoplePage, PlacePage } from './People.tsx'
 import { PlansPage } from './Plans.tsx'
+import { ShopPage } from './Shop.tsx'
 import { PersonBody, type Tab } from './PersonSheet.tsx'
 import { ADMIN_PATH, adminParts, goTo, usePath } from './route.ts'
 import { SiteLinks } from './site/links.tsx'
@@ -57,6 +58,7 @@ type Page =
   | 'settings'
   | 'content'
   | 'plans'
+  | 'shop'
   | 'away'
   | 'create'
   | 'welcome'
@@ -185,6 +187,7 @@ function Play({ settings, change }: { settings: Settings; change: (s: Partial<Se
   }, [world.born])
 
   const [fellow, setFellow] = useState('')
+  const [buyFor, setBuyFor] = useState('')
   const [place, setPlace] = useState<PlaceId>('square')
   const [loaded, setLoaded] = useState(0)
   const [opening, setOpening] = useState<'loading' | 'ready' | 'failed'>('loading')
@@ -258,6 +261,7 @@ function Play({ settings, change }: { settings: Settings; change: (s: Partial<Se
   const waiting = world.city!.asks.filter((a) => a.incoming).length
   const ask = () => (setPerson(null), setPage('asks'))
   const plans = () => (setPerson(null), setPage('plans'))
+  const shopFor = (id: string) => (setPerson(null), setBuyFor(id), setPage('shop'))
   const fellows = () => (setPerson(null), setPage('fellows'))
   const showPlace = (at: PlaceId) => (setPerson(null), setPlace(at), setPage('place'))
   const showFellow = (name: string) => (setPerson(null), setFellow(name), setPage('fellow'))
@@ -380,6 +384,7 @@ function Play({ settings, change }: { settings: Settings; change: (s: Partial<Se
                 watcher={world.watcher?.of === person ? world.watcher.watcher : null}
                 onFellow={showFellow}
                 onPlans={plans}
+                onShop={() => shopFor(person)}
               />
             ) : (
               <p className="dim">One moment…</p>
@@ -493,6 +498,7 @@ function Play({ settings, change }: { settings: Settings; change: (s: Partial<Se
             onClose={shut}
             onHomes={() => setPage('homes')}
             onVehicles={() => setPage('vehicles')}
+            onShop={() => shopFor(starId)}
           />
         )}
         {page === 'homes' && (
@@ -520,6 +526,16 @@ function Play({ settings, change }: { settings: Settings; change: (s: Partial<Se
           <PlansPage
             world={world}
             watching={mine.filter((p) => p.alive).length}
+            problem={note?.bad ? note.id : null}
+            send={send}
+            onClose={shut}
+          />
+        )}
+        {page === 'shop' && (
+          <ShopPage
+            world={world}
+            mine={mine.filter((p) => p.alive && p.age >= 3)}
+            first={buyFor}
             problem={note?.bad ? note.id : null}
             send={send}
             onClose={shut}
@@ -682,12 +698,14 @@ function City({
   onClose,
   onHomes,
   onVehicles,
+  onShop,
 }: {
   world: World
   calendar: Calendar
   onClose: () => void
   onHomes: () => void
   onVehicles: () => void
+  onShop: () => void
 }) {
   const c = world.city!
   const share = c.ai.limit ? Math.min(100, (c.ai.used / c.ai.limit) * 100) : 0
@@ -722,6 +740,9 @@ function City({
       </Button>
       <Button main icon="wheels" className="wide" onClick={onVehicles}>
         Bikes, cars and boats
+      </Button>
+      <Button main icon="gift" className="wide" onClick={onShop}>
+        Shop
       </Button>
       <p className="card">
         There will only ever be <strong>{number(c.supply)}</strong> handsels in this world.

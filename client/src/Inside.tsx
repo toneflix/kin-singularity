@@ -23,12 +23,12 @@ import { wallOf } from './wallpaper.ts'
 /** Half the width of a floor square in the pictures, which is also its whole height. */
 const STEP = SQUARE * 150 * Math.SQRT1_2
 
-type Placed = ThingView & { spot: Spot }
+type Placed = Pick<ThingView, 'id' | 'kind' | 'colour'> & { spot: Spot }
 
 const percent = (n: number, of: number) => `${(n / of) * 100}%`
 
 /** The order to draw things in, so whatever's nearer covers what's behind it. */
-function farthestFirst(things: Placed[]) {
+export function farthestFirst<T extends Placed>(things: T[]) {
   const layer = ({ kind }: Placed) => (furnitureOf(kind).flat ? 0 : furnitureOf(kind).hangs ? 1 : 2)
   const behind = (a: Placed, b: Placed) => {
     const [p, q] = [areaOf(a.kind, a.spot), areaOf(b.kind, b.spot)]
@@ -37,7 +37,7 @@ function farthestFirst(things: Placed[]) {
   }
 
   const left = [...things]
-  const sorted: Placed[] = []
+  const sorted: T[] = []
 
   while (left.length) {
     const next = left.findIndex((a) => left.every((b) => a === b || behind(a, b) || !behind(b, a)))
@@ -48,7 +48,7 @@ function farthestFirst(things: Placed[]) {
   return sorted
 }
 
-function Sprite({
+export function Sprite({
   src,
   colour,
   chosen = false,
@@ -68,7 +68,7 @@ function Sprite({
 }
 
 /** Turns places on a room's floor into places on its picture. */
-function plan(kind: RoomKind) {
+export function plan(kind: RoomKind) {
   const [width, height, left, top] = SPRITES[`room-${kind}`]
   const at = (x: number, y: number) => ({ x: left + (x - y) * STEP, y: top + ((x + y) * STEP) / 2 })
   const box = ({ kind, spot }: { kind: FurnitureId; spot: Spot }) => {
@@ -117,7 +117,7 @@ function seats(people: PersonDetail['living']['inside'], things: Placed[]) {
 /** A look inside someone's home, one room at a time. */
 export function Inside({ p, now }: { p: PersonDetail; now: number }) {
   const { home, inside } = p.living
-  const placed = p.belongings.filter((t): t is Placed => !!t.spot)
+  const placed = p.belongings.filter((t): t is ThingView & { spot: Spot } => !!t.spot)
   const packed = p.belongings.filter((t) => !t.spot)
   const [room, setRoom] = useState(0)
   const [chosen, setChosen] = useState<number | null>(null)

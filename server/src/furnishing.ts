@@ -219,7 +219,7 @@ export class Furnishing {
 
   private selling(p: Person, add: Add) {
     const broke = this.city.moneyOf(p.id) < 60 || p.overdueRent > 0
-    const mine = this.things.ownedBy(p.id)
+    const mine = this.things.ownedBy(p.id).filter((t) => !t.parcel)
     const spare = mine.filter((t) => (broke ? !furnitureOf(t.kind).sleeps : p.address && !t.spot))
     const t = spare.sort(
       (a, b) => Number(!!a.from) - Number(!!b.from) || FURNITURE[b.kind].price - FURNITURE[a.kind].price,
@@ -251,6 +251,7 @@ export class Furnishing {
       mine.find(
         (t) =>
           !t.from &&
+          !t.parcel &&
           this.now - t.since >= STILL_NEW &&
           !theirs.has(t.kind) &&
           furnitureOf(t.kind).weight <= PRESENT &&

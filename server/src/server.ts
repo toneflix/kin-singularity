@@ -116,7 +116,7 @@ export class GameServer {
     const views = new Views(game, this.cfg)
     const { stores } = accounts
     const { paystack } = this.cfg
-    const cashier = new Cashier(plans, memberships, stores.plans, paystack && new Paystack(paystack))
+    const cashier = new Cashier(plans, memberships, stores.plans, paystack && new Paystack(paystack), game.parcels)
 
     this.running = {
       game,
@@ -493,6 +493,15 @@ export class GameServer {
             handler,
             m.plan,
             m.cycles,
+            (await accounts.emailOf(handler)) ?? accounts.readEmail(m.email),
+          ),
+        })
+      case 'order':
+        return this.send(v, {
+          t: 'checkout',
+          checkout: await this.running!.cashier.sell(
+            handler,
+            game.order(handler, text(m.person), text(m.bundle)),
             (await accounts.emailOf(handler)) ?? accounts.readEmail(m.email),
           ),
         })

@@ -1,9 +1,12 @@
 import {
+  BUNDLE_CURRENCY,
   CURRENCIES,
   billingOf,
+  bundleOf,
   endOf,
   periodOf,
   periodWords,
+  type Bundle,
   type Checkout,
   type Currency,
   type Plan,
@@ -13,6 +16,7 @@ import {
 import { randomUUID } from 'node:crypto'
 import { Guard } from './guard.ts'
 import type { Memberships } from './memberships.ts'
+import type { Courier } from './parcels.ts'
 import { PaystackError, type Bill, type Charge, type Paystack, type Signatures } from './paystack.ts'
 import type { Plans } from './plans.ts'
 import type { Deal, Payment, PaymentKind, PlanStore, Subscription } from './planstore.ts'
@@ -31,7 +35,7 @@ const AT_ONCE = 50
 const TRIES = 10
 const LOOKS = 30
 
-/** What someone is paying for. */
+/** The plan someone is paying for. */
 interface Order {
   plan: Plan
   cycles: number
@@ -71,23 +75,31 @@ const closed = (s: PaidSubscription, now: number): PaidSubscription => ({
   closed: true,
 })
 
-/** Sells plans through Paystack, renews them, and keeps track of who has paid. */
+/** Something from the shop, and who it's for. */
+export interface Present extends Bundle {
+  bundle: string
+  person: string
+}
+
+/** Sells plans and things from the shop through Paystack, renews the plans, and keeps track of who has paid. */
 export class Cashier {
   private readonly plans: Plans
   private readonly memberships: Memberships
   private readonly store: PlanStore
   private readonly paystack: Paystack | null
+  private readonly courier: Courier | null
   private readonly guard = new Guard()
   /** The last thing that's happening for each handler, so that two never overlap. */
   private readonly turns = new Map<string, Promise<unknown>>()
   private collecting = false
   private looked = 0
 
-  constructor(plans: Plans, memberships: Memberships, store: PlanStore, paystack: Paystack | null) {
+  constructor(plans: Plans, memberships: Memberships, store: PlanStore, paystack: Paystack | null, courier: Courier | null = null) {
     this.plans = plans
     this.memberships = memberships
     this.store = store
     this.paystack = paystack
+    this.courier = courier
   }
 
   get mode() {
@@ -110,6 +122,35 @@ export class Cashier {
       if (await this.store.paying(handler)) throw new Sorry('You’re already paying for a plan. You can switch instead.')
 
       return this.checkout(this.payment('start', handler, order, `kin-${randomUUID()}`), email)
+    })
+  }
+
+  /** Gets a checkout ready for something from the shop. */
+  sell(handler: string, { bundle, person, price }: Present, email: string): Promise<Checkout> {
+    return this.inTurn(handler, () => {
+      const now = Date.now()
+
+      return this.checkout(
+        {
+          id: `kin-${randomUUID()}`,
+          kind: 'shop',
+          subscription: '',
+          handler,
+          plan: '',
+          cycles: 1,
+          interval: 'day',
+          frequency: 1,
+          price,
+          renews: 0,
+          priceCurrency: BUNDLE_CURRENCY,
+          state: 'started',
+          amount: price,
+          currency: BUNDLE_CURRENCY,
+          at: now,
+          order: { bundle, person, delivered: false },
+        },
+        email,
+      )
     })
   }
 
@@ -200,7 +241,7 @@ export class Cashier {
     })
   }
 
-  /** Renews the plans that are due, and asks after payments that never finished. Returns everyone it changed something for. */
+  /** Renews the plans that are due, gets orders from the shop to people, and asks after payments that never finished. Returns everyone it changed something for. */
   async collect(): Promise<string[]> {
     if (this.collecting) return []
 
@@ -214,6 +255,9 @@ export class Cashier {
         await this.attempt(async () => {
           if (await this.inTurn(handler, () => this.collectOne(id, now))) changed.add(handler)
         })
+
+      for (const payment of await this.store.undelivered(AT_ONCE))
+        await this.attempt(() => this.inTurn(payment.handler, () => this.follow(payment)))
 
       if (this.paystack && now - this.looked >= LOOK_EVERY) {
         this.looked = now
@@ -311,6 +355,15 @@ export class Cashier {
       return console.error(`Paystack payment ${payment.id} isn’t what we asked for, so it was ignored.`)
 
     const { at, currency, amount } = charge
+
+    if (payment.order) {
+      const paid: Payment = { ...payment, state: 'paid', amount, currency, at }
+
+      await this.store.pay(paid)
+
+      return this.handOver(paid)
+    }
+
     const other = await this.store.paying(payment.handler)
     const old = payment.subscription ? ((await this.store.subscription(payment.subscription)) as PaidSubscription) : null
 
@@ -326,7 +379,30 @@ export class Cashier {
     await this.store.pay({ ...payment, state: 'paid', amount, currency, at })
   }
 
+  /** Makes sure an order from the shop has arrived for good. */
+  private async follow(payment: Payment) {
+    if (this.courier?.hasArrived(payment.id)) return this.store.arrived(payment.id)
+
+    await this.handOver(payment)
+  }
+
+  /** Gets an order from the shop to whoever it's for, or sends the money back when they're gone. */
+  private async handOver(payment: Payment) {
+    const { bundle, person } = payment.order!
+
+    if (!this.courier || this.courier.deliver(payment.id, person, bundle)) return
+
+    await this.paystack!.refund(payment.id)
+    await this.store.pay({ ...payment, state: 'refunded' })
+  }
+
   private async takeBack(payment: Payment) {
+    if (payment.order) {
+      this.courier?.sendBack(payment.id, payment.order.person)
+
+      return this.store.pay({ ...payment, state: 'refunded' })
+    }
+
     const s = (await this.store.subscription(payment.subscription || payment.id)) as PaidSubscription | null
 
     await this.store.pay({ ...payment, state: 'refunded' })
@@ -423,15 +499,16 @@ export class Cashier {
     return { code, reference: payment.id }
   }
 
-  private bill({ id, price, priceCurrency, plan, interval, frequency }: Payment, email: string): Bill {
+  private bill({ id, price, priceCurrency, plan, interval, frequency, order }: Payment, email: string): Bill {
     const name = this.plans.find(plan)?.name ?? plan
+    const set = order && (bundleOf(order.bundle)?.name ?? order.bundle)
 
     return {
       reference: id,
       email,
       amount: price,
       currency: priceCurrency,
-      about: `${name}, ${periodWords({ interval, every: frequency })}`,
+      about: set ?? `${name}, ${periodWords({ interval, every: frequency })}`,
     }
   }
 

@@ -104,8 +104,10 @@ export type PaymentState = keyof typeof PAYMENT_STATES
 export interface PaymentRow extends Money {
   id: string
   handler: string
-  plan: string
-  period: { interval: Interval; frequency: number }
+  /** The plan or the set from the shop. */
+  what: string
+  /** How long it pays for, when it's a plan. */
+  period: { interval: Interval; frequency: number } | null
   state: PaymentState
   at: number
 }
