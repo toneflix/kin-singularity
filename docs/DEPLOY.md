@@ -17,7 +17,7 @@ Do the server first, because the client needs its address. You'll need this repo
    | --- | --- |
    | `RAILWAY_DOCKERFILE_PATH` | `server/Dockerfile` |
    | `DATABASE_URL` | `${{Postgres.DATABASE_URL}}` |
-   | `ACCESS_CODE` | A code of your own, at least 8 characters. People type it in to get into the game. |
+   | `ACCESS_CODE` | A code of your own, at least 8 characters. People need it to create an account, so only share it with people you’d like to play with. |
    | `RAILWAY_DEPLOYMENT_DRAINING_SECONDS` | `15`, so the old server has time to save before it stops |
    | `WORLD_SPEED` | `1` for normal, or `12`, `24` or `60` while you're testing |
 
@@ -47,7 +47,7 @@ The settings are in [`client/wrangler.jsonc`](../client/wrangler.jsonc), so Clou
    | Deploy command | `npx wrangler deploy --config client/wrangler.jsonc` |
 
 3. Under **Build variables**, add `VITE_SERVER_URL` with your Railway address, such as `https://your-server.up.railway.app`. This is a build variable, not a secret: anyone can see it in the page. Whenever you change it, build again.
-4. Deploy, then open the address Cloudflare gives you and type in your access code.
+4. Deploy, then open the address Cloudflare gives you and create your account, using your access code.
 5. Cloudflare can also build other branches. Either switch that off under **Settings**, **Build**, or set that command to `npx wrangler preview --config client/wrangler.jsonc`.
 
 To deploy from your own computer instead:
@@ -86,12 +86,13 @@ The default model is `@cf/google/gemma-4-26b-a4b-it`. Cloudflare's free allowanc
 | Variable | Default | What it does |
 | --- | --- | --- |
 | `WORLD_SPEED` | `1` | `0` pauses time. `1` is a day every two hours and a year every real day. Goes up to `120`. Daily whispers and the AI allowance always use real days. |
-| `ACCESS_CODE` | none | Needed in production. |
+| `ACCESS_CODE` | none | Needed in production. People need it once, to create an account. Changing it doesn’t sign anyone out. |
 | `ALLOWED_ORIGINS` | anyone | Which websites may connect. |
 | `DATABASE_URL` | none | Postgres. Without it, the world is saved in a file in `DATA_DIR`. |
 | `WORLD_ID` | `saltmere` | Which world in the database to run. A new name starts a new world. |
 | `SMART_NPC_LIMIT` | `0` | How many NPCs may start using AI. |
 | `CHARACTER_LIMIT` | `30` | How many living characters the world has room for, counting the first ten. Each one shares the AI allowance. |
+| `HANDLER_CHARACTER_LIMIT` | `3` | How many living characters one handler can watch over at once. |
 | `AI_FULL_PROVIDER`, `AI_FULL_MODEL` | Cloudflare's free model | Characters. |
 | `AI_REFLECTION_PROVIDER`, `AI_REFLECTION_MODEL` | same as full | Their yearly look back. |
 | `AI_BASIC_PROVIDER`, `AI_BASIC_MODEL` | Cloudflare's free model | Smart NPCs. |
@@ -103,7 +104,9 @@ The default model is `@cf/google/gemma-4-26b-a4b-it`. Cloudflare's free allowanc
 ## Looking after it
 
 - **Updates.** Push to your main branch and both sides rebuild. The old server saves and hands over to the new one, so people see a short "Reconnecting".
-- **Starting again.** Change `WORLD_ID`. The old world stays in the database.
+- **Starting again.** Change `WORLD_ID`. The old world stays in the database, and accounts work in both.
+- **Accounts.** They’re in the same database as the world, in `handlers` and `handler_sessions`. Passwords, recovery codes and sign-ins are only stored scrambled, so you can’t look them up for anyone. Someone who loses both their password and their recovery code can’t get back in. People stay signed in for 30 days after their last visit.
+- **Updating from a version without accounts.** Everyone in the world stays. Characters made before then have nobody watching over them, so sign up and take yours on again.
 - **Backups.** Everything is in Postgres. Switch on backups for the database in Railway. If the server crashes without warning, you lose 15 seconds at most.
 - **Going back.** Pick an earlier deployment in Railway or Cloudflare and redeploy it.
 

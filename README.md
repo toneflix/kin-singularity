@@ -13,7 +13,7 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:5173. There’s no access code on your own computer unless you set one.
+Open http://localhost:5173. Create an account with any name and password. It stays on your computer, and there’s no access code unless you set one.
 
 To speed things up, or to switch on AI, copy `.env.example` to `.env` and change what you need. `WORLD_SPEED=60` makes a day pass in two minutes.
 
@@ -42,6 +42,8 @@ npx tsx server/src/week.ts 30 --all --seed=7   # 30 days, every event, a differe
 - **The city springs surprises.** About every day and a half something happens that nobody planned, such as a storm, a fire or a lost purse, and someone has to make a hard choice. The Brewing tab in Story shows what could come to a head next.
 - **It never needs AI to keep going.** If the free allowance runs out, everyone follows simple rules until it's back.
 - **Handsels are never made or lost.** Every payment moves money from one account to another, and the tests check the total. All handsels in this prototype are game-only.
+- **Everyone who plays has their own account.** A handler signs up with a name and a password, and gets a recovery code in case they forget it. Each has their own purse of 5,000 handsels, taken from a shared pot while it lasts, and can watch over three characters at once.
+- **What’s on a character’s mind is private.** Only their own handler sees their thoughts, secrets, money and `PERSONALITY.MD`, or can whisper to them. Everyone else sees what the town sees. The first ten characters have nobody until a handler takes them on.
 - **Once a year** (one real day at normal speed) characters reflect, and one or two lines of their `PERSONALITY.MD` may change. Core and locked lines never do. You can undo anything.
 - **Romance is for adults only**, and never with someone who knew the other as a child. Code enforces this, not the AI.
 - **You can bring someone new into the world.** Choose their age, family and friends, tribe, looks, start and one of eight ready-made personalities, then rewrite whatever you like. Build decides what their body can do.
@@ -61,4 +63,4 @@ npm run build
 
 ## Not here yet
 
-Accounts, 3D, property, vehicles, wells and mines, the other two cities, and anything to do with real money.
+Asking another handler to agree to a family tie, 3D, property, vehicles, wells and mines, the other two cities, and anything to do with real money.
