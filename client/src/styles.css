@@ -1381,11 +1381,18 @@ input::placeholder {
   gap: 14px;
 }
 .gate h1 {
+  display: flex;
+  align-items: center;
+  gap: 14px;
   font-size: 34px;
   line-height: 1.02;
   color: #fff;
   -webkit-text-stroke: 8px var(--line);
   paint-order: stroke fill;
+}
+.gate h1 img {
+  width: 76px;
+  flex: none;
 }
 .tagline {
   color: #fff;

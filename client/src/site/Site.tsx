@@ -25,6 +25,7 @@ export default function Site({ page }: { page: SitePage }) {
       <div className="site-box">
         <header>
           <a className="site-name" href="/">
+            <img src="/logo.svg" alt="" />
             Kin Singularity
           </a>
           <nav aria-label="Pages">
