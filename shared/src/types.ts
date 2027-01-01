@@ -3,6 +3,7 @@ import type { Outfit, Owned } from './clothes.ts'
 import type { Look, Skill } from './creation.ts'
 import type { Personality } from './personality.ts'
 import type { StandingView } from './standing.ts'
+import type { Exposure, Outlook, Season, Weather } from './weather.ts'
 
 /** "npc" runs on code alone. "smart_npc" uses AI. "character" belongs to a handler and uses AI. */
 export type Kind = 'character' | 'smart_npc' | 'npc'
@@ -100,6 +101,8 @@ export interface PersonGlance {
   bubble: { text: string; at: number } | null
   look: Look
   wearing: Outfit
+  /** What the weather is doing to them, if it's getting to them. */
+  exposure: Exposure | null
   /** Set while someone under 18 has nobody. `until` is when a baby’s time runs out. */
   alone: { until: number | null } | null
   single: boolean
@@ -144,5 +147,6 @@ export interface CityGlance {
   /** Every handsel in the world. It never changes, because money only moves. */
   supply: number
   brewing: Brewing[]
+  weather: Weather & { season: Season; outlook: Outlook[] }
   ai: { provider: string; model: string; used: number; limit: number; resting: boolean }
 }

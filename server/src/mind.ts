@@ -7,6 +7,7 @@ import {
   clockText,
   pieceName,
   toMarkdown,
+  weatherWords,
   weekday,
   type Change,
   type Draft,
@@ -21,6 +22,8 @@ import { JOBS } from './jobs.ts'
 import type { Choice, Decisions, Option } from './moments.ts'
 
 import { howTheyTalk } from './voices.ts'
+
+import { Climate } from './climate.ts'
 
 import { Standing } from './standing.ts'
 import { Wardrobe } from './wardrobe.ts'
@@ -154,6 +157,7 @@ export class Mind {
   private readonly city: City
   private readonly wardrobe: Wardrobe
   private readonly standing: Standing
+  private readonly weather: Climate
 
   private readonly decisions: Decisions
 
@@ -162,8 +166,10 @@ export class Mind {
     decisions: Decisions,
     wardrobe = new Wardrobe(city),
     standing = new Standing(city, wardrobe),
+    weather = new Climate(city),
   ) {
     this.city = city
+    this.weather = weather
     this.decisions = decisions
     this.wardrobe = wardrobe
     this.standing = standing
@@ -202,6 +208,19 @@ export class Mind {
       ...hidden.slice(-2).map((s) => `Your secret: ${s.mine}`),
       ...knows.map((s) => `You know this, and ${this.city.nameOf(s.owner)} is keeping it quiet: ${s.theirs}`),
     ].map(clean)
+  }
+
+  /** What it's like out, and how it's treating them. */
+  private sky(p: Person) {
+    const { now } = this.weather
+    const exposure = this.weather.exposure(p)
+    const feeling = {
+      cold: ' You’re out in it, and you’re freezing.',
+      soaked: ' You’re soaked through.',
+      hot: ' You’re far too hot.',
+    }
+
+    return `It’s ${this.weather.season()}. Outside it’s ${weatherWords(now)}, ${now.temperature}°C.${exposure ? feeling[exposure] : ''}`
   }
 
   private happening(p: Person, why: Trigger): { text: string; about: string[] } {
@@ -269,9 +288,11 @@ export class Mind {
         const r = p.relationships[id]
 
         const standing = this.w.people[id] ? this.standing.ofThem(p, this.w.people[id]) : ''
+        const exposure = here.includes(id) ? this.weather.exposure(this.w.people[id]!) : null
+        const state = exposure ? { cold: ', shivering', soaked: ', soaked through', hot: ', sweating' }[exposure] : ''
         const wearing = notices && here.includes(id) ? this.wardrobe.describe(this.w.people[id]!) : ''
 
-        return `${this.city.nameOf(id)}: ${r?.label ?? 'someone you barely know'}${r?.note ? `. ${r.note}` : ''}${r?.because ? `. You haven’t forgotten: ${r.because}` : ''} (closeness ${r?.closeness ?? 0} of 100)${standing ? `, ${standing}` : ''}${wearing ? `, wearing ${wearing}` : ''}`
+        return `${this.city.nameOf(id)}: ${r?.label ?? 'someone you barely know'}${r?.note ? `. ${r.note}` : ''}${r?.because ? `. You haven’t forgotten: ${r.because}` : ''} (closeness ${r?.closeness ?? 0} of 100)${standing ? `, ${standing}` : ''}${state}${wearing ? `, wearing ${wearing}` : ''}`
       })
 
     const n = p.needs
@@ -282,6 +303,7 @@ export class Mind {
       `You're wearing ${this.wardrobe.describe(p) || 'the same thing as always'}.${notices ? ' You notice what people wear.' : ''}`,
       this.standing.ofYou(p),
       `It's ${weekday(this.w.time)}, ${clockText(this.w.time)}. You're at ${PLACES[p.place].name}: ${p.doing.text.toLowerCase()}.`,
+      this.sky(p),
       `You feel ${level(n.food, ['starving', 'a bit hungry', 'fed'])}, ${level(n.rest, ['exhausted', 'tired', 'rested'])}, ${level(n.company, ['lonely', 'a little alone', 'good about people'])}, ${level(n.calm, ['overwhelmed', 'uneasy', 'calm'])}.`,
       `Money: ${this.city.balance(bankOf(p.id))} in the bank, ${this.city.balance(cashOf(p.id))} in your pocket.${p.overdueRent ? ` You owe ${p.overdueRent} rent.` : ''}`,
       ...this.w.debts

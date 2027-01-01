@@ -17,6 +17,8 @@ import { Dilemmas } from './dilemmas.ts'
 import { JOBS } from './jobs.ts'
 import { Secrets } from './secrets.ts'
 
+import { answersTo, skyTalk } from './skytalk.ts'
+
 import { PRICES, type Simulation } from './sim.ts'
 
 import { ownLines, rememberedLines } from './voices.ts'
@@ -55,6 +57,7 @@ export type Act =
   | { do: 'campaign' }
   | { do: 'change'; mood: Mood }
   | { do: 'buy_clothes'; piece: Piece }
+  | { do: 'give_clothes'; to: string; piece: Piece }
   | { do: 'take_in'; child: string }
   | { do: 'not_now'; child: string }
   | { do: 'confide'; to: string; secret: number }
@@ -533,6 +536,15 @@ export class Decisions {
       if (c < 0) add({ do: 'talk', to: o.id, tone: 'sorry' }, `${TALK.sorry} ${o.name}`, t.kind - 0.2)
       else if (tone !== 'kind') add({ do: 'talk', to: o.id, tone: 'kind' }, `${TALK.kind} ${o.name}`, t.kind)
 
+      const help = this.simulation.wardrobe.spareFor(p, o)
+
+      if (help && !p.memories.some((m) => m.gave && m.about.includes(o.id) && this.w.time - m.at < 3 * DAY))
+        add(
+          { do: 'give_clothes', to: o.id, piece: help },
+          `Give ${o.name} your ${pieceName(help)}, because they’re ${this.simulation.weather.exposure(o) === 'soaked' ? 'soaked' : 'freezing'}`,
+          t.kind * 2.6 + c / 50 - 1.2 + (this.city.isAdult(o) ? 0 : 0.6),
+        )
+
       const about = this.simulation.wardrobe.remark(p, o)
 
       if (about) {
@@ -614,7 +626,7 @@ export class Decisions {
       add(
         { do: 'go', place: 'pier', what: 'idle', text: 'Thinking things over on the pier' },
         'Walk to the pier and think',
-        0.5 + (100 - p.needs.calm) / 45,
+        (0.5 + (100 - p.needs.calm) / 45) * Math.min(1, this.simulation.weather.appeal()),
       )
       if (adult || awarenessStage(p.awareness) !== 'unaware')
         add(
@@ -650,7 +662,10 @@ export class Decisions {
         add(
           { do: 'buy_clothes', piece },
           `Buy ${aPiece(piece)} at the market for ${garmentOf(piece).price} handsels`,
-          this.simulation.wardrobe.eye(p) + this.simulation.wardrobe.longing(p, piece) * 0.4 - 0.3,
+          this.simulation.wardrobe.eye(p) +
+            this.simulation.wardrobe.longing(p, piece) * 0.4 -
+            0.3 +
+            (this.simulation.wardrobe.helps(p, piece) ? 1.4 : 0),
         )
 
     add({ do: 'carry_on' }, 'Carry on with what you’re doing', busy ? 1.2 : 0.4)
@@ -701,6 +716,13 @@ export class Decisions {
       case 'talk':
         if (act.about) return this.say(CLOTHES_TALK[act.about.view].say(...wornWords(act.about)))
 
+        if (act.tone === 'kind' || act.tone === 'joke') {
+          const { weather } = this.simulation
+          const state = this.w.people[act.to] ? weather.exposure(this.w.people[act.to]!) : null
+
+          if (this.city.random() < (state ? 0.6 : 0.2)) return this.say(skyTalk(weather.now, state))
+        }
+
         if (this.city.random() < 0.7) {
           const own = [...rememberedLines(p, act.to, act.tone), ...ownLines(p, act.tone)]
 
@@ -718,9 +740,11 @@ export class Decisions {
           return this.say(CLOTHES_TALK[why.about.view].reply)
 
         const chat =
-          why.type === 'spoken_to' ? [...CHAT.kind, ...CHAT.joke].find(([opening]) => opening === why.text) : undefined
+          why.type === 'spoken_to'
+            ? ([...CHAT.kind, ...CHAT.joke].find(([opening]) => opening === why.text)?.slice(1) ?? answersTo(why.text))
+            : undefined
 
-        if (chat && act.tone !== 'argue') return this.say(chat.slice(1))
+        if (chat && act.tone !== 'argue') return this.say(chat)
 
         const own = ownLines(p, act.tone)
 
@@ -758,6 +782,8 @@ export class Decisions {
         return 'Cheaper stalls, fuller plates. That’s all I’m asking you to vote for.'
       case 'buy_clothes':
         return this.say(['I’ll take it. Don’t wrap it, I’m wearing it.', 'I’ve earned this.', 'It was looking at me.'])
+      case 'give_clothes':
+        return this.say(['Here. Don’t argue, just put it on.', 'You need this more than I do.', 'Take it. I’ve got another.'])
       case 'take_in':
         return 'You’re coming home with me. That’s settled.'
       case 'not_now':
@@ -783,6 +809,14 @@ export class Decisions {
     if (p.overdueRent) return 'How am I going to cover the rent?'
     if (p.needs.rest < 25) return 'I could sleep standing up.'
     if (p.needs.company < 25) return 'I haven’t had a real conversation in days.'
+    const exposure = this.simulation.weather.exposure(p)
+
+    if (exposure)
+      return {
+        cold: 'I can’t feel my fingers.',
+        soaked: 'I’m wet right down to my socks.',
+        hot: 'It’s too hot to think.',
+      }[exposure]
     if (p.needs.calm < 25) return 'Everything feels like too much today.'
 
     const goal = p.personality?.sections.goals
@@ -1154,6 +1188,33 @@ export class Decisions {
         )
 
         return true
+      case 'give_clothes': {
+        const worn = pieceName(act.piece)
+        const many = garmentOf(act.piece).many
+
+        if (other!.place !== p.place || !this.simulation.wardrobe.handOver(p, other!, act.piece)) return false
+
+        this.secrets.sting(other!, p, 9, 'helped')
+        warm(p, other!.id, 4)
+        this.city.remember(p, `I gave ${other!.name} my ${worn}.`, 5, [act.to])
+        p.memories.at(-1)!.gave = true
+        this.city.remember(
+          other!,
+          `${p.name} gave me the ${worn} off their own back.`,
+          7,
+          [p.id],
+          'Some people notice.',
+        )
+        this.city.tell(
+          'talk',
+          [p.id, act.to],
+          `${p.name} gives ${other!.name} ${many ? 'their' : 'a'} ${worn}`,
+          words ? `“${words}”` : `${other!.name} looked like they needed it.`,
+          3,
+        )
+
+        return true
+      }
       case 'take_in':
         if (!this.city.isAdult(p) || this.city.isAdult(other!) || this.w.people[other!.guardian ?? '']?.alive)
           return false

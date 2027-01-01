@@ -12,6 +12,7 @@ import type {
   PlaceId,
   Relationship,
   Skill,
+  Sky,
   StandingId,
   StoryEvent,
   Tribe,
@@ -58,6 +59,8 @@ export interface StoredMemory extends Memory {
   lesson?: string
   /** It was a fight. */
   tense?: boolean
+  /** They gave away something of their own. */
+  gave?: boolean
 }
 
 export type Trigger =
@@ -167,6 +170,8 @@ export interface Person {
   /** How well dressed the town has seen them lately, from 0 to 1. */
   polish?: number
   standing?: { score: number; id: StandingId }
+  /** How wet they are, from 0 to 100. */
+  wet?: number
   /** The last thing they commented on, for each person. */
   remarked?: Record<string, string>
   /** Set while someone under 18 has nobody. */
@@ -195,6 +200,14 @@ export interface LedgerRow {
   reason: string
 }
 
+export interface WeatherState {
+  seed: number
+  /** A storm nobody saw coming lasts until this time. */
+  stormUntil: number
+  /** The last sky people heard about. */
+  told: Sky
+}
+
 export interface World {
   version: 1
   id: string
@@ -209,6 +222,7 @@ export interface World {
   /** The surprises that have happened lately, newest last. */
   surprises?: string[]
   nextSurprise?: number
+  weather?: WeatherState
   events: StoryEvent[]
   vacancies: { job: JobId; since: number }[]
   levy: number

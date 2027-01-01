@@ -1,4 +1,4 @@
-import { DAY, HOUR, dayOf, hourOf } from '@singularity/shared'
+import { DAY, HOUR, dayOf, hourOf, isWet } from '@singularity/shared'
 import { spark, type Decisions } from './moments.ts'
 import type { Simulation } from './sim.ts'
 import { awake, bankOf, cashOf, clamp, hasMind, savingsOf, warm, type City, type JobId, type Person } from './world.ts'
@@ -47,21 +47,24 @@ abstract class Surprise {
   }
 }
 
+const WATERFRONT: string[] = ['docks', 'pier', 'beach']
+
 class Storm extends Surprise {
   readonly name = 'storm'
 
   happen() {
     const people = this.awake()
-    const victim = people.find((p) => this.city.isAdult(p) && ['docks', 'pier'].includes(p.place) && p.health > 60)
+    const victim = people.find((p) => this.city.isAdult(p) && WATERFRONT.includes(p.place) && p.health > 60)
 
     if (!victim) return false
 
     const near = people.filter((p) => p !== victim)
     const witness =
-      near.find((p) => p.place === victim.place) ?? near.find((p) => ['docks', 'pier', 'bar'].includes(p.place))
+      near.find((p) => p.place === victim.place) ?? near.find((p) => [...WATERFRONT, 'bar'].includes(p.place))
 
     if (!witness) return false
 
+    this.simulation.weather.brew(4 * HOUR)
     for (const p of people) p.needs.calm = clamp(p.needs.calm - 10, 0, 100)
 
     this.city.tell(
@@ -246,7 +249,7 @@ class LanternNight extends Surprise {
   override readonly weight = 0.7
 
   happen() {
-    if (hourOf(this.city.state.time) < 17) return false
+    if (hourOf(this.city.state.time) < 17 || isWet(this.simulation.weather.now)) return false
 
     const crowd = this.awake().filter((p) => p.doing.what !== 'work' && p.health > 45)
 

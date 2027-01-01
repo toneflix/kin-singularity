@@ -112,6 +112,8 @@ describe('rent', () => {
     const joss = g.w.people.joss!
 
     joss.overdueRent = 840
+    // With no friends to borrow from, he has to manage on his wages.
+    joss.relationships = {}
     g.city.transfer(bankOf('joss'), 'city', g.city.balance(bankOf('joss')) - 300, 'test')
     await play(g, 8)
     expect(joss.overdueRent).toBeGreaterThan(0)
