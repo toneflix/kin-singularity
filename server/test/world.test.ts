@@ -106,6 +106,20 @@ describe('who can be with whom', () => {
   })
 })
 
+describe('rent', () => {
+  it('lets people catch up a bit at a time', async () => {
+    const g = makeGame()
+    const joss = g.w.people.joss!
+
+    joss.overdueRent = 840
+    g.city.transfer(bankOf('joss'), 'city', g.city.balance(bankOf('joss')) - 300, 'test')
+    await play(g, 8)
+    expect(joss.overdueRent).toBeGreaterThan(0)
+    expect(joss.overdueRent).toBeLessThan(840)
+    expect(g.city.totalSupply()).toBe(g.w.supply)
+  })
+})
+
 describe('children left alone', () => {
   it('asks someone close, and otherwise the children’s home feeds them', async () => {
     const g = makeGame({}, {}, 4)

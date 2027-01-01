@@ -143,7 +143,7 @@ describe('standing', () => {
 
     p.standing = { score: 80, id: 'looked_up' }
 
-    const ask = new Mind(g.city).momentAsk(p, { type: 'free' }, [])
+    const ask = new Mind(g.city, g.decisions).momentAsk(p, { type: 'free' }, [])
 
     expect(ask.user).toContain('People in town look up to you.')
   })

@@ -174,6 +174,7 @@ export function EventRow({
       <div>
         <strong>{event.title}</strong>
         <p>{event.text}</p>
+        {event.because && <p className="because">{event.because}</p>}
         <small>{when(now, event.at)}</small>
       </div>
     </li>

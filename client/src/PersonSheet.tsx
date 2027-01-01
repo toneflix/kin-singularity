@@ -158,6 +158,16 @@ function Life({
           ))}
         </div>
       )}
+      {p.aim && (
+        <div className="card">
+          <h3>{p.aim.done ? `${p.name} did it` : `What ${p.name}’s after`}</h3>
+          <p>{p.aim.text}</p>
+          <div className="bar" role="img" aria-label={`${Math.round(p.aim.progress * 100)}% of the way there`}>
+            <s style={{ width: `${p.aim.progress * 100}%` }} />
+          </div>
+          <small>{p.aim.detail}</small>
+        </div>
+      )}
       <div className="pair">
         <div className="card">
           <Icon name="bank" />
@@ -339,6 +349,7 @@ function Bonds({ p, onOpen }: { p: PersonDetail; onOpen: (id: string) => void })
               {r.name}, {r.label}
             </strong>
             {r.note && <p>“{r.note}”</p>}
+            {r.because && <p className="because">What they remember: {r.because}</p>}
             <div
               className={`bar ${r.closeness < 0 ? 'cold' : ''}`}
               role="img"
@@ -406,6 +417,7 @@ function Mind({ p, now, send }: { p: PersonDetail; now: number; send: (m: FromCl
       <p className="card">
         <strong>{stage}.</strong> {p.name} {meaning}
       </p>
+      <Hidden p={p} />
       {changes.length > 0 && (
         <>
           <h3 className="head">What’s changed</h3>
@@ -444,6 +456,41 @@ function Mind({ p, now, send }: { p: PersonDetail; now: number; send: (m: FromCl
         <Button icon="edit" className="wide" onClick={() => setDraft(toMarkdown(p.name, p.personality!))}>
           Open PERSONALITY.MD
         </Button>
+      )}
+    </>
+  )
+}
+
+/** What they're keeping to themselves. */
+function Hidden({ p }: { p: PersonDetail }) {
+  return (
+    <>
+      {p.secrets.map((s) => (
+        <div key={s.id} className="card secret">
+          <h3>
+            <Icon name={s.out ? 'warn' : 'lock'} size={16} /> {p.name}’s secret
+          </h3>
+          <p>“{s.text}”</p>
+          <small>
+            {s.out
+              ? 'Everybody knows.'
+              : s.knownBy.length
+                ? `${s.knownBy.join(', ')} ${s.knownBy.length === 1 ? 'knows' : 'know'}.`
+                : 'Nobody knows but you.'}
+          </small>
+        </div>
+      ))}
+      {p.knows.length > 0 && (
+        <div className="card">
+          <h3>What {p.name} knows</h3>
+          <ul className="knows">
+            {p.knows.map((s) => (
+              <li key={s.id}>
+                <Icon name="eye" size={16} /> {s.text}
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
     </>
   )
