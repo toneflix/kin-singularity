@@ -8,14 +8,17 @@ import {
   type CityGlance,
   type HomeView,
   type NeedName,
+  type Personality,
   type PersonDetail,
   type PersonGlance,
+  type StoryEvent,
   type VehicleView,
 } from '@singularity/shared'
 import type { AiGateway } from './ai.ts'
 import type { Config } from './config.ts'
 import type { Game } from './game.ts'
 import { JOBS } from './jobs.ts'
+import { canRead, canSee, sightOf } from './sight.ts'
 import { bankOf, cashOf, hasMind, purseOf, trustOf, type City, type Person } from './world.ts'
 
 export const realDay = (now: number) => new Date(now).toISOString().slice(0, 10)
@@ -43,6 +46,7 @@ const PRIVATE = {
   thought: '',
   memories: [],
   personality: null,
+  personalityShared: false,
   aim: null,
   spirits: null,
   secrets: [],
@@ -58,6 +62,12 @@ const fromOutside = ({ because: _, ...r }: PersonDetail['relationships'][number]
   note: '',
   owes: 0,
   owed: 0,
+})
+
+/** PERSONALITY.MD without the memories behind its changes. */
+const forReading = ({ sections, changes }: Personality): Personality => ({
+  sections,
+  changes: changes.filter((c) => !c.undone).map((c) => ({ ...c, because: '' })),
 })
 
 /** Decides what each part of the world looks like from outside. */
@@ -112,6 +122,19 @@ export class Views {
     return age < 3 ? 'baby' : 'at school'
   }
 
+  /** The part of the story this handler can see. */
+  story(events: StoryEvent[], handler: string, fellows: ReadonlySet<string>) {
+    if (!events.some((e) => e.private)) return events
+
+    const sight = this.sight(handler, fellows)
+
+    return events.filter((e) => canSee(e, sight))
+  }
+
+  sight(handler: string, fellows: ReadonlySet<string>) {
+    return sightOf(Object.values(this.w.people), handler, fellows)
+  }
+
   private person(p: Person): Omit<PersonGlance, 'yours'> {
     const low =
       (Object.entries(p.needs) as [NeedName, number][]).filter(([, v]) => v < 25).sort((a, b) => a[1] - b[1])[0]?.[0] ??
@@ -139,7 +162,7 @@ export class Views {
     }
   }
 
-  detail(p: Person, handler: string): PersonDetail {
+  detail(p: Person, handler: string, fellows: ReadonlySet<string> = new Set()): PersonDetail {
     const all = this.everything(p, p.handler === handler)
 
     if (all.yours) return all
@@ -147,6 +170,7 @@ export class Views {
     return {
       ...all,
       ...PRIVATE,
+      personality: p.personality && canRead(p, handler, fellows) ? forReading(p.personality) : null,
       living: { ...all.living, overdue: 0 },
       relationships: all.relationships.map(fromOutside),
     }
@@ -195,6 +219,7 @@ export class Views {
             .map(({ lesson: _, tense: __, gave: ___, ...m }) => m)
         : [],
       personality: p.personality,
+      personalityShared: !p.keepsPersonality,
       traits: TRAITS.flatMap(([k, high, low]) => (p.traits[k] >= 0.7 ? [high] : p.traits[k] <= 0.3 ? [low] : [])).slice(
         0,
         4,

@@ -1,5 +1,6 @@
 import {
   COLOURS,
+  FELLOW_WORDS,
   GIFT_MAX,
   HOMES,
   SLOTS,
@@ -82,7 +83,9 @@ export function PersonBody({
   onFellow: (name: string) => void
 }) {
   const theirs = p.kind === 'character' && p.alive && !p.yours && !p.free
-  const tabs = !p.yours ? TABS.filter((t) => t.id === 'life' || t.id === 'people') : TABS
+  const tabs = p.yours
+    ? TABS
+    : TABS.filter((t) => t.id === 'life' || t.id === 'people' || (t.id === 'mind' && p.personality))
   const shown = tabs.some((t) => t.id === tab) ? tab : 'life'
 
   return (
@@ -118,7 +121,7 @@ export function PersonBody({
           </button>
         ))}
       </div>
-      {theirs && <AskForm key={p.id} p={p} mine={mine} asks={asks} send={send} onAsks={onAsks} />}
+      {theirs && shown !== 'mind' && <AskForm key={`ask ${p.id}`} p={p} mine={mine} asks={asks} send={send} onAsks={onAsks} />}
       {theirs && shown === 'life' && <Watcher name={p.name} watcher={watcher} send={send} onFellow={onFellow} />}
       {shown === 'life' && <Life p={p} send={send} now={now} star={star} onStar={onStar} funds={funds} slots={slots} />}
       {shown === 'mind' && <Mind key={p.id} p={p} now={now} send={send} />}
@@ -568,9 +571,11 @@ function Mind({ p, now, send }: { p: PersonDetail; now: number; send: (m: FromCl
 
   return (
     <>
-      <p className="card">
-        <strong>{stage}.</strong> {p.name} {meaning}
-      </p>
+      {p.yours && (
+        <p className="card">
+          <strong>{stage}.</strong> {p.name} {meaning}
+        </p>
+      )}
       <Hidden p={p} />
       {changes.length > 0 && (
         <>
@@ -581,6 +586,7 @@ function Mind({ p, now, send }: { p: PersonDetail; now: number; send: (m: FromCl
               c={c}
               now={now}
               undo={() => send({ t: 'undo', id: p.id, change: c.id })}
+              yours={p.yours}
               canUndo={p.yours && p.alive}
             />
           ))}
@@ -592,7 +598,7 @@ function Mind({ p, now, send }: { p: PersonDetail; now: number; send: (m: FromCl
             {SECTION[s]}
             {s === 'core' && (
               <small>
-                <Icon name="lock" size={14} /> Only you can change this
+                <Icon name="lock" size={14} /> Only {p.yours ? 'you' : 'their handler'} can change this
               </small>
             )}
           </h3>
@@ -610,6 +616,19 @@ function Mind({ p, now, send }: { p: PersonDetail; now: number; send: (m: FromCl
         <Button icon="edit" className="wide" onClick={() => setDraft(toMarkdown(p.name, p.personality!))}>
           Open PERSONALITY.MD
         </Button>
+      )}
+      {p.yours && p.alive && (
+        <button
+          type="button"
+          className="card row sharing"
+          aria-pressed={p.personalityShared}
+          onClick={() => send({ t: 'share', id: p.id, on: !p.personalityShared })}
+        >
+          {FELLOW_WORDS.many} can read PERSONALITY.MD
+          <i className="switch">
+            <u />
+          </i>
+        </button>
       )}
     </>
   )
@@ -652,7 +671,19 @@ function Hidden({ p }: { p: PersonDetail }) {
   )
 }
 
-function Changed({ c, now, undo, canUndo }: { c: Change; now: number; undo: () => void; canUndo: boolean }) {
+function Changed({
+  c,
+  now,
+  undo,
+  yours,
+  canUndo,
+}: {
+  c: Change
+  now: number
+  undo: () => void
+  yours: boolean
+  canUndo: boolean
+}) {
   return (
     <div className="card change">
       {c.before && (
@@ -665,12 +696,14 @@ function Changed({ c, now, undo, canUndo }: { c: Change; now: number; undo: () =
           <Told text={c.after} />
         </strong>
       )}
-      <p className="dim">
-        <Told text={c.because} />
-      </p>
+      {c.because && (
+        <p className="dim">
+          <Told text={c.because} />
+        </p>
+      )}
       <div className="row">
         <small>
-          {c.by === 'handler' ? 'You' : 'On their own'}, {daysAgo(now, c.at)}
+          {c.by === 'handler' ? (yours ? 'You' : 'Their handler') : 'On their own'}, {daysAgo(now, c.at)}
         </small>
         {canUndo && (
           <Button icon="undo" onClick={undo}>

@@ -207,6 +207,7 @@ export class Secrets {
       'It weighs less now that someone else is carrying it too.',
     )
     this.city.confide(
+      'secret',
       'change',
       [p.id, other.id],
       hurt ? `${p.name} tells ${other.name} the truth` : `${p.name} lets ${other.name} in on a secret`,
@@ -224,6 +225,7 @@ export class Secrets {
 
     if (!owner?.alive || s.out || s.settled || !s.knownBy.includes(p.id) || !this.learn(other, s)) return false
     this.city.confide(
+      'secret',
       'trouble',
       [p.id, other.id, owner.id],
       `${p.name} tells ${other.name} about ${owner.name}`,

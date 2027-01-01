@@ -1,4 +1,5 @@
 import {
+  FELLOW_WORDS,
   CITY_OWNER,
   DAY,
   HOUR,
@@ -353,6 +354,17 @@ export class Game {
     if ('error' in draft) throw new Sorry(draft.error)
 
     return this.mind.handlerEdit(p, draft) ? `Saved. ${p.name} will carry on from here.` : 'Nothing has changed.'
+  }
+
+  /** Lets this handler's fellows read PERSONALITY.MD, or keeps it private. */
+  share(handler: string, id: string, on: boolean) {
+    const p = this.mine(handler, id)
+
+    p.keepsPersonality = !on
+
+    return on
+      ? `${FELLOW_WORDS.many} can read ${p.name}’s PERSONALITY.MD.`
+      : `Only you can read ${p.name}’s PERSONALITY.MD now.`
   }
 
   undo(handler: string, id: string, change: number) {

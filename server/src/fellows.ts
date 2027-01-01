@@ -7,7 +7,7 @@ import {
   REQUESTS_MAX,
   REQUEST_REST_DAYS,
   TIE_ACTS,
-  asSeenInTown,
+  asFellowsSee,
   type FellowLife,
   type FellowPage,
   type FellowQuery,
@@ -17,11 +17,13 @@ import {
 import { keyOf, nameOf } from './accounts.ts'
 import type { FellowStore, Known } from './fellowstore.ts'
 import type { Game } from './game.ts'
+import { sightOf } from './sight.ts'
 import { Sorry } from './sorry.ts'
 import { PAGE, type Store } from './store.ts'
 
 const REST = REQUEST_REST_DAYS * 24 * 60 * 60_000
 const GONE_SHOWN = 20
+const IDS_AT_ONCE = 500
 
 const keyFrom = (x: unknown) => keyOf(nameOf(x)).slice(0, HANDLER_NAME_MAX * 2)
 
@@ -40,6 +42,20 @@ export class Fellows {
   /** How many handlers are waiting for this one's answer. */
   requests(me: string) {
     return this.ties.count(me, 'asking')
+  }
+
+  /** The ids of everyone this handler is connected to. */
+  async idsOf(me: string): Promise<Set<string>> {
+    const ids = new Set<string>()
+
+    for (let after = ''; ; ) {
+      const page = await this.ties.list(me, { list: 'fellows', search: '', after, limit: IDS_AT_ONCE })
+
+      for (const { id } of page) ids.add(id)
+      if (page.length < IDS_AT_ONCE) return ids
+
+      after = page.at(-1)!.key
+    }
   }
 
   async view(me: string, id: string): Promise<HandlerView | null> {
@@ -94,7 +110,7 @@ export class Fellows {
     const people = Object.values(this.game.w.people).filter((p) => p.handler === fellow.id)
     const before = Number.isSafeInteger(from) && Number(from) > 0 ? Number(from) : null
     const ids = people.map((p) => p.id)
-    const events = ids.length ? await this.store.about(this.game.city, ids, before) : []
+    const events = ids.length ? await this.store.about(this.game.city, ids, before, sightOf(people, me, new Set([fellow.id]))) : []
 
     return {
       name: fellow.name,
@@ -103,7 +119,7 @@ export class Fellows {
         .filter((p) => !p.alive)
         .slice(-GONE_SHOWN)
         .map((p) => p.id),
-      events: events.flatMap((e) => asSeenInTown(e) ?? []),
+      events: events.flatMap((e) => asFellowsSee(e) ?? []),
       before,
       more: events.length === PAGE,
     }

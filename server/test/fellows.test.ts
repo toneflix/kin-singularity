@@ -7,6 +7,7 @@ import { openAccountStore } from '../src/accountstore.ts'
 import { readConfig } from '../src/config.ts'
 import { Fellows } from '../src/fellows.ts'
 import { openStore } from '../src/store.ts'
+import { Views } from '../src/views.ts'
 import { ME, makeMine } from './fake.ts'
 
 /** Set TEST_DATABASE_URL to an empty database to check Postgres instead of files. */
@@ -140,7 +141,7 @@ describe('a fellow’s characters', () => {
     game.greet('id-Kofi')
     game.claim('id-Kofi', 'ada')
     city.tell('fun', ['ada'], 'Ada goes swimming', 'The water’s freezing.', 3, 'Something only Ada knows')
-    city.confide('change', ['ada'], 'Something changed in Ada', '“A line from her PERSONALITY.MD”', 4)
+    city.confide('secret', 'change', ['ada'], 'Ada lets Tomas in on a secret', '“Nobody knows this.”', 4)
     city.tell('money', ['ada'], 'Ada is paid', '40 handsels.', 3)
     city.tell('fun', ['tomas'], 'Tomas goes fishing', 'Nothing bites.', 3)
     await store.save(city)
@@ -154,9 +155,81 @@ describe('a fellow’s characters', () => {
 
     expect(life).toMatchObject({ name: 'Kofi', living: ['ada'], gone: [], more: false })
     expect(last.title).toBe('Ada goes swimming')
-    expect(JSON.stringify(life)).not.toMatch(/only Ada knows|PERSONALITY|40 handsels|Tomas goes/)
+    expect(JSON.stringify(life)).not.toMatch(/only Ada knows|Nobody knows|40 handsels|Tomas goes/)
     expect((await fellows.life(ME, 'Kofi', last.id)).events.map((e) => e.id)).not.toContain(last.id)
     expect((await fellows.view(ME, 'id-Kofi'))!.living).toEqual(['ada'])
+    await store.close()
+  })
+  it('shares PERSONALITY.MD with fellows only, and only while its handler wants that', async () => {
+    const { fellows, game, store } = await open()
+    const { city } = game
+    const ada = game.w.people.ada!
+    const views = new Views(game, game.cfg)
+    const seen = async (who: string) => {
+      const known = await fellows.idsOf(who)
+      const { personality, personalityShared, awareness } = views.detail(ada, who, known)
+      const story = views.story(game.w.events, who, known)
+      const older = await store.older(city, 1e9, views.sight(who, known))
+
+      return { personality, personalityShared, awareness, told: [story, older].map((l) => l.some((e) => e.private)) }
+    }
+
+    game.greet('id-Kofi')
+    game.claim('id-Kofi', 'ada')
+    ada.awareness = 90
+    ada.personality!.changes.push({
+      id: 1,
+      at: 0,
+      by: 'character',
+      section: 'traits',
+      before: null,
+      after: 'I ask for help now.',
+      because: 'Only Ada remembers this',
+      undone: false,
+    })
+    city.confide('personality', 'change', ['ada'], 'Something changed in Ada', '“I ask for help now.”', 4)
+    await store.save(city)
+    expect(await seen('id-Kofi')).toMatchObject({ personalityShared: true, told: [true, true] })
+    expect(await seen(ME)).toMatchObject({ personality: null, told: [false, false] })
+
+    await fellows.act(ME, 'Kofi', 'ask')
+    await fellows.act('id-Kofi', 'Legacy', 'accept')
+
+    const shared = await seen(ME)
+
+    expect(shared).toMatchObject({ awareness: 'unaware', told: [true, true] })
+    expect(shared.personality!.sections).toEqual(ada.personality!.sections)
+    expect(shared.personality!.changes.at(-1)).toMatchObject({ after: 'I ask for help now.', because: '' })
+    expect((await fellows.life(ME, 'Kofi', null)).events.at(-1)!.title).toBe('Something changed in Ada')
+    expect(() => game.share(ME, 'ada', false)).toThrow(/isn’t one of your/)
+    game.share('id-Kofi', 'ada', false)
+    expect(await seen(ME)).toMatchObject({ personality: null, told: [false, false] })
+    expect((await fellows.life(ME, 'Kofi', null)).events.some((e) => e.private)).toBe(false)
+    expect(await seen('id-Kofi')).toMatchObject({ personalityShared: false, told: [true, true] })
+    await store.close()
+  })
+  it('tells a confided secret only to the handlers of the people it’s about', async () => {
+    const { game, store, fellows } = await open()
+    const views = new Views(game, game.cfg)
+    const secret = game.decisions.secrets.ownedBy(game.w.people.ada!)[0]!
+
+    game.greet('id-Kofi')
+    game.claim('id-Kofi', 'ada')
+    await fellows.act(ME, 'Kofi', 'ask')
+    await fellows.act('id-Kofi', 'Legacy', 'accept')
+    game.decisions.secrets.confide(game.w.people.ada!, game.w.people.tomas!, secret, '')
+    await store.save(game.city)
+
+    for (const [who, sees] of [[ME, false], ['id-Kofi', true]] as const) {
+      const known = await fellows.idsOf(who)
+      const lists = [
+        views.story(game.w.events, who, known),
+        await store.older(game.city, 1e9, views.sight(who, known)),
+      ]
+
+      for (const list of lists) expect(list.some((e) => e.title.includes('secret') || e.title.includes('truth'))).toBe(sees)
+    }
+
     await store.close()
   })
 })

@@ -31,6 +31,8 @@ export type FromClient =
   | { t: 'gift'; id: string; amount: number }
   | { t: 'personality'; id: string; markdown: string }
   | { t: 'undo'; id: string; change: number }
+  /** Lets this handler's fellows read a character's PERSONALITY.MD, or not. */
+  | { t: 'share'; id: string; on: boolean }
   | { t: 'claim'; id: string }
   | { t: 'create'; life: NewLife }
   | { t: 'ask'; mine: string; theirs: string; as: Kinship }

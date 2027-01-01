@@ -53,6 +53,10 @@ export interface Debt {
 }
 
 export type EventKind = 'talk' | 'money' | 'work' | 'faith' | 'trouble' | 'change' | 'news' | 'love' | 'fun'
+
+/** A secret, a line of PERSONALITY.MD, or how someone feels inside. */
+export type Privacy = 'secret' | 'personality' | 'feeling'
+
 export interface StoryEvent {
   id: number
   at: number
@@ -64,8 +68,8 @@ export interface StoryEvent {
   weight: number
   /** What led to this, when there's a reason worth knowing. */
   because?: string
-  /** It gives away a thought, a secret or a line of someone's PERSONALITY.MD. */
-  private?: true
+  /** What it gives away, when that isn't for everyone. */
+  private?: Privacy
 }
 
 /** Something unfinished between people that could come to a head. */
@@ -153,6 +157,8 @@ export interface PersonDetail extends PersonGlance {
   relationships: (Relationship & { name: string; owes: number; owed: number })[]
   memories: Memory[]
   personality: Personality | null
+  /** Whether their handler's fellows can read PERSONALITY.MD. */
+  personalityShared: boolean
   traits: string[]
   aim: AimGlance | null
   secrets: SecretGlance[]

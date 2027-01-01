@@ -44,6 +44,8 @@ interface Viewer {
   token: string
   /** Their sign-in is being checked. */
   entering: boolean
+  /** The ids of the handlers they're connected to. */
+  fellows: ReadonlySet<string>
   open: string | null
   lastEvent: number
   tokens: number
@@ -158,6 +160,7 @@ export class GameServer {
       handler: null,
       token: '',
       entering: false,
+      fellows: new Set(),
       open: null,
       lastEvent: 0,
       tokens: BURST,
@@ -244,13 +247,14 @@ export class GameServer {
 
   private async hello(v: Viewer, handler: Handler, token: string) {
     const { game, views, accounts, fellows } = this.running!
-    const requests = await fellows.requests(handler.id)
-    const events = game.w.events.slice(-RECENT_EVENTS)
+    const [requests, known] = await Promise.all([fellows.requests(handler.id), fellows.idsOf(handler.id)])
+    const events = views.story(game.w.events, handler.id, known).slice(-RECENT_EVENTS)
 
     game.greet(handler.id)
     v.handler = handler.id
     v.token = token
-    v.lastEvent = events.at(-1)?.id ?? 0
+    v.fellows = known
+    v.lastEvent = game.w.events.at(-1)?.id ?? 0
     this.send(v, {
       t: 'welcome',
       world: 'Saltmere',
@@ -298,7 +302,14 @@ export class GameServer {
 
         return this.pulse()
       case 'story':
-        return this.send(v, { t: 'older', events: await store.older(game.city, Number(m.before) || 0) })
+        return this.send(v, {
+          t: 'older',
+          events: await store.older(
+            game.city,
+            Number(m.before) || 0,
+            this.running!.views.sight(handler, v.fellows),
+          ),
+        })
       case 'whisper':
         return this.done(v, m.t, game.whisper(handler, text(m.id), text(m.text)))
       case 'gift':
@@ -364,6 +375,8 @@ export class GameServer {
       }
       case 'draft':
         return this.send(v, { t: 'draft', life: game.asks.draft(handler, Number(m.id)) })
+      case 'share':
+        return this.done(v, m.t, game.share(handler, text(m.id), m.on === true))
       case 'undo':
         return this.done(v, m.t, game.undo(handler, text(m.id), Number(m.change)))
     }
@@ -376,14 +389,16 @@ export class GameServer {
   /** Lets a handler know, wherever they're signed in, and tells them if someone has just said yes. */
   private async tiesChanged(handler: string, fellow: string | null) {
     const { fellows } = this.running!
-    const requests = await fellows.requests(handler)
+    const [requests, known] = await Promise.all([fellows.requests(handler), fellows.idsOf(handler)])
     const name = fellow && (await fellows.view(handler, fellow))?.name
     const news = name ? `${name} said yes. You’re ${FELLOW_WORDS.many} now.` : null
 
     for (const v of this.viewers) {
       if (v.handler !== handler) continue
 
+      v.fellows = known
       this.send(v, { t: 'ties', requests, news })
+      this.sendOpen(v)
       await this.sendWatcher(v)
     }
   }
@@ -409,7 +424,7 @@ export class GameServer {
     const { game, views } = this.running!
     const p = v.open ? game.w.people[v.open] : undefined
 
-    if (p && v.handler) this.send(v, { t: 'person', person: views.detail(p, v.handler) })
+    if (p && v.handler) this.send(v, { t: 'person', person: views.detail(p, v.handler, v.fellows) })
   }
 
   /** Tells everyone watching what has changed in the last second. */
@@ -426,7 +441,7 @@ export class GameServer {
       const events = game.w.events.filter((e) => e.id > v.lastEvent)
 
       v.lastEvent = events.at(-1)?.id ?? v.lastEvent
-      this.send(v, { t: 'pulse', ...views.seenBy(v.handler, now), events })
+      this.send(v, { t: 'pulse', ...views.seenBy(v.handler, now), events: views.story(events, v.handler, v.fellows) })
       this.sendOpen(v)
     }
   }
