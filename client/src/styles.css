@@ -694,6 +694,45 @@ form.card h3 {
 .pair .icon {
   grid-row: span 2;
 }
+.standing {
+  display: grid;
+  gap: 4px;
+}
+.standing > span {
+  color: var(--mut);
+}
+.standing > strong {
+  font-size: 17px;
+}
+.rungs {
+  display: flex;
+  gap: 6px;
+  margin: 4px 0;
+}
+.rungs i {
+  flex: 1;
+  height: 12px;
+  border: 2px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel);
+}
+.rungs .on {
+  background: var(--pri);
+}
+.standing ul {
+  list-style: none;
+  margin: 2px 0 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+}
+.standing .good span:first-child {
+  color: var(--pri);
+}
+.standing .bad span:first-child {
+  color: var(--hot);
+}
 .row {
   display: flex;
   gap: 10px;
