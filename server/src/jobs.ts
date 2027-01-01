@@ -19,9 +19,9 @@ export const SUITS: Record<Skill, JobId[]> = {
   lifting: ['docker', 'foreman'],
   fixing: ['engineer', 'water'],
   caring: ['nurse', 'teacher'],
-  selling: ['grocer', 'barkeep', 'baker'],
+  selling: ['grocer', 'barkeep', 'baker', 'seller'],
   numbers: ['clerk', 'officer'],
-  moving: ['courier', 'tram'],
+  moving: ['courier', 'tram', 'taxi'],
 }
 
 export const JOBS: Record<JobId, Job> = {
@@ -144,6 +144,26 @@ export const JOBS: Record<JobId, Job> = {
     payer: 'city',
     doing: 'Racing parcels across town',
     critical: false,
+  },
+  taxi: {
+    title: 'taxi driver',
+    place: 'station',
+    from: 10,
+    to: 20,
+    wage: 50,
+    payer: 'city',
+    doing: 'Driving the taxi',
+    critical: true,
+  },
+  seller: {
+    title: 'salesperson',
+    place: 'showroom',
+    from: 9,
+    to: 18,
+    wage: 90,
+    payer: 'city',
+    doing: 'Polishing the same red car again',
+    critical: true,
   },
   helper: {
     title: 'market helper',

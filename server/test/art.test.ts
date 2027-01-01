@@ -1,4 +1,4 @@
-import { CLOTHES, FURNITURE, LOOKS, SHELLS, furnitureOf, garmentOf, type FurnitureId, type Slot } from '@singularity/shared'
+import { CLOTHES, FURNITURE, LOOKS, SHELLS, VEHICLES, furnitureOf, garmentOf, type FurnitureId, type Slot } from '@singularity/shared'
 import { existsSync } from 'node:fs'
 import { expect, it } from 'vitest'
 
@@ -44,4 +44,10 @@ it('has a picture of every room, and of all furniture from every side', () => {
 it('knows the name and price of everything in the shop', () => {
   for (const slot of Object.keys(CLOTHES) as Slot[])
     for (const kind of kinds(slot)) expect(garmentOf({ slot, kind, colour: 'red' }).price).toBeGreaterThan(0)
+})
+
+it('has a picture of every vehicle in every colour', () => {
+  const names = Object.entries(VEHICLES).flatMap(([model, { colours }]) => colours.map((c) => `../vehicles/${model}-${c}`))
+
+  expect(missing(names)).toEqual([])
 })

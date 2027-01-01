@@ -7,6 +7,7 @@ import type { HomeModelId } from './property.ts'
 import type { Personality } from './personality.ts'
 import type { SpiritsId } from './spirits.ts'
 import type { StandingView } from './standing.ts'
+import type { Riding, VehicleView } from './vehicles.ts'
 import type { Exposure, Outlook, Season, Weather } from './weather.ts'
 
 /** "npc" runs on code alone. "smart_npc" uses AI. "character" belongs to a handler and uses AI. */
@@ -128,6 +129,8 @@ export interface PersonGlance {
   /** Set while someone under 18 has nobody. `until` is when a baby’s time runs out. */
   alone: { until: number | null } | null
   single: boolean
+  /** What they came in, or null when they walked. */
+  riding: Riding | null
 }
 
 /** What a handler sees when they open someone's page. The private parts are empty unless the character is theirs. */
@@ -140,6 +143,8 @@ export interface PersonDetail extends PersonGlance {
   cash: number
   home: string
   living: LivingView
+  /** The vehicles they own or have on hire. */
+  vehicles: VehicleView[]
   mind: 'basic' | 'full' | 'none'
   awareness: Awareness
   thought: string

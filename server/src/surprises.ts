@@ -47,7 +47,7 @@ abstract class Surprise {
   }
 }
 
-const WATERFRONT: string[] = ['docks', 'pier', 'beach']
+const WATERFRONT: string[] = ['docks', 'pier', 'beach', 'sea']
 
 class Storm extends Surprise {
   readonly name = 'storm'
@@ -381,6 +381,52 @@ class NewSecret extends Surprise {
   }
 }
 
+/** What a repair costs, as a share of a new one. */
+const REPAIRS = { least: 0.06, most: 0.14 }
+
+class Breakdown extends Surprise {
+  readonly name = 'breakdown'
+  override readonly weight = 1.2
+
+  happen() {
+    const { vehicles } = this.simulation
+    const owner = this.awake().find((p) => vehicles.usedBy(p).some((v) => v.owner === p.id && !v.repair))
+    const v = owner && this.city.pick(vehicles.usedBy(owner).filter((x) => x.owner === owner.id && !x.repair))
+
+    if (!owner || !v) return false
+
+    const { price, on } = vehicles.model(v)
+    const share = REPAIRS.least + this.city.random() * (REPAIRS.most - REPAIRS.least)
+    const crashed = this.city.random() < owner.traits.bold * 0.6
+    const wheels = on === 'land'
+
+    v.repair = Math.max(8, Math.round(price * share))
+    owner.needs.calm = clamp(owner.needs.calm - (crashed ? 30 : 15), 0, 100)
+    if (crashed) owner.health = clamp(owner.health - 12, Math.min(owner.health, 25), 100)
+
+    this.city.remember(
+      owner,
+      crashed
+        ? `I crashed ${v.name}. It’ll be ${v.repair} to put right.`
+        : `${v.name[0]!.toUpperCase()}${v.name.slice(1)} gave up on me. It’ll be ${v.repair} to put right.`,
+      crashed ? 7 : 5,
+      [],
+      crashed ? 'I was going too fast, and not only on the road.' : 'The more you own, the more there is to break.',
+    )
+    this.city.tell(
+      'trouble',
+      [owner.id],
+      crashed ? `${owner.name} crashes ${v.name}` : `${owner.name}’s ${vehicles.model(v).name} breaks down`,
+      crashed
+        ? `${wheels ? 'A lamp post came off worst' : 'The pier didn’t move, and the boat did'}. ${owner.name} is bruised, and owes ${v.repair} handsels for repairs.`
+        : `There was a bang, then a lot of nothing. It’ll cost ${v.repair} handsels to fix.`,
+      crashed ? 4 : 3,
+    )
+
+    return true
+  }
+}
+
 const ENOUGH_SECRETS = 7
 const REMEMBERED = 3
 
@@ -391,9 +437,7 @@ export class Surprises {
 
   constructor(tools: Tools) {
     this.city = tools.city
-    this.all = [Storm, LostPurse, StallFire, NewForeman, WrongPerson, Fever, LanternNight, Overheard, NewSecret].map(
-      (S) => new S(tools),
-    )
+    this.all = [Storm, LostPurse, StallFire, NewForeman, WrongPerson, Fever, LanternNight, Overheard, NewSecret, Breakdown].map((S) => new S(tools))
   }
 
   /** Called every hour. Something happens about every day and a half, in daylight or early evening. */

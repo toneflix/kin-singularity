@@ -60,7 +60,9 @@ npx tsx server/src/week.ts 30 --all --seed=7   # 30 days, every event, a differe
 - **Homes are rented or bought.** There are 36 in Saltmere, from a studio to a four-floor house. People move when they can do better, save up for a front door of their own, and buy more to rent out. Landlords set the rent, within limits. They can be patient or ask for the keys back. Owners pay the city tax, and what they own goes to family or someone close when they die. The city keeps a few cheap homes that are never sold.
 - **People own furniture, and move it around.** There are 20 kinds of things, from a teddy bear to a piano, and every one has a place on the floor or the wall. People buy new or second-hand, rearrange a room, ask a friend to help with the heavy things, give things away and sell them when money’s short. Their things come along when they move, and go to family when they die. A homely place is calmer, and a home without enough beds makes for bad nights.
 - **You can look inside your characters’ homes.** Open someone’s page to see each room as it is right now. Tap anything to see whose it is and who gave it to them. They decide what goes where.
-- **Everyone has a standing in town,** from looked down on to looked up to. Being liked counts most, then work, money and how well someone dresses. It moves slowly, and it shapes votes, loans, who gets picked for a job, and first impressions with people who care about status. Children under 13 aren't judged.
+- **People get about on foot, on wheels or by boat.** They hire a bicycle, scooter, car or boat for the day, buy one from the showroom or the boatyard, or buy one to hire out. Walking is tiring, and wet when it rains. When it’s raining or they’re worn out, people who can spare it take a taxi, and the fare goes to whoever’s driving. Boats are for going out on the water, alone or with a friend, and the grocer buys the catch. Things break down and get crashed, owners pay for upkeep, and only adults drive. Children can have bicycles.
+- **You can buy a character a vehicle.** Open City, then Bikes, cars and boats. The showroom phones to tell them it’s ready, and what they make of that is up to them.
+- **Everyone has a standing in town,** from looked down on to looked up to. Being liked counts most, then work, money, how well someone dresses and what they drive. It moves slowly, and it shapes votes, loans, who gets picked for a job, and first impressions with people who care about status. Children under 13 aren't judged.
 
 ## Checks
 
@@ -72,4 +74,4 @@ npm run build
 
 ## Not here yet
 
-3D, empty lots to build on, vehicles, wells and mines, the other two cities, and anything to do with real money.
+3D, empty lots to build on, wells and mines, the other two cities, and anything to do with real money.

@@ -2,7 +2,8 @@ import { CITY_OWNER, type Property } from '@singularity/shared'
 
 import { bankOf, type City, type Person } from './world.ts'
 
-/** What an owner pays the city each week, as a share of the value. It doubles when nobody uses the place. */
+/** What an owner pays the city each week unless a kind has its own rate, as a share of the value. It doubles when
+ *  nobody uses it. */
 const TAX = 0.01
 
 /** The most of one kind anyone can buy. */
@@ -13,11 +14,13 @@ export class Deeds<T extends Property> {
   private readonly city: City
   private readonly all: () => T[]
   private readonly valueOf: (item: T) => number
+  private readonly taxOn: (item: T) => number
 
-  constructor(city: City, all: () => T[], valueOf: (item: T) => number) {
+  constructor(city: City, all: () => T[], valueOf: (item: T) => number, taxOn: (item: T) => number = () => TAX) {
     this.city = city
     this.all = all
     this.valueOf = valueOf
+    this.taxOn = taxOn
   }
 
   find(id: string) {
@@ -62,6 +65,25 @@ export class Deeds<T extends Property> {
     return true
   }
 
+  /** The same, paid from somebody else's account. */
+  buyFor(p: Person, item: T, account: string) {
+    if (!this.mayBuy(p, item)) return false
+    if (!this.city.transfer(account, this.account(item), item.asking!, `bought ${item.name} for ${p.name}`)) return false
+
+    this.give(item, p.id)
+
+    return true
+  }
+
+  /** The city takes it back and pays for it. */
+  sellBack(item: T, price: number, to: string) {
+    if (!this.city.transfer(CITY_OWNER, to, price, `sold ${item.name}`)) return false
+
+    this.give(item, CITY_OWNER)
+
+    return true
+  }
+
   private give(item: T, owner: string) {
     item.owner = owner
     item.asking = owner === CITY_OWNER && !item.kept ? this.valueOf(item) : null
@@ -84,7 +106,7 @@ export class Deeds<T extends Property> {
 
       if (!owner) continue
 
-      const due = Math.ceil(this.valueOf(item) * TAX * (item.user ? 1 : 2))
+      const due = Math.ceil(this.valueOf(item) * this.taxOn(item) * (item.user ? 1 : 2))
 
       if (this.city.pay(owner.id, CITY_OWNER, due, `tax on ${item.name}`)) continue
       if (this.ownedBy(owner.id).some((x) => x.asking !== null)) continue

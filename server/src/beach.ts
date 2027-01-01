@@ -1,8 +1,8 @@
-import { HOUR, dayOf, feelsLike, hourOf, isHot, isWet } from '@singularity/shared'
+import { HOUR, type PlaceId, dayOf, feelsLike, hourOf, isHot, isWet } from '@singularity/shared'
 
 import type { Simulation } from './sim.ts'
 
-import { awake, clamp, warm, type ActivityId, type City, type Person } from './world.ts'
+import { awake, bankOf, clamp, warm, type ActivityId, type City, type Person } from './world.ts'
 
 interface Tools {
   city: City
@@ -31,10 +31,15 @@ abstract class Activity {
   abstract readonly id: ActivityId
   /** What someone is seen doing. */
   abstract readonly doing: string
-  /** Follows "Go to the beach and". */
+  /** Follows "Go to the beach and", unless it isn't at the beach. */
   abstract readonly plan: string
-  /** Follows "Ask Ada to come to the beach". */
+  /** Follows "Ask Ada to come to the beach", or the trip if it's somewhere else. */
   abstract readonly asking: string
+  readonly place: PlaceId = 'beach'
+  /** Follows "Ask Ada to come". */
+  readonly trip: string = 'to the beach'
+  /** Whether anyone who's there doing the same can join in. */
+  readonly joinable: boolean = true
   abstract readonly minutes: number
   abstract readonly calm: number
   abstract readonly company: number
@@ -63,6 +68,11 @@ abstract class Activity {
   abstract pull(p: Person): number
 
   abstract end(p: Person, others: Person[]): Ending
+
+  /** Whether someone has what it takes to start this, and bring a friend. */
+  ready(_: Person) {
+    return true
+  }
 
   /** Young children only do this with a grown-up on the beach. */
   private get inWater() {
@@ -326,6 +336,61 @@ class Bonfire extends Activity {
   }
 }
 
+const CATCH = { least: 12, most: 34 }
+
+class Sail extends Activity {
+  readonly id = 'sail'
+  readonly doing = 'Out on the water'
+  readonly plan = 'take the boat out'
+  readonly asking = 'for an hour or two'
+  override readonly place = 'sea'
+  override readonly trip = 'out on the boat'
+  override readonly joinable = false
+  readonly minutes = 150
+  readonly calm = 9
+  readonly company = 8
+  readonly tiring = 3
+  readonly lift = 4.5
+  override readonly bond = 4
+  override readonly hours = [7, 18] as const
+
+  override ready(p: Person) {
+    return this.simulation.vehicles.ready(p, 'water') !== null
+  }
+
+  pull(p: Person) {
+    return 0.6 + p.traits.bold * 0.6 + (1 - p.traits.social) * 0.3 + (p.tribe === 'Tidekin' ? 0.5 : 0)
+  }
+
+  /** Whoever's boat it is sells what they caught to the grocer. */
+  private sellCatch(p: Person) {
+    const worth = CATCH.least + Math.floor(this.city.random() * (CATCH.most - CATCH.least))
+
+    return this.ready(p) && this.city.transfer('shop:grocer', bankOf(p.id), worth, 'fresh fish') ? worth : 0
+  }
+
+  end(p: Person, others: Person[]) {
+    const host = [p, ...others].find((o) => this.ready(o))
+    const name = (host && this.simulation.vehicles.ready(host, 'water')?.name) ?? 'the boat'
+    const worth = this.sellCatch(p)
+    const fish = worth ? ` The grocer paid ${worth} handsels for the catch.` : ''
+
+    return {
+      title: others.length ? `${this.names([p, ...others])} take ${name} out` : `${p.name} takes ${name} out`,
+      text: `${this.city.pick([
+        'Past the last buoy the city looks small enough to forgive.',
+        'The engine cut out once. They don’t talk about how long for.',
+        'A seal followed them most of the way home.',
+      ])}${fish}`,
+      memory: others.length
+        ? `I was out on ${name} with ${this.names(others)}.`
+        : `I took ${name} out on my own, and nobody could reach me.`,
+      shared: `I was out on ${name} with ${p.name}.`,
+      lesson: 'Everything’s quieter a mile out.',
+    }
+  }
+}
+
 /** A second go on the same day does less for someone. */
 const AGAIN = 0.4
 
@@ -350,11 +415,20 @@ export class Beach {
       volleyball: new Volleyball(tools),
       sandcastle: new Sandcastle(tools),
       bonfire: new Bonfire(tools),
+      sail: new Sail(tools),
     }
   }
 
   plan = (id: ActivityId) => this.all[id].plan
   asking = (id: ActivityId) => this.all[id].asking
+  trip = (id: ActivityId) => this.all[id].trip
+  place = (id: ActivityId) => this.all[id].place
+
+  /** How much someone likes an activity, from about 0 to 2. */
+  taste = (p: Person, id: ActivityId) => this.all[id].pull(p)
+
+  /** Whether someone could do this now, if they had what it takes. */
+  mayGo = (p: Person, id: ActivityId) => this.fit(p) && this.all[id].open(p)
 
   private fit(p: Person) {
     return this.city.ageOf(p) >= 3 && p.health > 45 && p.needs.rest > 20 && p.needs.food > 20
@@ -380,7 +454,7 @@ export class Beach {
     if (!this.fit(p) || (partner && !this.fit(partner))) return []
 
     return Object.values(this.all)
-      .filter((a) => a.open(p) && (partner ? a.open(partner) : !a.needsPartner || this.free(p, a).length > 0))
+      .filter((a) => a.ready(p) && a.open(p) && (partner ? a.open(partner) : !a.needsPartner || this.free(p, a).length > 0))
       .map((a) => ({
         id: a.id,
         pull:
@@ -421,7 +495,7 @@ export class Beach {
   start(p: Person, id: ActivityId | undefined, partner?: Person) {
     const a = id && this.all[id]
 
-    if (!a || !this.fit(p) || !a.open(p)) return false
+    if (!a || !this.fit(p) || !a.open(p) || !a.ready(p)) return false
 
     const friend = partner ?? (a.needsPartner ? this.keenest(p, this.free(p, a)) : undefined)
 
@@ -434,11 +508,11 @@ export class Beach {
 
     const joining = this.city
       .living()
-      .filter((o) => !people.includes(o) && o.place === 'beach' && o.doing.activity === a.id)
+      .filter((o) => a.joinable && !people.includes(o) && o.place === a.place && o.doing.activity === a.id)
       .slice(0, MOST_TOGETHER - people.length)
 
     for (const o of people) {
-      this.simulation.start(o, 'play', a.doing, 'beach', a.minutes)
+      this.simulation.start(o, 'play', a.doing, a.place, a.minutes)
       if (!a.handsFree) this.simulation.wardrobe.foldUmbrella(o)
       o.doing.activity = a.id
       o.doing.fresh = !this.playedToday(o)

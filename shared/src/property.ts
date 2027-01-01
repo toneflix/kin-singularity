@@ -1,7 +1,7 @@
 import type { PlaceId } from './places.ts'
 
 /** Everything that can be owned and lent out for rent. New kinds get their own list of models. */
-export type PropertyKind = 'home'
+export type PropertyKind = 'home' | 'vehicle'
 
 /** What every model of every kind has. */
 export interface Model {
@@ -9,7 +9,7 @@ export interface Model {
   about: string
   /** What it sells for when new, in handsels. */
   price: number
-  /** The usual rent a week. */
+  /** The usual rent. A home is rented by the week, and a vehicle by the day. */
   rent: number
 }
 
@@ -51,7 +51,7 @@ export interface Property {
   owner: string
   /** Who has the use of it, whether they rent it or own it. */
   user: string | null
-  /** What the user pays each week, unless they own it. */
+  /** What the user pays each time rent is due, unless they own it. */
   rent: number
   /** What it's for sale for, or null. */
   asking: number | null
