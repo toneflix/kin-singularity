@@ -8,6 +8,7 @@ import {
   type City,
   awake,
   bankOf,
+  cashOf,
   clamp,
   hasMind,
   relate,
@@ -34,6 +35,11 @@ export type Act =
   | { do: 'campaign' }
   | { do: 'take_in'; child: string }
   | { do: 'not_now'; child: string }
+  | { do: 'report'; child: string }
+  | { do: 'walk_on'; child: string }
+  | { do: 'ask_help'; to: string }
+  | { do: 'beg' }
+  | { do: 'childrens_home' }
   | { do: 'carry_on' }
 
 export interface Option {
@@ -86,6 +92,17 @@ const FAMILY = [
   'guardian',
   'ward',
   'like a dad',
+  'parent',
+  'child',
+  'aunt or uncle',
+  'niece or nephew',
+  'grandmother',
+  'grandfather',
+  'grandparent',
+  'granddaughter',
+  'grandson',
+  'grandchild',
+  'sibling',
 ]
 
 /** Whether two people could fall for each other. Always the same for the same pair. */
@@ -207,7 +224,7 @@ export class Decisions {
   }
 
   private nearby(p: Person) {
-    return this.city.living().filter((o) => o !== p && o.place === p.place && awake(o))
+    return this.city.living().filter((o) => o !== p && o.place === p.place && awake(o) && this.city.ageOf(o) >= 3)
   }
 
   private owes(from: string, to: string) {
@@ -248,6 +265,33 @@ export class Decisions {
         t.kind * 3 + close(p, why.child) / 40 + (this.city.moneyOf(p.id) > 150 ? 0.5 : -0.8),
       )
       add({ do: 'not_now', child: why.child }, `Say you can’t look after ${child}`, 1.4 - t.kind)
+
+      return out
+    }
+
+    if (why.type === 'foundling') {
+      const child = this.w.people[why.child]
+
+      if (!child?.alive || !child.alone) return [{ act: { do: 'carry_on' }, label: 'Carry on', pull: 1 }]
+
+      const who = this.city.ageOf(child) < 3 ? 'the baby' : child.name
+      const wards = this.city.living().filter((o) => o.guardian === p.id).length
+
+      add(
+        { do: 'take_in', child: child.id },
+        `Take ${who} home and look after them from now on`,
+        t.kind * 2.6 + Math.min(0.8, this.city.moneyOf(p.id) / 800) + close(p, child.id) / 40 - wards * 1.2 - 1.3,
+      )
+      add(
+        { do: 'report', child: child.id },
+        `Take ${who} to the city children’s home`,
+        0.2 + t.honest * 0.6 + t.kind * 0.4,
+      )
+      add(
+        { do: 'walk_on', child: child.id },
+        'Keep walking and say nothing',
+        2.4 - t.kind * 1.7 - (why.asked ? 0.4 : 0),
+      )
 
       return out
     }
@@ -305,6 +349,20 @@ export class Decisions {
     const busy = p.doing.what === 'work' || p.doing.what === 'school' || p.doing.what === 'heal'
     const adult = this.city.isAdult(p)
     const hungry = p.needs.food < 25 && this.city.moneyOf(p.id) < PRICES.bakery
+
+    if (p.alone && !busy) {
+      const grownUp = people
+        .filter((o) => this.city.isAdult(o) && !p.alone!.asked.includes(o.id))
+        .sort((a, b) => close(p, b.id) - close(p, a.id))[0]
+
+      if (grownUp) add({ do: 'ask_help', to: grownUp.id }, `Tell ${grownUp.name} you’ve got nowhere to go`, 1.2)
+      if (hungry) add({ do: 'beg' }, 'Sit in the market and ask people for money', 1.6 - t.bold * 0.5)
+      add(
+        { do: 'childrens_home' },
+        'Go to the city children’s home and ask for a bed',
+        (this.city.ageOf(p) < 13 ? 0.6 : -0.8) - t.bold * 0.8 + (100 - p.health) / 60,
+      )
+    }
 
     const known = [...people].sort((a, b) => Math.abs(close(p, b.id)) - Math.abs(close(p, a.id))).slice(0, 2)
 
@@ -471,6 +529,16 @@ export class Decisions {
         return 'You’re coming home with me. That’s settled.'
       case 'not_now':
         return 'I wish I could. I just can’t.'
+      case 'report':
+        return 'Come on. Let’s get you somewhere warm.'
+      case 'ask_help':
+        return this.say([
+          'I haven’t got anywhere to go.',
+          'Could you help me? I’m on my own.',
+          'Is there anywhere I can sleep?',
+        ])
+      case 'beg':
+        return 'Spare anything? Even a little?'
       default:
         return ''
     }
@@ -798,13 +866,15 @@ export class Decisions {
         return true
       }
       case 'take_in':
-        if (this.city.isAdult(other!) || this.w.people[other!.guardian ?? '']?.alive) return false
+        if (!this.city.isAdult(p) || this.city.isAdult(other!) || this.w.people[other!.guardian ?? '']?.alive)
+          return false
         other!.guardian = p.id
         other!.home = p.home
         relate(p, act.child).label = 'ward'
         relate(other!, p.id).label = 'guardian'
         warm(p, act.child, 20)
         warm(other!, p.id, 25)
+        this.simulation.fending.found(other!)
         this.city.remember(p, `I took ${other!.name} in.`, 10, [act.child], 'I had room. That’s all it takes.')
         this.city.remember(
           other!,
@@ -839,9 +909,106 @@ export class Decisions {
         ])
 
         return true
+      case 'report':
+        if (!other!.alone) return false
+        this.simulation.toChildrensHome(other!, `${p.name} took me to the children’s home. I live there now.`)
+        warm(other!, p.id, 10)
+        this.city.remember(
+          p,
+          `I took ${other!.name} to the children’s home.`,
+          8,
+          [act.child],
+          'I did something. It’ll have to do.',
+        )
+        this.city.tell(
+          'change',
+          [p.id, act.child],
+          `${p.name} takes ${other!.name} to the children’s home`,
+          `${words ? `“${words}” ` : ''}The city will feed them and give them a bed.`,
+          5,
+        )
+
+        return true
+      case 'walk_on':
+        p.needs.calm = clamp(p.needs.calm - 12, 0, 100)
+        this.city.remember(
+          p,
+          this.city.ageOf(other!) < 3
+            ? 'I heard a baby crying, and I kept walking.'
+            : `I saw ${other!.name} sleeping rough, and I kept walking.`,
+          7,
+          [act.child],
+          'I know what I did. I tell myself someone else stopped.',
+        )
+        this.city.tell(
+          'trouble',
+          [p.id, act.child],
+          `${p.name} walks past ${other!.name}`,
+          choice.thought ? `“${choice.thought}”` : `${p.name} looked. Then they looked away.`,
+          3,
+        )
+
+        return true
+      case 'ask_help':
+        if (!p.alone || other!.place !== p.place || !awake(other!)) return false
+        this.city.remember(p, `I told ${other!.name} I’ve got nowhere to go.`, 6, [act.to])
+        this.city.tell(
+          'trouble',
+          [p.id, act.to],
+          `${p.name} asks ${other!.name} for help`,
+          words ? `“${words}”` : 'It took a while to say it.',
+          3,
+        )
+        this.simulation.fending.ask(p, other!, true)
+
+        return true
+      case 'beg':
+        return this.beg(p)
+      case 'childrens_home':
+        if (!p.alone) return false
+        this.simulation.toChildrensHome(p, 'I knocked at the children’s home and they let me in.')
+        this.city.tell(
+          'change',
+          [p.id],
+          `${p.name} knocks at the children’s home`,
+          'They had a bed. It’s warm, and there’s supper.',
+          5,
+        )
+
+        return true
       case 'carry_on':
         return true
     }
+  }
+
+  private beg(p: Person) {
+    this.simulation.start(p, 'idle', 'Asking for spare handsels in the market', 'square', 90)
+
+    const giver = this.nearby(p).find(
+      (o) => this.city.isAdult(o) && this.city.moneyOf(o.id) > 80 && this.city.random() < o.traits.kind * 0.7,
+    )
+
+    if (!giver) {
+      this.city.remember(
+        p,
+        'I asked for money all afternoon. People look through you.',
+        6,
+        [],
+        'People see what they want to see.',
+      )
+      this.city.tell('trouble', [p.id], `${p.name} begs in the market`, 'Nobody stopped.', 3)
+
+      return true
+    }
+
+    this.city.pay(giver.id, cashOf(p.id), PRICES.grocer * 2, `spare change for ${p.name}`)
+    warm(p, giver.id, 10)
+    warm(giver, p.id, 6)
+    this.city.remember(p, `${giver.name} gave me enough for two meals.`, 7, [giver.id], 'Some people notice.')
+    this.city.remember(giver, `I gave ${p.name} something to eat with. They’re only ${this.city.ageOf(p)}.`, 5, [p.id])
+    this.city.tell('trouble', [p.id, giver.id], `${giver.name} stops for ${p.name}`, 'It was enough for two meals.', 3)
+
+    return true
   }
 
   private steal(p: Person) {

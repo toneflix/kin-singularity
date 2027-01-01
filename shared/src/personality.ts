@@ -27,7 +27,7 @@ const TITLES: Record<Section, string> = { core: 'Core', traits: 'Traits', belief
 const LOCK = /\s*\(locked\)\s*$/i
 
 /** The part of PERSONALITY.MD a handler can edit. Core lines are always theirs alone. */
-export function toMarkdown(name: string, p: Personality): string {
+export function toMarkdown(name: string, p: { sections: Draft }): string {
   const parts = SECTIONS.map(
     (s) =>
       `## ${TITLES[s]}\n\n${p.sections[s].map((l) => `- ${l.text}${l.locked && s !== 'core' ? ' (locked)' : ''}`).join('\n')}`,
@@ -46,7 +46,7 @@ export function fromMarkdown(md: string): Draft | { error: string } {
   for (const raw of md.toWellFormed().split(/\r?\n/)) {
     const line = raw.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim()
 
-    if (!line || /^#\s/.test(line)) continue
+    if (!line || /^#(\s|$)/.test(line)) continue
 
     const heading = /^##+\s*(.+)$/.exec(line)
 

@@ -5,12 +5,15 @@ import {
   WHISPER_MAX,
   fromMarkdown,
 } from '@singularity/shared'
+import type { NewLife } from '@singularity/shared'
 import type { AiGateway, Importance } from './ai.ts'
+import { Arrivals } from './arrivals.ts'
 import type { Config } from './config.ts'
 import { Mind, readChoice, readReflection, reflectByNature, tidy } from './mind.ts'
 import { Decisions, MOMENT_GAP, type Choice } from './moments.ts'
 import { newLines } from './seed.ts'
 import { Simulation } from './sim.ts'
+import { Sorry } from './sorry.ts'
 import { realDay } from './views.ts'
 import { awake, bankOf, clamp, hasMind, type City, type Person, type Trigger } from './world.ts'
 
@@ -22,6 +25,7 @@ const IMPORTANCE: Record<Trigger['type'], Importance> = {
   asked_for_loan: 3,
   asked_out: 3,
   orphan: 3,
+  foundling: 3,
 }
 
 /** After a long stop we never rush through more than this in one go. */
@@ -32,6 +36,7 @@ export class Game {
   private readonly simulation: Simulation
   private readonly decisions: Decisions
   private readonly mind: Mind
+  readonly arrivals: Arrivals
   readonly cfg: Config
   readonly ai: AiGateway
   private thinking = new Map<string, Promise<void>>()
@@ -42,6 +47,7 @@ export class Game {
     this.simulation = new Simulation(city)
     this.decisions = new Decisions(city, this.simulation)
     this.mind = new Mind(city)
+    this.arrivals = new Arrivals(city, this.simulation, this.decisions, cfg.characterLimit)
     this.cfg = cfg
     this.ai = ai
   }
@@ -77,7 +83,7 @@ export class Game {
   }
 
   private consider(p: Person) {
-    if (!awake(p) || this.w.time < p.nextMoment) return
+    if (!awake(p) || this.w.time < p.nextMoment || this.city.ageOf(p) < 3) return
 
     const why = p.waiting.shift() ?? { type: 'free' as const }
 
@@ -162,6 +168,11 @@ export class Game {
     )
   }
 
+  /** When a baby with nobody will die, or null. */
+  untilLost(p: Person) {
+    return this.simulation.fending.until(p)
+  }
+
   private mine(id: string): Person {
     const p = Object.hasOwn(this.w.people, id) ? this.w.people[id] : undefined
 
@@ -174,6 +185,7 @@ export class Game {
   whisper(id: string, raw: string) {
     const p = this.mine(id)
 
+    if (this.city.ageOf(p) < 3) throw new Sorry(`${p.name} is too little to understand a whisper.`)
     if (raw.trim().length > WHISPER_MAX) throw new Sorry(`Keep it under ${WHISPER_MAX} characters.`)
 
     const text = tidy(raw, WHISPER_MAX)
@@ -223,6 +235,17 @@ export class Game {
     return `Done. ${p.name} thinks it’s an old refund from the bank.`
   }
 
+  create(life: NewLife) {
+    const p = this.arrivals.create(life)
+    const message = !p.alone
+      ? `${p.name} is in Saltmere now. The rest is up to them.`
+      : this.city.ageOf(p) < 3
+        ? `${p.name} is out there, waiting for someone to stop.`
+        : `${p.name} is on their own now. Watch over them.`
+
+    return { id: p.id, message }
+  }
+
   editPersonality(id: string, markdown: string) {
     const p = this.mine(id)
     const draft = fromMarkdown(markdown)
@@ -241,5 +264,4 @@ export class Game {
   }
 }
 
-/** A problem worth explaining to the person who asked. */
-export class Sorry extends Error {}
+export { Sorry }

@@ -9,8 +9,9 @@ import {
 } from '@singularity/shared'
 import type { AiGateway } from './ai.ts'
 import type { Config } from './config.ts'
+import type { Game } from './game.ts'
 import { JOBS } from './jobs.ts'
-import { bankOf, cashOf, hasMind, type City, type Person } from './world.ts'
+import { bankOf, cashOf, hasMind, trustOf, type City, type Person } from './world.ts'
 
 export const realDay = (now: number) => new Date(now).toISOString().slice(0, 10)
 
@@ -28,11 +29,13 @@ export class Views {
   private readonly city: City
   private readonly cfg: Config
   private readonly ai: AiGateway
+  private readonly game: Game
 
-  constructor(city: City, cfg: Config, ai: AiGateway) {
-    this.city = city
+  constructor(game: Game, cfg: Config) {
+    this.game = game
+    this.city = game.city
     this.cfg = cfg
-    this.ai = ai
+    this.ai = game.ai
   }
 
   private get w() {
@@ -59,7 +62,9 @@ export class Views {
           ? this.city.ageOf(p) >= 65
             ? 'retired'
             : 'looking for work'
-          : 'at school',
+          : this.city.ageOf(p) < 3
+            ? 'baby'
+            : 'at school',
       place: p.place,
       doing: p.doing.text,
       asleep: p.doing.what === 'sleep',
@@ -67,6 +72,9 @@ export class Views {
       yours: p.kind === 'character',
       low,
       bubble: p.bubble && this.w.time - p.bubble.at < 60 ? p.bubble : null,
+      look: p.look ?? null,
+      alone: p.alone ? { until: this.game.untilLost(p) } : null,
+      single: !Object.values(p.relationships).some((r) => r.label === 'partner' && this.w.people[r.id]?.alive),
     }
   }
 
@@ -110,6 +118,8 @@ export class Views {
         4,
       ),
       whispersLeft: p.whispers.day === realDay(this.ai.now()) ? WHISPERS_PER_DAY - p.whispers.used : WHISPERS_PER_DAY,
+      skills: p.skills ?? [],
+      trust: p.trust ? { amount: this.city.balance(trustOf(p.id)), found: p.trust.found } : null,
     }
   }
 
@@ -119,6 +129,7 @@ export class Views {
       speed: this.cfg.speed,
       treasury: this.city.balance('city'),
       handlerCash: this.city.balance('handler'),
+      room: this.game.arrivals.room(),
       supply: this.w.supply,
       ai: { provider: this.cfg.full.provider, model: this.cfg.full.model, ...this.ai.usage(this.w) },
     }

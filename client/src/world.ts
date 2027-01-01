@@ -10,6 +10,8 @@ export interface World {
   city: CityGlance | null
   events: StoryEvent[]
   person: PersonDetail | null
+  /** The character who has just been created. */
+  born: string | null
   /** No more old story to fetch. */
   beginning: boolean
 }
@@ -22,6 +24,7 @@ const EMPTY: World = {
   city: null,
   events: [],
   person: null,
+  born: null,
   beginning: false,
 }
 
@@ -114,6 +117,10 @@ export function useWorld(server: string, code: string, attempt: number) {
 
               return { ...w, events: [...fresh, ...w.events], beginning: !fresh.length }
             })
+          case 'born':
+            setWorld((w) => ({ ...w, born: m.id }))
+
+            return setNote({ text: m.message, bad: false, id: Date.now() })
           case 'done':
           case 'sorry':
             return setNote({ text: m.message, bad: m.t === 'sorry', id: Date.now() })
