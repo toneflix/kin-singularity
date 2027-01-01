@@ -1,15 +1,18 @@
 import {
-  GUARDIANS,
   PLAIN_LOOK,
   PLAIN_OUTFIT,
   STAGES,
+  agesFit,
   buildsFor,
+  couldPair,
   sketch,
   stageOf,
   toMarkdown,
   type CityGlance,
   type FromClient,
+  type GuardianKind,
   type NewLife,
+  type PeoplePage as Listing,
   type PersonGlance,
 } from '@singularity/shared'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
@@ -26,7 +29,10 @@ import { FIRST_NAMES, SURNAMES, WORDS, capital, pick } from './words.ts'
 export interface StepProps {
   life: NewLife
   set: (some: Partial<NewLife>) => void
-  people: PersonGlance[]
+  /** Everyone the handler has come across, by id. */
+  known: ReadonlyMap<string, PersonGlance>
+  listing: Listing | null
+  send: (m: FromClient) => void
   city: CityGlance
 }
 
@@ -56,28 +62,23 @@ function blank(): NewLife {
 /** Whether another handler has to agree before someone can be tied to them. */
 export const asksFirst = (p: PersonGlance | undefined) => p?.kind === 'character' && !p.yours && !p.free
 
-/** Whether two ages could be a couple: both adults, and neither too young for the other. */
-const couldPair = (a: number, b: number) => a >= 18 && b >= 18 && Math.min(a, b) >= Math.max(a, b) / 2 + 7
+const canPartner = (life: NewLife, p: PersonGlance) => p.single && couldPair(life.age, p.age)
 
-export const canPartner = (life: NewLife, p: PersonGlance) => p.single && couldPair(life.age, p.age)
-
-export const canRaise = (life: NewLife, p: PersonGlance, as: keyof typeof GUARDIANS) =>
-  p.age >= 18 && p.age - life.age >= GUARDIANS[as].gap
+export const canRaise = (life: NewLife, p: PersonGlance, as: GuardianKind) => agesFit(as, p.age, life.age)
 
 /** Drops whatever no longer fits after a new age. */
-function fit(life: NewLife, before: NewLife, people: PersonGlance[]): NewLife {
+function fit(life: NewLife, before: NewLife, known: StepProps['known']): NewLife {
   if (life.age === before.age) return life
 
   const { age } = life
   const adult = age >= 18
-  const find = (id: string) => people.find((p) => p.id === id)
-  const carer = life.guardian && find(life.guardian.id)
+  const carer = life.guardian && known.get(life.guardian.id)
 
   return {
     ...life,
     guardian: carer && !adult && canRaise(life, carer, life.guardian!.as) ? life.guardian : null,
     ties: life.ties.filter((t) => {
-      const p = find(t.id)
+      const p = known.get(t.id)
 
       return p && (t.as !== 'partner' || canPartner(life, p)) && (t.as !== 'friend' || age >= 3)
     }),
@@ -119,14 +120,16 @@ export const AskFirst = ({ children }: { children: ReactNode }) => (
 
 /** Six steps from nobody to somebody. */
 export function Creator({
-  people,
+  known,
+  listing,
   city,
   send,
   problem,
   start,
   onClose,
 }: {
-  people: PersonGlance[]
+  known: StepProps['known']
+  listing: Listing | null
   city: CityGlance
   send: (m: FromClient) => void
   /** Changes whenever the world says no to something. */
@@ -139,7 +142,6 @@ export function Creator({
   const [step, setStep] = useState(0)
   const [sent, setSent] = useState(false)
   const scroll = useRef<HTMLDivElement>(null)
-  const living = people.filter((p) => p.alive).sort((a, b) => Number(asksFirst(a)) - Number(asksFirst(b)))
   const full = !city.room
     ? 'Saltmere is full for now. There’ll be room again when someone’s life ends.'
     : !city.slots
@@ -148,7 +150,7 @@ export function Creator({
   const words = WORDS[life.pronoun]
   const { title, next, Body } = STEPS[step]!
   const last = step === STEPS.length - 1
-  const waits = asksFirst(living.find((p) => p.id === life.guardian?.id))
+  const waits = asksFirst(known.get(life.guardian?.id ?? ''))
   const named = life.name.trim() && life.surname.trim()
 
   useEffect(() => setSent(false), [problem])
@@ -156,7 +158,7 @@ export function Creator({
     scroll.current?.scrollTo(0, 0)
   }, [step])
 
-  const set = (some: Partial<NewLife>) => setLife((old) => fit({ ...old, ...some }, old, living))
+  const set = (some: Partial<NewLife>) => setLife((old) => fit({ ...old, ...some }, old, known))
 
   const go = () => {
     if (!last) return setStep(step + 1)
@@ -185,7 +187,7 @@ export function Creator({
       </header>
       <div className="steps" ref={scroll}>
         {!full ? (
-          <Body key={step} life={life} set={set} people={living} city={city} />
+          <Body key={step} life={life} set={set} known={known} listing={listing} send={send} city={city} />
         ) : (
           <p className="panel">{full}</p>
         )}

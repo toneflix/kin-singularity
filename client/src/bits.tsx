@@ -1,11 +1,24 @@
 import { HOUR, clockText, dayOf, weekday, type NeedName, type PersonGlance, type StoryEvent } from '@singularity/shared'
-import { createContext, useContext, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, type ReactNode } from 'react'
 import { Icon, type IconName } from './icons.tsx'
 import { Portrait } from './Portrait.tsx'
 import { Told } from './Told.tsx'
 
+/** Asks who someone is when they haven’t been seen yet. */
+export const Wonder = createContext<(id: string) => void>(() => {})
+
 /** What everyone looks like right now, by id. */
-export const Looks = createContext(new Map<string, Pick<PersonGlance, 'look' | 'age' | 'wearing'>>())
+export const Looks = createContext<ReadonlyMap<string, Pick<PersonGlance, 'look' | 'age' | 'wearing'>>>(new Map())
+
+/** Finds out who someone is, if nobody knows yet. */
+export function useWonder(id: string | undefined) {
+  const missing = !useContext(Looks).has(id ?? '')
+  const wonder = useContext(Wonder)
+
+  useEffect(() => {
+    if (id && missing) wonder(id)
+  }, [id, missing, wonder])
+}
 
 /** Someone's portrait, or their initial. */
 export function Face({
@@ -20,6 +33,8 @@ export function Face({
   className?: string
 }) {
   const made = useContext(Looks).get(id)
+
+  useWonder(id)
 
   if (made)
     return (
@@ -161,6 +176,8 @@ export function EventRow({
   onOpen: (id: string) => void
 }) {
   const who = event.who[0]
+
+  useWonder(who)
 
   return (
     <li className={`event w${event.weight}`}>

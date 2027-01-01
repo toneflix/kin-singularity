@@ -1,10 +1,11 @@
-import { PLACES, stageOf, type PersonGlance, type PlaceId, type Weather } from '@singularity/shared'
+import { PLACES, stageOf, type CrowdView, type Gaze, type PersonGlance, type PlaceId, type Weather } from '@singularity/shared'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Face } from './bits.tsx'
+import { Face, number } from './bits.tsx'
 import { City } from './city/City.ts'
 import { Hands } from './city/Hands.ts'
 import { pinOf, standingAt } from './city/standing.ts'
 import { StreetLife } from './city/StreetLife.ts'
+import { capital } from './create/words.ts'
 import { useFollow, type Found } from './follow.ts'
 import { Icon } from './icons.tsx'
 import { still } from './motion.ts'
@@ -23,6 +24,13 @@ const OUTSIDE = 62
 /** How much one press of a button turns the city, in radians. */
 const TURN = Math.PI / 4
 
+/** How long to wait between saying where the view is, in milliseconds, and how far it has to have moved. */
+const LOOKING = 800
+const MOVED = 0.12
+
+/** Nobody's character, so they're only named while they can be seen. */
+const isUnwatched = (p: PersonGlance) => p.kind === 'npc' || p.free
+
 const isOut = (p: PersonGlance) => !p.asleep && stageOf(p.age).id !== 'baby' && !!standingAt(p.place, 0)
 
 const Bubble = ({ text, left = 0, up }: { text: string; left?: number; up?: number }) => (
@@ -32,7 +40,7 @@ const Bubble = ({ text, left = 0, up }: { text: string; left?: number; up?: numb
 )
 
 export function CityMap({
-  people,
+  crowd,
   time,
   weather,
   bubbles,
@@ -41,8 +49,10 @@ export function CityMap({
   found,
   beside,
   onOpen,
+  onLook,
+  onCrowd,
 }: {
-  people: PersonGlance[]
+  crowd: CrowdView
   time: number
   weather: Weather
   bubbles: boolean
@@ -52,7 +62,12 @@ export function CityMap({
   /** Whether a page is open next to the map. */
   beside: boolean
   onOpen: (id: string) => void
+  /** Says where the view is, so the right people are sent. */
+  onLook: (at: Partial<Gaze>) => void
+  /** Opens the list of everyone at a place. */
+  onCrowd: (place: PlaceId) => void
 }) {
+  const { people, arriving, rest } = crowd
   const box = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const city = useRef<City | null>(null)
@@ -64,6 +79,8 @@ export function CityMap({
   const [state, setState] = useState<'building' | 'ready' | 'missing'>('building')
   const [near, setNear] = useState(false)
   const now = useRef({ time, weather })
+  const unwatched = useRef(new Set<string>())
+  const told = useRef({ x: 0, z: 0, far: 0, at: 0 })
 
   now.current = { time, weather }
 
@@ -100,11 +117,24 @@ export function CityMap({
     const { far } = of.eye.now
     const pin = Math.min(1.1, Math.max(0.7, 95 / far))
 
-    for (const [id, el] of labels.current) put(el, of.headOf(id))
+    for (const [id, el] of labels.current) {
+      const head = of.headOf(id)
+
+      put(el, head && (!unwatched.current.has(id) || of.sees(head)) ? head : null)
+    }
     for (const [place, el] of pins.current) put(el, of.above(place), () => pin)
 
     setNear((was) => far < (was ? NAMED * 1.08 : NAMED))
-  }, [])
+
+    const { x, z } = of.eye.now
+    const was = told.current
+    const at = performance.now()
+
+    if (at - was.at < LOOKING || Math.hypot(x - was.x, z - was.z) + Math.abs(far - was.far) < far * MOVED) return
+
+    told.current = { x, z, far, at }
+    onLook({ x, z, far })
+  }, [onLook])
 
   useEffect(() => {
     let made: City
@@ -132,23 +162,41 @@ export function CityMap({
     }
   }, [life, first, label, letGo])
 
-  useEffect(() => life.update(people, still() || document.hidden), [life, people])
+  useEffect(() => life.update(people, still() || document.hidden, arriving), [life, people])
   useEffect(() => city.current?.populate(people, travelling), [people, travelling])
   useEffect(() => {
     if (city.current) city.current.eye.covered = beside ? PAGE : 0
   }, [beside])
 
-  const { groups, apart } = useMemo(() => {
+  const { groups, apart, more } = useMemo(() => {
     const groups = new Map<PlaceId, PersonGlance[]>()
     const apart: PersonGlance[] = []
+    const more = { ...rest }
 
     for (const p of people) {
-      if (travelling.has(p.id) ? stageOf(p.age).id !== 'baby' : p.alive && near && isOut(p)) apart.push(p)
-      else if (p.alive && !travelling.has(p.id)) groups.set(p.place, [...(groups.get(p.place) ?? []), p])
+      const unnamed = isUnwatched(p) && p.id !== marked
+
+      if (travelling.has(p.id) ? stageOf(p.age).id !== 'baby' : p.alive && (near || unnamed) && isOut(p)) apart.push(p)
+      else if (!p.alive || travelling.has(p.id)) continue
+      else if (unnamed) more[p.place] = (more[p.place] ?? 0) + 1
+      else groups.set(p.place, [...(groups.get(p.place) ?? []), p])
     }
 
-    return { groups, apart }
-  }, [people, travelling, near])
+    for (const place of Object.keys(more) as PlaceId[]) if (!groups.has(place)) groups.set(place, [])
+
+    return { groups, apart, more }
+  }, [people, rest, travelling, near, marked])
+
+  unwatched.current = useMemo(
+    () => new Set(apart.filter((p) => isUnwatched(p) && p.id !== marked).map((p) => p.id)),
+    [apart, marked],
+  )
+
+  /** The places where someone is named. */
+  const shown = useMemo(
+    () => new Set([...groups].flatMap(([place, here]) => (here.length ? place : [])).concat(apart.flatMap((p) => (travelling.has(p.id) ? [] : p.place)))),
+    [groups, apart, travelling],
+  )
 
   /** Whoever spoke last at each place. */
   const speaking = useMemo(() => {
@@ -156,7 +204,13 @@ export function CityMap({
 
     if (bubbles)
       for (const p of people)
-        if (p.bubble && !travelling.has(p.id) && p.bubble.at > (last.get(p.place)?.bubble?.at ?? -Infinity)) last.set(p.place, p)
+        if (
+          p.bubble &&
+          !travelling.has(p.id) &&
+          (!isUnwatched(p) || isOut(p)) &&
+          p.bubble.at > (last.get(p.place)?.bubble?.at ?? -Infinity)
+        )
+          last.set(p.place, p)
 
     return new Set([...last.values()].map((p) => p.id))
   }, [people, travelling, bubbles])
@@ -168,6 +222,13 @@ export function CityMap({
     all.set(key, el)
 
     return () => void all.delete(key)
+  }
+  /** Counts go over the names of people standing around them, and under them from further away. */
+  const layer = (here: PersonGlance[]) => {
+    if (!here.length) return near ? 4 : 1
+    if (here.some((p) => p.id === marked)) return 4
+
+    return here.some((p) => speaking.has(p.id)) ? 3 : 2
   }
   const press = (act: (eye: City['eye']) => void) => () => {
     letGo()
@@ -182,8 +243,9 @@ export function CityMap({
       )}
       {state === 'ready' &&
         [...groups].map(([place, here]) => {
-          const columns = Math.min(here.length, here.length > 4 ? 3 : 2)
+          const columns = Math.max(1, Math.min(here.length, here.length > 4 ? 3 : 2))
           const rows = Math.ceil(here.length / columns)
+          const left = more[place] ?? 0
           const speaker = here.findIndex((p) => speaking.has(p.id))
 
           return (
@@ -191,7 +253,7 @@ export function CityMap({
               key={place}
               ref={keep(pins.current, place)}
               className="spot"
-              style={{ zIndex: here.some((p) => p.id === marked) ? 4 : speaker < 0 ? 2 : 3 }}
+              style={{ zIndex: layer(here) }}
             >
               <div className="crowd" style={{ gridTemplateColumns: `repeat(${columns}, auto)` }}>
                 {here.map((p) => (
@@ -209,6 +271,11 @@ export function CityMap({
                   </button>
                 ))}
               </div>
+              {left > 0 && (
+                <button type="button" className={`more ${here.length ? 'under' : ''}`} onClick={() => onCrowd(place)}>
+                  {near && shown.has(place) ? `and ${number(left)} more` : `${capital(PLACES[place].name)}, ${number(left)}`}
+                </button>
+              )}
               {speaker >= 0 && (
                 <Bubble
                   key={here[speaker]!.bubble!.at}

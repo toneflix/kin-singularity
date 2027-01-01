@@ -9,6 +9,7 @@ import {
   type FromClient,
   type NewLife,
   type PersonDetail,
+  type PlaceId,
   type StoryEvent,
 } from '@singularity/shared'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -23,7 +24,7 @@ import { Gate, Waiting } from './Gate.tsx'
 import { HomesPage } from './Homes.tsx'
 import { FellowPageOf, FellowsPage, RequestsButton } from './Fellows.tsx'
 import { Icon } from './icons.tsx'
-import { PeoplePage } from './People.tsx'
+import { PeoplePage, PlacePage } from './People.tsx'
 import { PersonBody, type Tab } from './PersonSheet.tsx'
 import { SignInMethods } from './SignInMethods.tsx'
 import { skyIcon } from './Sky.tsx'
@@ -39,6 +40,7 @@ import { useWorld, type World } from './world.ts'
 type Page =
   | 'story'
   | 'people'
+  | 'place'
   | 'city'
   | 'homes'
   | 'vehicles'
@@ -72,7 +74,7 @@ export function App() {
 
 /** The game itself, for one handler in one world. */
 function Play({ settings, change }: { settings: Settings; change: (s: Partial<Settings>) => void }) {
-  const { world, note, send, open } = useWorld(settings.server, settings.token)
+  const { world, note, send, open, look, wonder } = useWorld(settings.server, settings.token)
   const [page, setPage] = useState<Page>(null)
   const [person, setPerson] = useState<string | null>(null)
   const [tab, setTab] = useState<Tab>('life')
@@ -81,7 +83,7 @@ function Play({ settings, change }: { settings: Settings; change: (s: Partial<Se
   const [star, setStar] = useState<PersonDetail | null>(null)
   const [away, setAway] = useState<StoryEvent[]>([])
 
-  const mine = world.people.filter((p) => p.yours)
+  const mine = world.crowd.people.filter((p) => p.yours)
   const starred = mine.find((p) => p.id === settings.star) ?? mine.find((p) => p.alive) ?? mine[0]
   const starId = starred?.id ?? ''
   const wanted = person ?? (starId || null)
@@ -140,7 +142,7 @@ function Play({ settings, change }: { settings: Settings; change: (s: Partial<Se
     if (world.state !== 'live' || welcomed.current) return
 
     welcomed.current = true
-    if (!world.people.some((p) => p.yours && p.alive)) setPage((now) => (now === 'settings' ? now : 'welcome'))
+    if (!world.crowd.people.some((p) => p.yours && p.alive)) setPage((now) => (now === 'settings' ? now : 'welcome'))
   }, [world.state])
 
   useEffect(() => {
@@ -164,6 +166,7 @@ function Play({ settings, change }: { settings: Settings; change: (s: Partial<Se
   }, [world.born])
 
   const [fellow, setFellow] = useState('')
+  const [place, setPlace] = useState<PlaceId>('square')
   const [draft, setDraft] = useState<NewLife | null>(null)
 
   // Shows a handler their question once it's been asked.
@@ -178,9 +181,7 @@ function Play({ settings, change }: { settings: Settings; change: (s: Partial<Se
     if (page !== 'create') setDraft(null)
   }, [page])
 
-  const looks = useMemo(() => new Map(world.people.map((p) => [p.id, p])), [world.people])
-
-  const names = useMemo(() => new Map(world.people.map((p) => [p.id, p.name])), [world.people])
+  const names = useMemo(() => new Map([...world.known].map(([id, p]) => [id, p.name])), [world.known])
 
   if (world.state === 'door') return <Gate problem={world.problem} settings={settings} change={change} />
   if (!world.city) return <Waiting lost={world.state === 'lost'} onLeave={() => change({ server: '', token: '' })} />
@@ -195,6 +196,7 @@ function Play({ settings, change }: { settings: Settings; change: (s: Partial<Se
 
   const find = (id: string) => {
     if (!matchMedia(WIDE).matches) setPerson(null)
+    look({ find: id })
     setFound({ id })
   }
 
@@ -225,15 +227,16 @@ function Play({ settings, change }: { settings: Settings; change: (s: Partial<Se
   const waiting = world.city!.asks.filter((a) => a.incoming).length
   const ask = () => (setPerson(null), setPage('asks'))
   const fellows = () => (setPerson(null), setPage('fellows'))
+  const showPlace = (at: PlaceId) => (setPerson(null), setPlace(at), setPage('place'))
   const showFellow = (name: string) => (setPerson(null), setFellow(name), setPage('fellow'))
   const shut = () => (setPage(null), setPerson(null))
   const opened = person && world.person?.id === person ? world.person : null
 
   return (
-    <Shown looks={looks} content={world.content}>
+    <Shown looks={world.known} content={world.content} wonder={wonder}>
       <main className={person || page ? 'with-sheet' : ''}>
         <CityMap
-          people={world.people}
+          crowd={world.crowd}
           time={now}
           weather={world.city!.weather}
           bubbles={settings.bubbles}
@@ -242,6 +245,8 @@ function Play({ settings, change }: { settings: Settings; change: (s: Partial<Se
           found={found}
           beside={!!person && matchMedia(WIDE).matches}
           onOpen={show}
+          onLook={look}
+          onCrowd={showPlace}
         />
         {settings.overlay && (
           <>
@@ -307,10 +312,10 @@ function Play({ settings, change }: { settings: Settings; change: (s: Partial<Se
         {person && (
           <Sheet
             key={person}
-            title={names.get(person) ?? ''}
+            title={opened?.name ?? names.get(person) ?? ''}
             onClose={shut}
             extra={
-              looks.get(person)?.alive && (
+              opened?.alive && (
                 <Button icon="pin" onClick={() => find(person)}>
                   Show on map
                 </Button>
@@ -365,7 +370,6 @@ function Play({ settings, change }: { settings: Settings; change: (s: Partial<Se
         )}
         {page === 'people' && (
           <PeoplePage
-            people={world.people}
             listing={world.listing}
             latest={world.events.at(-1)?.id ?? 0}
             asks={world.city!.asks.length}
@@ -376,6 +380,17 @@ function Play({ settings, change }: { settings: Settings; change: (s: Partial<Se
             onAsks={ask}
             requests={world.requests}
             onFellows={fellows}
+          />
+        )}
+        {page === 'place' && (
+          <PlacePage
+            key={place}
+            place={place}
+            listing={world.listing}
+            latest={world.events.at(-1)?.id ?? 0}
+            send={send}
+            onOpen={show}
+            onClose={shut}
           />
         )}
         {page === 'fellows' && (
@@ -395,7 +410,7 @@ function Play({ settings, change }: { settings: Settings; change: (s: Partial<Se
             name={fellow}
             life={world.fellow}
             changes={world.tiesChanged}
-            people={world.people}
+            known={world.known}
             latest={world.events}
             now={now}
             names={names}
@@ -408,7 +423,9 @@ function Play({ settings, change }: { settings: Settings; change: (s: Partial<Se
         {page === 'welcome' && (
           <Welcome
             handler={world.handler}
-            people={world.people}
+            listing={world.listing}
+            latest={world.events.at(-1)?.id ?? 0}
+            send={send}
             city={world.city!}
             onOpen={show}
             onCreate={() => setPage('create')}
@@ -417,7 +434,8 @@ function Play({ settings, change }: { settings: Settings; change: (s: Partial<Se
         )}
         {page === 'create' && (
           <Creator
-            people={world.people}
+            known={world.known}
+            listing={world.listing}
             city={world.city!}
             send={send}
             problem={note?.bad ? note.id : null}
@@ -628,7 +646,7 @@ function City({
         <div className="card">
           <Icon name="ppl" />
           <span>Living here</span>
-          <strong>{world.people.filter((p) => p.alive).length}</strong>
+          <strong>{number(c.living)}</strong>
         </div>
         <div className="card">
           <Icon name="bank" />

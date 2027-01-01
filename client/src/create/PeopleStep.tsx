@@ -1,14 +1,15 @@
-import { TIES, TIES_MAX, type PersonGlance, type TieKind } from '@singularity/shared'
+import { TIES, TIES_MAX, type TieKind } from '@singularity/shared'
 import { useState } from 'react'
 import { Button, Face } from '../bits.tsx'
+import { Pager, SearchBox, useFinder } from '../finder.tsx'
 import { Icon } from '../icons.tsx'
-import { AskFirst, asksFirst, canPartner, type StepProps } from './Creator.tsx'
+import { AskFirst, asksFirst, type StepProps } from './Creator.tsx'
 import { Options, Panel } from './Options.tsx'
 
-export function PeopleStep({ life, set, people }: StepProps) {
+export function PeopleStep({ life, set, known, listing, send }: StepProps) {
   const [as, setAs] = useState<TieKind>(life.age < 3 ? 'sibling' : 'friend')
   const taken = new Set([...life.ties.map((t) => t.id), life.guardian?.id])
-  const name = (id: string) => people.find((p) => p.id === id)?.name ?? ''
+  const name = (id: string) => known.get(id)?.name ?? ''
   const hasPartner = life.ties.some((t) => t.as === 'partner')
 
   const kinds = (Object.entries(TIES) as [TieKind, string][]).filter(
@@ -16,13 +17,9 @@ export function PeopleStep({ life, set, people }: StepProps) {
   )
 
   const kind = kinds.some(([k]) => k === as) ? as : kinds[0]![0]
-  const fits = (p: PersonGlance) =>
-    !taken.has(p.id) &&
-    (kind !== 'partner' || canPartner(life, p)) &&
-    (kind === 'partner' || p.age >= 3 || kind === 'sibling')
-
-  const free = people.filter(fits)
-  const asking = people.filter((p) => asksFirst(p) && life.ties.some((t) => t.id === p.id))
+  const finder = useFinder({ listing, latest: 0, send, group: 'everyone', fits: { as: kind, age: life.age } })
+  const free = (finder.shown?.people ?? []).flatMap(({ person }) => (taken.has(person.id) ? [] : person))
+  const asking = life.ties.flatMap((t) => known.get(t.id) ?? []).filter(asksFirst)
 
   return (
     <>
@@ -67,6 +64,9 @@ export function PeopleStep({ life, set, people }: StepProps) {
       {life.ties.length < TIES_MAX && (
         <Panel title="Add someone">
           <Options label="They’re a" value={kind} options={kinds} onPick={setAs} />
+          <div ref={finder.top}>
+            <SearchBox finder={finder} />
+          </div>
           {free.length ? (
             <div className="faces" role="group" aria-label="Pick someone">
               {free.map((p) => (
@@ -80,8 +80,9 @@ export function PeopleStep({ life, set, people }: StepProps) {
               ))}
             </div>
           ) : (
-            <p className="dim">Nobody in Saltmere fits that right now.</p>
+            <p className="dim">{finder.shown ? 'Nobody in Saltmere fits that right now.' : 'One moment…'}</p>
           )}
+          <Pager finder={finder} />
         </Panel>
       )}
       {life.ties.length > 0 && (

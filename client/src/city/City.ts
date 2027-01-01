@@ -38,6 +38,11 @@ const FAST = 15
 const SHARPEST = 2
 const SOFTEST = 0.8
 
+/** How far below a name someone's chest is, how finely to look for walls in the way, and higher than any roof, in metres. */
+const CHEST = 1.5
+const SIGHT_STEP = 0.8
+const TALLEST = 64
+
 /** What the city looks like at the moment. */
 export interface Moment {
   time: number
@@ -130,6 +135,26 @@ export class City {
   }
 
   headOf = (id: string) => this.troupe?.headOf(id) ?? null
+
+  /** Whether nothing tall stands between the camera and someone with their head here. */
+  sees(head: Vector3) {
+    const { ground } = this
+
+    if (!ground) return true
+
+    const chest = head.clone().setY(head.y - CHEST)
+    const from = this.eye.camera.position
+    const steps = Math.ceil(chest.distanceTo(from) / SIGHT_STEP)
+    const at = new Vector3()
+
+    for (let i = 1; i < steps; i++) {
+      at.lerpVectors(chest, from, i / steps)
+      if (at.y > TALLEST) return true
+      if (tallAt(ground, at.x, at.z) > at.y) return false
+    }
+
+    return true
+  }
 
   /** Where a place's name goes, over its roof. */
   above(place: PlaceId) {

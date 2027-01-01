@@ -3,10 +3,13 @@ import {
   PEOPLE_PER_PAGE,
   PEOPLE_SEARCH_MAX,
   PLACES,
+  agesFit,
+  couldPair,
   lifeStage,
   type PeopleGroup,
   type PeoplePage,
   type PeopleQuery,
+  type PlaceId,
 } from '@singularity/shared'
 import type { Accounts } from './accounts.ts'
 import type { Game } from './game.ts'
@@ -37,11 +40,15 @@ export class Directory {
   }
 
   async find(handler: string, asked: Partial<PeopleQuery>): Promise<PeoplePage> {
-    const group = PEOPLE_GROUPS.find((g) => g === asked.group) ?? 'watched'
+    const group = asked.group === 'everyone' ? asked.group : (PEOPLE_GROUPS.find((g) => g === asked.group) ?? 'watched')
     const search = typeof asked.search === 'string' ? asked.search.slice(0, PEOPLE_SEARCH_MAX) : ''
 
-    const groups = Object.groupBy(await this.matching(wordsIn(search)), groupOf)
-    const found = this.inOrder(groups[group] ?? [], handler)
+    const at = typeof asked.at === 'string' && Object.hasOwn(PLACES, asked.at) ? asked.at : null
+    const fits = this.readFits(asked.fits)
+
+    const matching = await this.matching(this.everyone(at, fits), wordsIn(search))
+    const groups = Object.groupBy(matching, groupOf)
+    const found = this.inOrder(group === 'everyone' ? matching : (groups[group] ?? []), handler)
 
     const pages = Math.max(1, Math.ceil(found.length / PEOPLE_PER_PAGE))
     const page = Math.min(pages - 1, Math.max(0, Math.trunc(Number(asked.page)) || 0))
@@ -52,20 +59,41 @@ export class Directory {
       group,
       search,
       page,
+      at,
+      fits,
       pages,
       counts: {
         watched: groups.watched?.length ?? 0,
         npcs: groups.npcs?.length ?? 0,
         unassigned: groups.unassigned?.length ?? 0,
       },
-      people: shown.map((p) => ({ id: p.id, handler: names.get(p.handler ?? '') ?? null })),
+      people: shown.map((p) => ({ person: this.views.glance(p, handler), handler: names.get(p.handler ?? '') ?? null })),
     }
   }
 
-  /** Everyone with a word starting with each of the words typed. */
-  private async matching(typed: string[]) {
-    const everyone = Object.values(this.game.w.people)
+  private readFits(asked: PeopleQuery['fits'] | undefined) {
+    const ok = asked && typeof asked.as === 'string' && typeof asked.age === 'number' && Number.isFinite(asked.age)
 
+    return ok ? { as: asked.as, age: asked.age } : null
+  }
+
+  /** Everyone, or only the living who are somewhere or who could be something to someone. */
+  private everyone(at: PlaceId | null, fits: ReturnType<Directory['readFits']>) {
+    const all = Object.values(this.game.w.people)
+
+    if (!at && !fits) return all
+
+    return all.filter((p) => p.alive && (!at || p.place === at) && (!fits || this.couldBe(p, fits)))
+  }
+
+  private couldBe(p: Person, { as, age }: NonNullable<PeopleQuery['fits']>) {
+    const theirs = this.game.city.ageOf(p)
+
+    return as === 'partner' ? couldPair(theirs, age) && this.views.isSingle(p) : agesFit(as, theirs, age)
+  }
+
+  /** Those with a word starting with each of the words typed. */
+  private async matching(everyone: Person[], typed: string[]) {
     if (!typed.length) return everyone
 
     const names = await this.handlersOf(everyone)

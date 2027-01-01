@@ -156,6 +156,6 @@ describe('a city worth watching', () => {
 
     expect(views.detail(g.w.people.ada!, ME).secrets[0]).toMatchObject({ knownBy: [], out: false })
     expect(views.detail(g.w.people.bram!, ME).secrets).toEqual([])
-    expect(JSON.stringify(views.seenBy(ME, views.snapshot()).people)).not.toContain('letters')
+    expect(JSON.stringify(views.seenBy(ME, views.snapshot()).crowd.people)).not.toContain('letters')
   })
 })
