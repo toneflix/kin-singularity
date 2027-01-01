@@ -5,6 +5,7 @@ import { WebSocketServer, type RawData, type WebSocket } from 'ws'
 import type { Accounts } from './accounts.ts'
 import type { Handler } from './accountstore.ts'
 import type { Config } from './config.ts'
+import { Directory } from './directory.ts'
 import { Sorry, type Game } from './game.ts'
 import type { Store } from './store.ts'
 import { Views } from './views.ts'
@@ -53,6 +54,7 @@ interface Running {
   store: Store
   accounts: Accounts
   views: Views
+  directory: Directory
 }
 
 /** Answers /health, and connects people to the world once it's running. */
@@ -75,7 +77,9 @@ export class GameServer {
   }
 
   start(game: Game, store: Store, accounts: Accounts) {
-    this.running = { game, store, accounts, views: new Views(game, this.cfg) }
+    const views = new Views(game, this.cfg)
+
+    this.running = { game, store, accounts, views, directory: new Directory(game, views, accounts) }
   }
 
   close() {
@@ -256,6 +260,8 @@ export class GameServer {
         v.open = Object.hasOwn(game.w.people, text(m.id)) ? text(m.id) : null
 
         return this.sendOpen(v)
+      case 'people':
+        return this.send(v, { t: 'people', page: await this.running!.directory.find(handler, m) })
       case 'homes':
         return this.send(v, { t: 'homes', homes: this.running!.views.homes() })
       case 'vehicles':

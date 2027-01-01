@@ -101,6 +101,17 @@ export class Views {
     }
   }
 
+  /** Their job, or what they do instead. */
+  occupation(p: Person) {
+    if (p.job) return JOBS[p.job].title
+
+    const age = this.city.ageOf(p)
+
+    if (this.city.isAdult(p)) return age >= 65 ? 'retired' : 'looking for work'
+
+    return age < 3 ? 'baby' : 'at school'
+  }
+
   private person(p: Person): Omit<PersonGlance, 'yours'> {
     const low =
       (Object.entries(p.needs) as [NeedName, number][]).filter(([, v]) => v < 25).sort((a, b) => a[1] - b[1])[0]?.[0] ??
@@ -111,15 +122,7 @@ export class Views {
       name: p.name,
       kind: p.kind,
       age: this.city.ageOf(p),
-      job: p.job
-        ? JOBS[p.job].title
-        : this.city.isAdult(p)
-          ? this.city.ageOf(p) >= 65
-            ? 'retired'
-            : 'looking for work'
-          : this.city.ageOf(p) < 3
-            ? 'baby'
-            : 'at school',
+      job: this.occupation(p),
       place: p.place,
       doing: p.doing.text,
       asleep: p.doing.what === 'sleep',

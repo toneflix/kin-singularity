@@ -7,6 +7,7 @@ import {
   type HomeView,
   type Methods,
   type NewLife,
+  type PeoplePage,
   type PersonDetail,
   type PersonGlance,
   type StoryEvent,
@@ -25,6 +26,8 @@ export interface World {
   city: CityGlance | null
   events: StoryEvent[]
   person: PersonDetail | null
+  /** The page of the People list this handler last asked for. */
+  listing: PeoplePage | null
   homes: HomeView[] | null
   vehicles: VehicleView[] | null
   /** The character who has just been created. */
@@ -48,6 +51,7 @@ const EMPTY: World = {
   city: null,
   events: [],
   person: null,
+  listing: null,
   homes: null,
   vehicles: null,
   born: null,
@@ -143,6 +147,8 @@ export function useWorld(server: string, token: string) {
             }))
           case 'person':
             return setWorld((w) => (m.person.id === opened.current ? { ...w, person: m.person } : w))
+          case 'people':
+            return setWorld((w) => ({ ...w, listing: m.page }))
           case 'homes':
             return setWorld((w) => ({ ...w, homes: m.homes }))
           case 'vehicles':

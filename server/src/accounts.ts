@@ -112,6 +112,11 @@ export class Accounts {
     }
   }
 
+  /** The names of these handlers, by id. */
+  namesOf(ids: string[]): Promise<Map<string, string>> {
+    return this.store.namesOf(ids)
+  }
+
   /** What a handler wants to see, or where everyone starts. */
   contentOf(handler: Handler): ContentSettings {
     return readContent(handler.content) ?? START_CONTENT

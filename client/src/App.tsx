@@ -21,6 +21,7 @@ import { capital } from './create/words.ts'
 import { Gate, Waiting } from './Gate.tsx'
 import { HomesPage } from './Homes.tsx'
 import { Icon } from './icons.tsx'
+import { PeoplePage } from './People.tsx'
 import { PersonBody, type Tab } from './PersonSheet.tsx'
 import { SignInMethods } from './SignInMethods.tsx'
 import { skyIcon } from './Sky.tsx'
@@ -328,7 +329,19 @@ function Play({ settings, change }: { settings: Settings; change: (s: Partial<Se
             </Button>
           </Sheet>
         )}
-        {page === 'people' && <People world={world} onOpen={show} onClose={shut} onCreate={() => setPage('create')} onAsks={ask} />}
+        {page === 'people' && (
+          <PeoplePage
+            people={world.people}
+            listing={world.listing}
+            latest={world.events.at(-1)?.id ?? 0}
+            asks={world.city!.asks.length}
+            send={send}
+            onOpen={show}
+            onClose={shut}
+            onCreate={() => setPage('create')}
+            onAsks={ask}
+          />
+        )}
         {page === 'asks' && <AsksPage asks={world.city!.asks} send={send} onOpen={show} onClose={shut} />}
         {page === 'welcome' && (
           <Welcome
@@ -500,81 +513,6 @@ function BrewingList({
         </li>
       ))}
     </ul>
-  )
-}
-
-function People({
-  world,
-  onOpen,
-  onClose,
-  onCreate,
-  onAsks,
-}: {
-  world: World
-  onOpen: (id: string) => void
-  onClose: () => void
-  onCreate: () => void
-  onAsks: () => void
-}) {
-  const group = (title: string, list: World['people']) =>
-    list.length > 0 && (
-      <>
-        <h3 className="head">{title}</h3>
-        <ul className="list">
-          {list.map((p) => (
-            <li key={p.id}>
-              <button type="button" className="person-row" onClick={() => onOpen(p.id)}>
-                <Face id={p.id} name={p.name} />
-                <span>
-                  <strong>
-                    {p.name}, {p.age || 'newborn'}
-                  </strong>
-                  <span>{p.alive ? p.doing : 'Rest in peace'}</span>
-                </span>
-                {p.alive && p.alone && <em className="chip hot">Has nobody</em>}
-                {p.alive && !p.alone && p.low && <em className="chip hot">Low on {p.low}</em>}
-              </button>
-            </li>
-          ))}
-        </ul>
-      </>
-    )
-
-  const alive = world.people.filter((p) => p.alive)
-
-  return (
-    <Sheet title="People" onClose={onClose}>
-      <Button main icon="plus" className="wide" onClick={onCreate}>
-        Bring someone new into the world
-      </Button>
-      <Button icon="talk" className="wide" onClick={onAsks}>
-        Questions between handlers{world.city!.asks.length > 0 && ` (${world.city!.asks.length})`}
-      </Button>
-      {group(
-        'Your characters',
-        alive.filter((p) => p.yours),
-      )}
-      {group(
-        'Nobody’s watching over them',
-        alive.filter((p) => p.free),
-      )}
-      {group(
-        'Other handlers’ characters',
-        alive.filter((p) => p.kind === 'character' && !p.yours && !p.free),
-      )}
-      {group(
-        'Smart NPCs',
-        alive.filter((p) => p.kind === 'smart_npc'),
-      )}
-      {group(
-        'NPCs',
-        alive.filter((p) => p.kind === 'npc'),
-      )}
-      {group(
-        'Gone, not forgotten',
-        world.people.filter((p) => !p.alive),
-      )}
-    </Sheet>
   )
 }
 
