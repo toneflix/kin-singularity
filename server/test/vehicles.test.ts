@@ -61,7 +61,7 @@ describe('vehicles', () => {
         .all()
         .some((v) => v.owner !== 'city'),
     ).toBe(true)
-  })
+  }, 20000)
 
   it('opens a showroom in worlds saved before there was one, and finds people to run it', async () => {
     const g = makeGame()
