@@ -31,8 +31,8 @@ export class Paths {
 
       if (a === b || this.joined[a]!.includes(b)) continue
 
-      this.joined[a]!.push(b)
-      this.joined[b]!.push(a)
+      this.joined[a] = [...this.joined[a]!, b]
+      this.joined[b] = [...this.joined[b]!, a]
     }
   }
 
@@ -60,6 +60,18 @@ export class Paths {
     this.join(a, on, b)
 
     return on
+  }
+
+  /** Works something out, then takes away any spots that were added for it. */
+  passing<T>(work: () => T): T {
+    const [many, joined] = [this.spots.length, [...this.joined]]
+    const found = work()
+
+    this.spots.length = many
+    this.joined.length = 0
+    this.joined.push(...joined)
+
+    return found
   }
 
   /** The next spot along from this one, heading east (1) or west (-1). */
@@ -317,7 +329,7 @@ export class Streets {
 
   /** The way on foot. */
   between(from: Point, to: Point): Point[] {
-    const way = this.foot.route(this.foot.enter(from), this.foot.enter(to))
+    const way = this.foot.passing(() => this.foot.route(this.foot.enter(from), this.foot.enter(to)))
 
     return rounded(
       [from, ...way, to].filter((at, i, all) => !i || gap(at, all[i - 1]!) > 0.01),
@@ -351,27 +363,36 @@ export class Streets {
 
   /** Pulls out from one kerb and in at another, without turning round in the road. */
   ride(from: Bay, to: Point): Point[] {
-    const end = this.road.enter(to)
-    const start = this.road.enter(from)
-    const next = this.road.along(start, from.heading.x)!
-    const way = [this.road.spots[start]!, ...this.road.route(next, end, start)]
+    const way = this.road.passing(() => {
+      const end = this.road.enter(to)
+      const start = this.road.enter(from)
+      const next = this.road.along(start, from.heading.x)!
+
+      return [this.road.spots[start]!, ...this.road.route(next, end, start)]
+    })
 
     return this.pulling(way, from, to)
   }
 
   /** From beyond the edge of the map to a kerb. */
   arrive(to: Point): Point[] {
-    const end = this.road.enter(to)
-    const ways = this.beyond().map((from) => this.road.route(from, end))
+    const ways = this.road.passing(() => {
+      const end = this.road.enter(to)
+
+      return this.beyond().map((from) => this.road.route(from, end))
+    })
 
     return this.pulling(shortest(ways), null, to)
   }
 
   /** From a kerb to beyond the edge of the map. */
   leave(from: Bay): Point[] {
-    const start = this.road.enter(from)
-    const next = this.road.along(start, from.heading.x)!
-    const ways = this.beyond().map((to) => [this.road.spots[start]!, ...this.road.route(next, to, start)])
+    const ways = this.road.passing(() => {
+      const start = this.road.enter(from)
+      const next = this.road.along(start, from.heading.x)!
+
+      return this.beyond().map((to) => [this.road.spots[start]!, ...this.road.route(next, to, start)])
+    })
 
     return this.pulling(shortest(ways), from, null)
   }

@@ -1,3 +1,4 @@
+import type { Bustle, Kerbed, Trip } from './outings.ts'
 import type { PlaceId } from './places.ts'
 import type { PersonGlance } from './types.ts'
 
@@ -18,11 +19,21 @@ export const WHOLE_CITY: Gaze = { x: 0, z: 0, far: 260, find: null }
 
 /** The people a handler can see on the map from where they're looking. */
 export interface CrowdView {
+  /** When this was true, by the server's clock. */
+  at: number
   people: PersonGlance[]
-  /** Where people who have only just set off came from, by their id. */
-  arriving: Record<string, PlaceId>
+  /** Who's named from far away as well: the handler's own, and whoever matters to them. */
+  named: string[]
+  /** The trips people have set off on lately, oldest first, by their id. */
+  trips: Record<string, Trip[]>
+  /** What people have left at the kerb or at a pier, by their id. */
+  kerbs: Record<string, Kerbed[]>
+  /** Which spot people stand on, when they're out somewhere, by their id. */
+  spots: Record<string, number>
   /** How many more are at each place. */
   rest: Partial<Record<PlaceId, number>>
+  /** How full the streets have been lately, oldest first. */
+  bustle: Bustle[]
 }
 
 /** The most people one question about who they are can name. */

@@ -1,14 +1,7 @@
 import { Group, Matrix4, Mesh, Quaternion, Vector3, type BufferGeometry } from 'three'
-import type { Act, Body, Figure, Layer } from './Figures.ts'
+import type { Act, Dressed } from './cast.ts'
+import type { Figure } from './Figures.ts'
 import { shadow, surface } from './surface.ts'
-
-export interface Dressed {
-  body: Body
-  layers: Layer[]
-  /** How big they are next to an average grown-up with this body. */
-  size: number
-  umbrella?: string
-}
 
 /** Anything in the city that can be seen, and throws a shadow. */
 export interface Visible {

@@ -1,4 +1,4 @@
-import { hourOf, isHot, isWet, type PersonGlance, type PlaceId, type Weather } from '@singularity/shared'
+import { BEHIND, hourOf, isHot, isWet, type PersonGlance, type PlaceId, type Weather } from '@singularity/shared'
 import {
   type Box3,
   BufferAttribute,
@@ -57,10 +57,15 @@ export interface Opening {
   failed: () => void
 }
 
+/** Everything that goes round and round starts again after this many seconds. */
+const OVER = 3960
+
 /** What the city looks like at the moment. */
 export interface Moment {
   time: number
   weather: Weather
+  /** The server's clock, in milliseconds. */
+  clock: number
 }
 
 /** 0 is full day, 1 is full night, with an hour or two of dusk and dawn between. */
@@ -92,6 +97,7 @@ export class City {
   private troupe: Troupe | null = null
   private people: readonly PersonGlance[] = []
   private travelling: ReadonlySet<string> = new Set()
+  private spots: Record<string, number> = {}
   private frame = 0
   private last = performance.now()
   private sharp = Math.min(devicePixelRatio, SHARPEST)
@@ -143,9 +149,10 @@ export class City {
     this.frame = requestAnimationFrame(this.draw)
   }
 
-  /** Who's in the city, and who's between two places. */
-  populate(people: readonly PersonGlance[], travelling: ReadonlySet<string>) {
+  /** Who's in the city, who's between two places, and where the others stand. */
+  populate(people: readonly PersonGlance[], travelling: ReadonlySet<string>, spots: Record<string, number>) {
     this.people = people
+    this.spots = spots
     this.travelling = travelling
     this.cast()
   }
@@ -201,7 +208,7 @@ export class City {
   }
 
   private cast() {
-    this.troupe?.stand(this.people, this.travelling, this.now().weather)
+    this.troupe?.stand(this.people, this.travelling, this.spots, this.now().weather)
   }
 
   /** The sky and the sea, which don't need building. */
@@ -251,14 +258,15 @@ export class City {
     this.frame = requestAnimationFrame(this.draw)
     this.size()
 
-    const { time, weather } = this.now()
+    const { time, weather, clock } = this.now()
+    const round = this.still ? 0 : ((clock - BEHIND) / 1000) % OVER
 
     eye.step(this.still ? 0 : seconds, (x, z) => (this.ground ? tallAt(this.ground, x, z) : 0))
-    if (!this.still) life.step(seconds, time, weather)
+    if (!this.still) life.step(clock)
 
-    this.breathe(seconds, time, weather)
-    this.falling.step(this.still ? 0 : seconds, weather, eye.camera, this.canvas.height)
-    this.troupe?.play(life, this.still ? 0 : seconds, air.night.value, weather, eye.camera)
+    this.breathe(seconds, round, time, weather)
+    this.falling.step(this.still ? 0 : seconds, round, weather, eye.camera, this.canvas.height)
+    this.troupe?.play(life, round, air.night.value, weather, eye.camera)
     for (const { mesh, reach, far, all } of this.parts)
       mesh.geometry.setDrawRange(0, reach.distanceToPoint(eye.camera.position) < DETAILED ? all : far)
 
@@ -290,13 +298,13 @@ export class City {
   }
 
   /** Lets the light and the weather change gently. */
-  private breathe(seconds: number, time: number, weather: Weather) {
+  private breathe(seconds: number, clock: number, time: number, weather: Weather) {
     const share = this.settled ? 1 - Math.exp(-seconds * 0.9) : 1
     const { sky } = weather
     const ease = (to: { value: number }, goal: number) => (to.value += (goal - to.value) * share)
 
     this.settled = true
-    air.clock.value += seconds
+    air.clock.value = clock
     ease(air.night, darkness(time))
     ease(air.cloud, { clear: 0, windy: 0.3, cloudy: 0.7, snow: 0.75, rain: 0.9, storm: 1 }[sky])
     ease(air.wet, isWet(weather) && sky !== 'snow' ? 1 : 0)
@@ -304,7 +312,7 @@ export class City {
     ease(air.hot, isHot(weather) ? 1 : 0)
     ease(air.mist, { clear: 560, windy: 520, cloudy: 430, snow: 230, rain: 270, storm: 220 }[sky])
 
-    const since = air.clock.value % 11
+    const since = clock % 11
 
     air.flash.value = sky === 'storm' && !this.still && since < 0.5 ? 0.7 * (1 - since * 2) * (since > 0.15 && since < 0.22 ? 0.2 : 1) : 0
   }

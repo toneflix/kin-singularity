@@ -16,7 +16,7 @@ function makeCrowded() {
   for (let i = 0; i < 3000; i++) {
     const id = `extra${i}`
 
-    people[id] = { ...ada!, id, handler: undefined, relationships: {}, place: i % 3 ? 'square' : 'chapel' }
+    people[id] = { ...ada!, id, doing: { ...ada!.doing, what: 'idle' }, handler: undefined, relationships: {}, place: i % 3 ? 'square' : 'chapel' }
   }
 
   const views = new Views(game, game.cfg)
@@ -25,16 +25,15 @@ function makeCrowded() {
   return { game, people, seen }
 }
 
-const ids = ({ people }: { people: { id: string }[] }) => people.map((p) => p.id)
-
 describe('the people on the map', () => {
-  it('shows only the handler’s own from far away, and counts the rest', () => {
+  it('names only the handler’s own from far away, and counts the rest', () => {
     const { people, seen } = makeCrowded()
     const crowd = seen(WHOLE_CITY)
 
-    expect(ids(crowd)).toEqual(['sami'])
+    expect(crowd.named).toEqual(['sami'])
     expect(crowd.people[0]!.yours).toBe(true)
-    expect(crowd.rest).toEqual({ square: 2000, chapel: 1000, hall: Object.keys(people).length - 3001 })
+    expect(crowd.people.filter((p) => p.place === 'square')).toHaveLength(6)
+    expect(crowd.rest).toEqual({ square: 1994, chapel: 1000, hall: Object.keys(people).length - 3001 })
   })
   it('adds the people who matter to them in a neighbourhood', () => {
     const { people, seen } = makeCrowded()
@@ -46,12 +45,12 @@ describe('the people on the map', () => {
       extra0: { id: 'extra0', label: 'friend', closeness: 40, note: '' },
     }
 
-    const near = ids(seen(at('square', 70)))
+    const { named } = seen(at('square', 70))
 
-    expect(near).toContain('extra1')
-    expect(near).not.toContain('extra2')
-    expect(near).not.toContain('extra0')
-    expect(near.length).toBeLessThan(40)
+    expect(named).toContain('extra1')
+    expect(named).not.toContain('extra2')
+    expect(named).not.toContain('extra0')
+    expect(named.length).toBeLessThan(40)
   })
   it('shows people on a street up to a limit, and counts who’s left', () => {
     const { seen } = makeCrowded()
@@ -74,28 +73,64 @@ describe('the people on the map', () => {
   it('always includes whoever is being looked for or read about', () => {
     const { seen } = makeCrowded()
 
-    expect(ids(seen({ ...WHOLE_CITY, find: 'extra7' }, 'extra9')).sort()).toEqual(['extra7', 'extra9', 'sami'])
-    expect(ids(seen({ ...WHOLE_CITY, find: 'constructor' }, 'nobody'))).toEqual(['sami'])
+    expect(seen({ ...WHOLE_CITY, find: 'extra7' }, 'extra9').named.sort()).toEqual(['extra7', 'extra9', 'sami'])
+    expect(seen({ ...WHOLE_CITY, find: 'constructor' }, 'nobody').named).toEqual(['sami'])
   })
   it('keeps people in view while they walk away, and says where new faces came from', () => {
     const { people } = makeCrowded()
     let now = 0
     const crowds = new Crowds(() => now)
     const look = (gaze: Gaze) => {
-      const { people: seen, arriving } = crowds.now(people).from(gaze, ME, [], [])
+      const { people: seen, trips } = crowds.now(people).from(gaze, ME, [], [])
 
-      return { seen: seen.map((p) => p.id), arriving }
+      return { seen: seen.map((p) => p.id), trips }
     }
 
     look(at('chapel', 20))
     people.extra3 = { ...people.extra3!, place: 'waterworks' }
     now = 1000
     expect(look(at('chapel', 20)).seen).toContain('extra3')
-    expect(look(at('waterworks', 20)).arriving).toMatchObject({ extra3: 'chapel' })
-    now = 10_000
-    expect(look(at('waterworks', 20)).arriving).toEqual({})
-    now = 90_000
+    expect(look(at('waterworks', 20)).trips.extra3).toMatchObject([
+      { at: 1000, from: 'chapel', to: 'waterworks', riding: null },
+    ])
+    now = 92_000
+    expect(look(at('waterworks', 20)).trips).toEqual({})
     expect(look(at('chapel', 20)).seen).not.toContain('extra3')
+  })
+  it('shows everyone who looks from the same spot the same people, trips and parking', () => {
+    const { people } = makeCrowded()
+    const crowds = new Crowds(() => 5000)
+
+    people.extra1!.riding = { model: 'runabout', colour: 'red' }
+    crowds.now(people)
+    people.extra1 = { ...people.extra1!, place: 'beach' }
+
+    const gaze = at('square', 20)
+    const mine = crowds.now(people).from(gaze, ME, [], [])
+    const theirs = crowds.now(people).from(gaze, 'someone', [], [])
+    const extras = new Set(mine.named)
+
+    expect(theirs.people.map((p) => p.id)).toEqual(mine.people.map((p) => p.id).filter((id) => !extras.has(id)))
+    expect(theirs.trips).toEqual(mine.trips)
+    expect(theirs.trips.extra1![0]!.end).toEqual(theirs.kerbs.extra1![0]!.bay)
+    for (const [id, spot] of Object.entries(theirs.spots)) expect(mine.spots[id]).toBe(spot)
+  })
+  it('tells of all the trips someone makes in a row, until they have been there for a while', () => {
+    const { people } = makeCrowded()
+    let now = 0
+    const crowds = new Crowds(() => now)
+    const trips = () => crowds.now(people).from(at('beach', 20), ME, ['extra1'], []).trips.extra1?.map((t) => t.to)
+    const go = (to: PlaceId, seconds: number) => {
+      people.extra1 = { ...people.extra1!, place: to }
+      for (const end = seconds * 1000; now < end; now += 4000) crowds.now(people)
+    }
+
+    trips()
+    go('pier', 80)
+    go('beach', 160)
+    expect(trips()).toEqual(['pier', 'beach'])
+    go('beach', 176)
+    expect(trips()).toBeUndefined()
   })
   it('leaves room for the people staying when many set off at once', () => {
     const { people } = makeCrowded()

@@ -1,7 +1,6 @@
 import { COLOURS, LOOKS, stageOf, type Colour, type Look, type Outfit, type Slot } from '@singularity/shared'
-import { hairTint } from '../Portrait.tsx'
-import type { Dressed } from './Doll.ts'
-import type { Body, Layer } from './Figures.ts'
+import { hairTint } from '../tints.ts'
+import type { Body, Dressed, Layer } from './cast.ts'
 
 const HEIGHTS: Record<Look['height'], number> = { short: 0.95, average: 1, tall: 1.05 }
 
@@ -65,12 +64,11 @@ export function dressed({ look, age, wearing }: { look: Look; age: number; weari
   }
 }
 
-const pick = <T>(from: readonly T[]) => from[Math.floor(Math.random() * from.length)]!
-
 /** Someone passing by, who nobody knows. */
-export function stranger(): Dressed {
-  const hat = Math.random() < 0.2
-  const age = Math.random() < 0.15 ? 9 : 20 + Math.random() * 55
+export function stranger(random: () => number): Dressed {
+  const pick = <T>(from: readonly T[]) => from[Math.floor(random() * from.length)]!
+  const hat = random() < 0.2
+  const age = random() < 0.15 ? 9 : 20 + random() * 55
   const look: Look = {
     face: pick(LOOKS.face),
     skin: pick(LOOKS.skin),
@@ -81,7 +79,7 @@ export function stranger(): Dressed {
     hairColour: pick(LOOKS.hairColour),
     height: pick(LOOKS.height),
     build: 'average',
-    beard: Math.random() < 0.3,
+    beard: random() < 0.3,
   }
   const colour = () =>
     pick(['white', 'sand', 'red', 'coral', 'yellow', 'green', 'teal', 'blue', 'denim', 'purple', 'pink'] as const)
@@ -94,9 +92,9 @@ export function stranger(): Dressed {
     ...piece('bottom', ['trousers', 'trousers', 'wide', 'shorts', 'skirt', 'long'], plain()),
     ...piece('shoes', ['trainers', 'boots'], plain()),
     ...piece('umbrella', ['umbrella'], colour()),
-    ...(Math.random() < 0.35 && piece('jacket', ['bomber', 'blazer', 'coat'], colour())),
+    ...(random() < 0.35 && piece('jacket', ['bomber', 'blazer', 'coat'], colour())),
     ...(hat && piece('hat', ['cap', 'beanie'], colour())),
-    ...(Math.random() < 0.25 && piece('bag', ['bag'], plain())),
+    ...(random() < 0.25 && piece('bag', ['bag'], plain())),
   }
 
   return dressed({ look, age, wearing })
