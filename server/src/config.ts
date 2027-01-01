@@ -3,6 +3,19 @@ export interface MindConfig {
   provider: ProviderName
   model: string
 }
+
+export type MailConfig = { from: string } & (
+  | { provider: 'smtp'; host: string; port: number; user: string; password: string }
+  | { provider: 'resend'; key: string }
+  | { provider: 'sendpulse'; key: string; clientId: string; clientSecret: string }
+)
+
+/** The app we've registered with somewhere else people sign in. */
+export interface ServiceConfig {
+  id: string
+  secret: string
+}
+
 export interface Config {
   port: number
   worldId: string
@@ -21,6 +34,12 @@ export interface Config {
   dailyCalls: number
   cloudflare: { accountId: string; token: string }
   anthropicKey: string
+  mail: MailConfig | null
+  /** Where the server itself can be reached, for people coming back from signing in somewhere else. */
+  publicUrl: string
+  google: ServiceConfig | null
+  kweela: ServiceConfig | null
+  kweelaApi: string
 }
 
 export const FREE_MODEL = '@cf/google/gemma-4-26b-a4b-it'
@@ -39,6 +58,68 @@ function number(env: Env, key: string, fallback: number, min: number, max: numbe
     throw new Error(`${key} must be a number from ${min} to ${max}. It is "${raw}".`)
 
   return n
+}
+
+function readMail(env: Env): MailConfig | null {
+  const get = (key: string) => env[key]?.trim() ?? ''
+
+  const need = (key: string) => {
+    if (!get(key)) throw new Error(`MAIL_PROVIDER is ${provider}, so ${key} is needed too.`)
+
+    return get(key)
+  }
+
+  const provider = get('MAIL_PROVIDER') || 'none'
+
+  switch (provider) {
+    case 'none':
+      return null
+    case 'smtp': {
+      const user = get('SMTP_USER')
+
+      return {
+        provider,
+        from: need('MAIL_FROM'),
+        host: need('SMTP_HOST'),
+        port: number(env, 'SMTP_PORT', 587, 1, 65535),
+        user,
+        password: user ? need('SMTP_PASSWORD') : '',
+      }
+    }
+    case 'resend':
+      return { provider, from: need('MAIL_FROM'), key: need('RESEND_API_KEY') }
+    case 'sendpulse': {
+      const key = get('SENDPULSE_API_KEY')
+
+      return {
+        provider,
+        from: need('MAIL_FROM'),
+        key,
+        clientId: key ? '' : need('SENDPULSE_CLIENT_ID'),
+        clientSecret: key ? '' : need('SENDPULSE_CLIENT_SECRET'),
+      }
+    }
+    default:
+      throw new Error(`MAIL_PROVIDER must be none, smtp, resend or sendpulse. It is "${provider}".`)
+  }
+}
+
+function readService(env: Env, prefix: string): ServiceConfig | null {
+  const id = env[`${prefix}_CLIENT_ID`]?.trim() ?? ''
+  const secret = env[`${prefix}_CLIENT_SECRET`]?.trim() ?? ''
+
+  if (!id !== !secret) throw new Error(`Set both ${prefix}_CLIENT_ID and ${prefix}_CLIENT_SECRET, or neither.`)
+
+  return id ? { id, secret } : null
+}
+
+function readUrl(env: Env, key: string, fallback: string) {
+  const raw = env[key]?.trim() || fallback
+
+  if (!/^https?:\/\/[^\s/]+\/?$/.test(raw))
+    throw new Error(`${key} must be an address such as https://your-server.up.railway.app. It is "${raw}".`)
+
+  return raw.replace(/\/$/, '')
 }
 
 export function readConfig(env: Env): Config {
@@ -77,8 +158,11 @@ export function readConfig(env: Env): Config {
   const basic = mind('AI_BASIC')
   const full = mind('AI_FULL', basic)
 
+  const port = number(env, 'PORT', 8787, 1, 65535)
+  const railway = env.RAILWAY_PUBLIC_DOMAIN?.trim()
+
   const config: Config = {
-    port: number(env, 'PORT', 8787, 1, 65535),
+    port,
     worldId: env.WORLD_ID?.trim() || 'saltmere',
     speed: number(env, 'WORLD_SPEED', 1, 0, MAX_SPEED),
     smartNpcLimit: number(env, 'SMART_NPC_LIMIT', 0, 0, 1000),
@@ -98,6 +182,20 @@ export function readConfig(env: Env): Config {
     dailyCalls: number(env, 'AI_DAILY_CALLS', 1500, 0, 1e9),
     cloudflare: { accountId, token },
     anthropicKey,
+    mail: readMail(env),
+    publicUrl: readUrl(env, 'PUBLIC_URL', railway ? `https://${railway}` : `http://localhost:${port}`),
+    google: readService(env, 'GOOGLE'),
+    kweela: readService(env, 'KWEELA'),
+    kweelaApi: readUrl(env, 'KWEELA_API_URL', 'https://staging.kweela.com'),
+  }
+
+  if (env.NODE_ENV === 'production' && (config.google || config.kweela)) {
+    if (!config.allowedOrigins.length)
+      throw new Error(
+        'Set ALLOWED_ORIGINS too, so people signing in with Google or Kweela only come back to your website.',
+      )
+    if (!env.PUBLIC_URL?.trim() && !railway)
+      throw new Error('Set PUBLIC_URL to this server’s address, so Google and Kweela know where to send people back.')
   }
 
   if (env.NODE_ENV === 'production' && config.accessCode.length < 8)
