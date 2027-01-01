@@ -16,6 +16,7 @@ import {
   TIES_MAX,
   TRIBES,
   TRUST_MAX,
+  YOUNGER,
   buildsFor,
   fromMarkdown,
   isPiece,
@@ -25,14 +26,11 @@ import {
   type NewLife,
   type PlaceId,
   type Slot,
-  type Pronoun,
   type TieKind,
   type Tribe,
 } from '@singularity/shared'
 
 import { tidy } from './mind.ts'
-
-import type { Decisions } from './moments.ts'
 
 import { PersonFactory, newLines } from './seed.ts'
 
@@ -40,51 +38,36 @@ import type { Simulation } from './sim.ts'
 
 import { Sorry } from './sorry.ts'
 
+import type { Ties } from './ties.ts'
+
 import { bankOf, cashOf, clamp, purseOf, trustOf, type City, type Person } from './world.ts'
 
 /** Where babies with nobody are left. */
 const DOORSTEPS: PlaceId[] = ['harbour_row', 'square', 'clinic']
 
-const TIE_CLOSENESS: Record<TieKind, number> = { friend: 55, sibling: 65, partner: 80 }
-
-/** What an elder is called, then what the younger one is called, for she, he and they. */
-const FAMILY_WORDS: Record<GuardianKind, [Record<Pronoun, string>, Record<Pronoun, string>]> = {
-  parent: [
-    { she: 'mum', he: 'dad', they: 'parent' },
-    { she: 'daughter', he: 'son', they: 'child' },
-  ],
-  aunt: [
-    { she: 'aunt', he: 'uncle', they: 'aunt or uncle' },
-    { she: 'niece', he: 'nephew', they: 'niece or nephew' },
-  ],
-  grandparent: [
-    { she: 'grandmother', he: 'grandfather', they: 'grandparent' },
-    { she: 'granddaughter', he: 'grandson', they: 'grandchild' },
-  ],
-  guardian: [
-    { she: 'guardian', he: 'guardian', they: 'guardian' },
-    { she: 'ward', he: 'ward', they: 'ward' },
-  ],
-}
-
-const SIBLING: Record<Pronoun, string> = { she: 'sister', he: 'brother', they: 'sibling' }
-
 const has = (choices: object, key: unknown) => typeof key === 'string' && Object.hasOwn(choices, key)
 
 const whole = (n: unknown, most: number) => Number.isInteger(n) && (n as number) >= 0 && (n as number) <= most
+
+/** Someone who's ready to arrive, and who they'll know. */
+interface Prepared {
+  person: Person
+  guardian: Person | null
+  ties: { as: TieKind; to: Person }[]
+}
 
 /** Brings the characters handlers create into the city. */
 export class Arrivals {
   private readonly city: City
   private readonly simulation: Simulation
-  private readonly decisions: Decisions
+  private readonly ties: Ties
   private readonly limit: number
   private readonly perHandler: number
 
-  constructor(city: City, simulation: Simulation, decisions: Decisions, limit: number, perHandler: number) {
+  constructor(city: City, simulation: Simulation, ties: Ties, limit: number, perHandler: number) {
     this.city = city
     this.simulation = simulation
-    this.decisions = decisions
+    this.ties = ties
     this.limit = limit
     this.perHandler = perHandler
   }
@@ -108,35 +91,47 @@ export class Arrivals {
     p.handler = handler
   }
 
-  create(handler: string, life: NewLife): Person {
+  /** Whether someone belongs to another handler, who has to agree first. */
+  isOthers(handler: string, p: Person) {
+    return !!p.handler && p.handler !== handler
+  }
+
+  /** Checks that someone could come to the city like this, without bringing them in. */
+  prepare(handler: string, life: NewLife): Prepared {
     const draft = this.check(handler, life)
-    const guardian = life.guardian && this.resident(handler, life.guardian.id)
-    const ties = life.ties.map((t) => ({ as: t.as, to: this.resident(handler, t.id) }))
+    const guardian = life.guardian && this.resident(life.guardian.id)
+    const ties = life.ties.map((t) => ({ as: t.as, to: this.resident(t.id) }))
 
-    const p = this.shape(life, draft)
+    const person = this.shape(life, draft)
 
-    p.handler = handler
+    person.handler = handler
 
-    if (guardian) this.checkGuardian(p, guardian, life.guardian!.as)
+    if (guardian) this.ties.checkNew(person, guardian, YOUNGER[life.guardian!.as])
 
-    for (const { as, to } of ties)
-      if (as === 'partner' && !this.decisions.mayDate(p, to))
-        throw new Sorry(
-          `${p.name} and ${to.name} can’t be partners. They both have to be single adults of a similar age.`,
-        )
+    for (const { as, to } of ties) this.ties.checkNew(person, to, as)
+
+    return { person, guardian, ties }
+  }
+
+  /** Brings someone in. `agreed` is whoever's handler has said yes, and the rest still need asking. */
+  create(handler: string, life: NewLife, agreed?: string): { person: Person; toAsk: Prepared['ties'] } {
+    const { person: p, guardian, ties } = this.prepare(handler, life)
+
+    if (guardian && guardian.id !== agreed && this.isOthers(handler, guardian))
+      throw new Sorry(`${guardian.name}’s handler has to agree first.`)
 
     this.fund(handler, p, life)
     this.city.state.people[p.id] = p
 
     if (guardian) this.moveIn(p, guardian, life.guardian!.as)
 
-    for (const { as, to } of ties) this.tie(p, to, as)
+    for (const { as, to } of ties) if (!this.isOthers(handler, to)) this.tie(p, to, as)
 
     if (!guardian && !this.city.isAdult(p)) p.alone = { since: this.city.state.time, asked: [] }
 
     this.settle(p, guardian)
 
-    return p
+    return { person: p, toAsk: ties.filter((t) => this.isOthers(handler, t.to)) }
   }
 
   private checkSlots(handler: string) {
@@ -241,24 +236,13 @@ export class Arrivals {
     if (new Set(known).size < known.length) throw new Sorry('Pick each person only once.')
   }
 
-  private resident(handler: string, id: string): Person {
+  private resident(id: string): Person {
     const { people } = this.city.state
     const p = typeof id === 'string' && Object.hasOwn(people, id) ? people[id] : undefined
 
     if (!p?.alive) throw new Sorry('Someone you picked isn’t in Saltmere any more. Pick someone else.')
-    if (p.handler && p.handler !== handler)
-      throw new Sorry(`${p.name} belongs to another handler. Pick someone else for now.`)
 
     return p
-  }
-
-  private checkGuardian(p: Person, guardian: Person, as: GuardianKind) {
-    if (!this.city.isAdult(guardian)) throw new Sorry(`${guardian.name} is too young to look after anyone.`)
-
-    const { gap } = GUARDIANS[as]
-
-    if (this.city.ageOf(guardian) - this.city.ageOf(p) < gap)
-      throw new Sorry(`${guardian.name} is too young to be ${p.name}’s ${FAMILY_WORDS[as][0][guardian.pronoun]}.`)
   }
 
   private shape(life: NewLife, draft: Draft): Person {
@@ -326,25 +310,15 @@ export class Arrivals {
     }
   }
 
-  private know(p: Person, other: Person, label: string, closeness: number) {
-    p.relationships[other.id] = { id: other.id, label, closeness, note: '' }
-  }
-
   private moveIn(p: Person, guardian: Person, as: GuardianKind) {
-    const [elder, younger] = FAMILY_WORDS[as]
-
     p.guardian = guardian.id
     this.simulation.homes.join(p, guardian)
-    this.know(p, guardian, elder[guardian.pronoun], 85)
-    this.know(guardian, p, younger[p.pronoun], 85)
+    this.ties.begin(p, guardian, YOUNGER[as])
     this.city.remember(guardian, `${p.name} came to live with me.`, 9, [p.id], 'Someone needs me now.')
   }
 
   private tie(p: Person, other: Person, as: TieKind) {
-    const words = as === 'sibling' ? [SIBLING[other.pronoun], SIBLING[p.pronoun]] : [as, as]
-
-    this.know(p, other, words[0]!, TIE_CLOSENESS[as])
-    this.know(other, p, words[1]!, TIE_CLOSENESS[as])
+    this.ties.begin(p, other, as)
     this.city.remember(other, `${p.name} is in Saltmere now.`, 6, [p.id])
   }
 

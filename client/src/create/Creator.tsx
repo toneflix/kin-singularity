@@ -12,7 +12,7 @@ import {
   type NewLife,
   type PersonGlance,
 } from '@singularity/shared'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Button } from '../bits.tsx'
 import { Icon } from '../icons.tsx'
 import { AgeStep } from './AgeStep.tsx'
@@ -52,6 +52,9 @@ function blank(): NewLife {
     trust: null,
   }
 }
+
+/** Whether another handler has to agree before someone can be tied to them. */
+export const asksFirst = (p: PersonGlance | undefined) => p?.kind === 'character' && !p.yours && !p.free
 
 /** Whether two ages could be a couple: both adults, and neither too young for the other. */
 const couldPair = (a: number, b: number) => a >= 18 && b >= 18 && Math.min(a, b) >= Math.max(a, b) / 2 + 7
@@ -106,12 +109,21 @@ const STEPS = [
 
 type Words = (typeof WORDS)['she']
 
+/** Says what happens when another handler has to agree. */
+export const AskFirst = ({ children }: { children: ReactNode }) => (
+  <p className="ask-first">
+    <Icon name="ppl" />
+    <span>{children}</span>
+  </p>
+)
+
 /** Six steps from nobody to somebody. */
 export function Creator({
   people,
   city,
   send,
   problem,
+  start,
   onClose,
 }: {
   people: PersonGlance[]
@@ -119,13 +131,15 @@ export function Creator({
   send: (m: FromClient) => void
   /** Changes whenever the world says no to something. */
   problem: number | null
+  /** Someone made earlier, to change. */
+  start: NewLife | null
   onClose: () => void
 }) {
-  const [life, setLife] = useState(blank)
+  const [life, setLife] = useState(() => start ?? blank())
   const [step, setStep] = useState(0)
   const [sent, setSent] = useState(false)
   const scroll = useRef<HTMLDivElement>(null)
-  const living = people.filter((p) => p.alive && (p.yours || p.free || p.kind !== 'character'))
+  const living = people.filter((p) => p.alive).sort((a, b) => Number(asksFirst(a)) - Number(asksFirst(b)))
   const full = !city.room
     ? 'Saltmere is full for now. There’ll be room again when someone’s life ends.'
     : !city.slots
@@ -134,6 +148,7 @@ export function Creator({
   const words = WORDS[life.pronoun]
   const { title, next, Body } = STEPS[step]!
   const last = step === STEPS.length - 1
+  const waits = asksFirst(living.find((p) => p.id === life.guardian?.id))
   const named = life.name.trim() && life.surname.trim()
 
   useEffect(() => setSent(false), [problem])
@@ -177,7 +192,7 @@ export function Creator({
       </div>
       <footer>
         <Button main className="wide big" onClick={go} disabled={sent || !!full || (step >= 2 && !named)}>
-          {last ? (sent ? 'One moment…' : `Bring ${life.name.trim()} to life`) : `Next: ${next(words)}`}
+          {last ? (sent ? 'One moment…' : waits ? `Ask if ${life.name.trim()} can come` : `Bring ${life.name.trim()} to life`) : `Next: ${next(words)}`}
         </Button>
       </footer>
     </section>

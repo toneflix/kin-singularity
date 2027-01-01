@@ -1,3 +1,4 @@
+import type { Kinship } from './asks.ts'
 import type { Entry, EntryAnswer, Methods, Service } from './accounts.ts'
 import type { ContentSettings } from './content.ts'
 import type { NewLife } from './creation.ts'
@@ -25,6 +26,10 @@ export type FromClient =
   | { t: 'undo'; id: string; change: number }
   | { t: 'claim'; id: string }
   | { t: 'create'; life: NewLife }
+  | { t: 'ask'; mine: string; theirs: string; as: Kinship }
+  | { t: 'answer'; id: number; yes: boolean }
+  | { t: 'dismiss'; id: number }
+  | { t: 'draft'; id: number }
 
 export type FromServer =
   | EntryAnswer
@@ -44,5 +49,6 @@ export type FromServer =
   | { t: 'homes'; homes: HomeView[] }
   | { t: 'older'; events: StoryEvent[] }
   | { t: 'born'; id: string; message: string }
+  | { t: 'draft'; life: NewLife }
   | { t: 'done'; what: FromClient['t']; message: string }
   | { t: 'sorry'; what: FromClient['t']; message: string }

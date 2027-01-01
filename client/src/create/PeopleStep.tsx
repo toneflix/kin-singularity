@@ -2,7 +2,7 @@ import { TIES, TIES_MAX, type PersonGlance, type TieKind } from '@singularity/sh
 import { useState } from 'react'
 import { Button, Face } from '../bits.tsx'
 import { Icon } from '../icons.tsx'
-import { canPartner, type StepProps } from './Creator.tsx'
+import { AskFirst, asksFirst, canPartner, type StepProps } from './Creator.tsx'
 import { Options, Panel } from './Options.tsx'
 
 export function PeopleStep({ life, set, people }: StepProps) {
@@ -22,6 +22,7 @@ export function PeopleStep({ life, set, people }: StepProps) {
     (kind === 'partner' || p.age >= 3 || kind === 'sibling')
 
   const free = people.filter(fits)
+  const asking = people.filter((p) => asksFirst(p) && life.ties.some((t) => t.id === p.id))
 
   return (
     <>
@@ -53,6 +54,12 @@ export function PeopleStep({ life, set, people }: StepProps) {
             </button>
           </div>
         ))}
+        {asking.length > 0 && (
+          <AskFirst>
+            {asking.map((p) => p.name).join(' and ')} {asking.length === 1 ? 'has' : 'have'} another handler. We’ll ask
+            once your character arrives, and they’ll meet if the answer is yes.
+          </AskFirst>
+        )}
         {!life.ties.length && !life.guardian && (
           <p className="dim">Nobody yet. That’s fine, they’ll meet people. It just makes the first weeks harder.</p>
         )}
@@ -67,7 +74,7 @@ export function PeopleStep({ life, set, people }: StepProps) {
                   <Face id={p.id} name={p.name} size={58} />
                   <b>{p.name}</b>
                   <span>
-                    {p.age}, {p.job}
+                    {p.age}, {asksFirst(p) ? 'ask first' : p.job}
                   </span>
                 </button>
               ))}

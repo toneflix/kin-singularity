@@ -1,3 +1,4 @@
+import type { AskView } from './asks.ts'
 import type { PlaceId } from './places.ts'
 import type { ThingView } from './belongings.ts'
 import type { Outfit, Owned } from './clothes.ts'
@@ -175,6 +176,8 @@ export interface CityGlance {
   /** Every handsel in the world. It never changes, because money only moves. */
   supply: number
   brewing: Brewing[]
+  /** Questions from other handlers, and the ones this handler has asked. */
+  asks: AskView[]
   weather: Weather & { season: Season; outlook: Outlook[] }
   ai: { provider: string; model: string; used: number; limit: number; resting: boolean }
 }
