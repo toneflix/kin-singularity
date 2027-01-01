@@ -1,55 +1,9 @@
-import { CITY_HEIGHT, CITY_WIDTH, type PlaceId } from './places.ts'
+import type { PlaceId } from './places.ts'
 
 /** A point on the ground in metres. x runs east and z runs towards the sea. */
 export interface Point {
   x: number
   z: number
-}
-
-/** A spot on the picture of Saltmere, and how many pixels a metre takes there. */
-export interface Pictured {
-  x: number
-  y: number
-  metre: number
-}
-
-type Vector = readonly [number, number, number]
-
-const dot = (a: Vector, b: Vector) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
-const cross = (a: Vector, b: Vector): Vector => [
-  a[1] * b[2] - a[2] * b[1],
-  a[2] * b[0] - a[0] * b[2],
-  a[0] * b[1] - a[1] * b[0],
-]
-const unit = (a: Vector): Vector => {
-  const long = Math.hypot(...a)
-
-  return [a[0] / long, a[1] / long, a[2] / long]
-}
-
-/** Where the picture of Saltmere was taken from. */
-export const CAMERA = { x: 78, y: 92, z: 172 }
-
-const AHEAD = unit([4 - CAMERA.x, -CAMERA.y, -22 - CAMERA.z])
-const RIGHT = unit(cross(AHEAD, [0, 1, 0]))
-const UP = cross(RIGHT, AHEAD)
-const LENS = CITY_HEIGHT / 2 / Math.tan((15 * Math.PI) / 180)
-
-/** Turns a spot on the ground into a spot on the picture. */
-export function pictured({ x, z }: Point, height = 0): Pictured {
-  const from: Vector = [x - CAMERA.x, height - CAMERA.y, z - CAMERA.z]
-  const away = dot(from, AHEAD)
-  const metre = LENS / away
-
-  return { x: CITY_WIDTH / 2 + metre * dot(from, RIGHT), y: CITY_HEIGHT / 2 - metre * dot(from, UP), metre }
-}
-
-/** Which way someone going along this line appears to face, in turns from the sea towards the east. */
-export function facing(from: Point, to: Point) {
-  const turn = (a: Point, b: Point) => Math.atan2(b.x - a.x, b.z - a.z) / (2 * Math.PI)
-  const camera = turn(from, CAMERA) - turn({ x: 4, z: -22 }, CAMERA)
-
-  return (((turn(from, to) - camera) % 1) + 1) % 1
 }
 
 export const gap = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.z - b.z)
@@ -168,14 +122,17 @@ function nearest(at: Point, a: Point, b: Point): Point {
 
 const ACROSS = 48
 const DEEP = 36
-const COLUMNS = [-3, -2, -1, 0, 1, 2]
-const ROWS = [0, 1, 2, 3]
+const COLUMNS = [-4, -3, -2, -1, 0, 1, 2, 3, 4]
+const ROWS = [0, 1, 2, 3, 4, 5]
 
-/** The square, City Hall and the parks, by column and row. */
-const OPEN = ['0,0', '-1,2', '2,1', '-3,2']
+/** The square, the railway station, City Hall and the parks, by column and row. */
+const OPEN = ['0,0', '3,0', '-1,2', '2,1', '-3,2']
+
+/** How far east and west the roads go before they're out of sight. */
+export const OUTSKIRTS = 330
 
 /** The tram's track, along the waterfront. */
-export const TRACK = { z: 6.3, from: -108, to: 104, stop: -32 }
+export const TRACK = { z: 6.3, from: -300, to: 300, stop: -32 }
 
 /** Where people come out of each place, and where they go in. */
 export const DOORS: Record<PlaceId, Point> = {
@@ -261,12 +218,12 @@ function footpaths() {
 /** The middle of every road. */
 function roads() {
   const paths = new Paths()
-  const columns = [-4, ...COLUMNS].map((i) => (i + 0.5) * ACROSS)
+  const columns = [COLUMNS[0]! - 1, ...COLUMNS].map((i) => (i + 0.5) * ACROSS)
 
   for (const j of ROWS) {
     const z = 2 - j * DEEP
 
-    paths.join(...columns.map((x) => paths.spot(x, z)))
+    paths.join(...[-OUTSKIRTS, ...columns, OUTSKIRTS].map((x) => paths.spot(x, z)))
     if (j) for (const x of columns) paths.join(paths.spot(x, z), paths.spot(x, z + DEEP))
   }
 
@@ -428,9 +385,7 @@ export class Streets {
   }
 
   private beyond() {
-    return this.road.spots.flatMap((s, i) =>
-      Math.abs(pictured(s).x - CITY_WIDTH / 2) > CITY_WIDTH / 2 + 100 ? [i] : [],
-    )
+    return this.road.spots.flatMap((s, i) => (Math.abs(s.x) >= OUTSKIRTS ? [i] : []))
   }
 
   /** Keeps to the lane between one kerb and another. */
@@ -462,7 +417,7 @@ export class Streets {
     )
   }
 
-  /** A drive through the city that starts and ends beyond the edge of the picture. */
+  /** A drive through the city that starts and ends out of sight. */
   drive(random = Math.random): Point[] {
     const pick = (from: readonly number[]) => from[Math.floor(random() * from.length)]!
     const all = this.road.spots.map((_, i) => i)
@@ -524,7 +479,7 @@ export class Walk {
 }
 
 /** How many seconds the tram takes to cross, waits at the stop, and rests at each end. */
-const TRAM = { ride: 50, stop: 14, rest: 10 }
+const TRAM = { ride: 110, stop: 14, rest: 6 }
 
 /** Starts and stops gently. */
 const ease = (t: number) => t * t * (3 - 2 * t)

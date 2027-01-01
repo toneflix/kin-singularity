@@ -9,7 +9,8 @@ import {
   type FurnitureId,
   type Slot,
 } from '@singularity/shared'
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
+import { gunzipSync } from 'node:zlib'
 import { expect, it } from 'vitest'
 
 const pictures = new URL('../../client/public/art/looks/', import.meta.url)
@@ -64,30 +65,34 @@ it('has a picture of every vehicle in every colour', () => {
   expect(missing(names)).toEqual([])
 })
 
-it('has everyone, and everything they wear, from every side of the street', () => {
-  const worn = (['top', 'bottom', 'jacket', 'hat', 'bag'] as const).flatMap(named)
-  const hair = LOOKS.hair.filter((h) => h !== 'none').map((h) => `hair-${h}`)
-  const parts = [...worn, ...hair, ...LOOKS.skin.map((s) => `skin-${s}`), 'shoes-trainers', 'shoes-boots', 'scarf']
-  const sheets = {
-    child: ['walk', 'ride', 'on'],
-    soft: ['walk', 'ride', 'carry', 'on'],
-    strong: ['walk', 'ride', 'carry', 'on'],
-  }
-  const grown = Object.entries(sheets).flatMap(([body, all]) =>
-    all.flatMap((sheet) => parts.map((part) => `${body}/${sheet}-${part}`)),
-  )
-  const babies = [...LOOKS.skin.map((s) => `skin-${s}`), 'romper', 'hair-fuzz'].map((part) => `baby/crawl-${part}`)
+/** The layers in one of the city's figures. */
+function layersOf(name: string) {
+  const file = gunzipSync(readFileSync(new URL(`../figures/${name}.figure`, pictures)))
+  const { layers } = JSON.parse(file.subarray(4, 4 + file.readUInt32LE()).toString()) as { layers: object }
 
-  expect(missing([...grown, ...babies].map((name) => `../street/${name}`))).toEqual([])
+  return Object.keys(layers)
+}
+
+it('can dress everyone in the city in everything they own', () => {
+  const worn = (['top', 'bottom', 'shoes', 'jacket', 'hat', 'bag', 'glasses'] as const).flatMap(named)
+  const hair = LOOKS.hair.filter((h) => h !== 'none').map((h) => `hair-${h}`)
+  const heads = LOOKS.skin.map((s) => `head-${s}`)
+  const hands = ['handL', 'handR', 'gripL', 'gripR']
+
+  for (const body of ['child', 'soft', 'strong'])
+    expect(layersOf(body), body).toEqual(
+      expect.arrayContaining([...worn, ...hair, ...heads, ...hands, 'skin', 'eyes', 'iris', 'scarf', 'umbrella']),
+    )
+
+  expect(layersOf('baby')).toEqual(expect.arrayContaining([...heads, 'romper', 'hair-fuzz']))
 })
 
-it('has every vehicle from every side of the street, and every car with its door open', () => {
-  const names = Object.entries(VEHICLES).flatMap(([model, { colours }]) =>
-    colours.flatMap((c) => [
-      `../street/${model}-${c}`,
-      ...(/runabout|tourer|taxi/.test(model) ? [`../street/${model}-${c}-door`] : []),
-    ]),
-  )
+it('has every vehicle in the city, and doors that open on every car', () => {
+  const layers = layersOf('vehicles')
+  const parts = [...Object.keys(VEHICLES), 'tram'].flatMap((model) => [
+    model,
+    ...(/runabout|tourer|taxi/.test(model) ? [`${model}-door-left`, `${model}-door-right`] : []),
+  ])
 
-  expect(missing([...names, '../street/tram'])).toEqual([])
+  expect(parts.filter((part) => !layers.some((layer) => layer.startsWith(`${part}.`)))).toEqual([])
 })

@@ -1,6 +1,3 @@
-export const CITY_WIDTH = 1800
-export const CITY_HEIGHT = 1125
-
 interface Place {
   name: string
   x: number
@@ -10,7 +7,7 @@ interface Place {
   covered?: boolean
 }
 
-/** Positions are on the picture of Saltmere the client shows, 1800 by 1125. */
+/** `x` and `y` say roughly how far apart places are, which is what taxis charge by. Doors are in `streets.ts`. */
 export const PLACES = {
   harbour_row: { name: 'Harbour Row', x: 1330, y: 660, home: true },
   mill_street: { name: 'Mill Street', x: 330, y: 480, home: true },

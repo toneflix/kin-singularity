@@ -1,14 +1,9 @@
-import { Walk, facing, gap, type Bay, type Point } from '@singularity/shared'
-import type { Act, Dressed } from './Pictures.ts'
+import { Walk, gap, type Bay, type Point } from '@singularity/shared'
+import type { Dressed } from './Doll.ts'
+import type { Act } from './Figures.ts'
 
-/** People are drawn larger than life, so they can be made out between the buildings. */
-export const LARGER = 1.3
-
-const turnsApart = (a: number, b: number, of: number) => {
-  const apart = Math.abs(a - b) % of
-
-  return Math.min(apart, of - apart)
-}
+/** People and vehicles are a little larger than life, so they can be made out between the buildings. */
+export const LARGER = 1.2
 
 const between = (a: Point, b: Point, share: number): Point => ({
   x: a.x + (b.x - a.x) * share,
@@ -22,7 +17,6 @@ export abstract class Placed {
   age = 0
   at: Point = { x: 0, z: 0 }
   ahead: Point = { x: 1, z: 0 }
-  private readonly turned = new Map<number, number>()
 
   abstract step(seconds: number): void
 
@@ -33,20 +27,6 @@ export abstract class Placed {
     const long = gap(this.at, this.ahead) || 1
 
     return { x: (this.ahead.x - this.at.x) / long, z: (this.ahead.z - this.at.z) / long }
-  }
-
-  /** The nearest of so many drawn sides, held steady until it's well past the next one. */
-  side(of: number) {
-    const now = facing(this.at, this.ahead) * of
-    const before = this.turned.get(of)
-
-    if (before !== undefined && turnsApart(now, before, of) <= 0.62) return before
-
-    const next = Math.round(now) % of
-
-    this.turned.set(of, next)
-
-    return next
   }
 
   protected face({ x, z }: Point) {
@@ -133,12 +113,12 @@ export class Mover extends Placed implements Stage {
 
 /** A car, bike or boat waiting for whoever left it. */
 export class Parked extends Placed {
-  /** 0 is shut, 1 is half open and 2 is wide open. */
+  /** From 0, shut, to 1, wide open. */
   door = 0
   /** Somebody sitting in it, out at sea. */
   who: Dressed | null = null
-  /** A child's bicycle. */
-  small = false
+  /** Whose bike it is, so it can be their size. */
+  owner: Dressed | null = null
   private fading = 0
 
   constructor(
@@ -230,11 +210,6 @@ export class Boarding extends Placed implements Stage {
     return /runabout|taxi/.test(this.parked.vehicle) ? 1 - ramp(this.seated, 0.5, 0.75) : 1
   }
 
-  /** Whether they're drawn in front of it, rather than behind. */
-  get nearer() {
-    return this.from.z > this.parked.at.z || this.seated > 0.5
-  }
-
   step(seconds: number) {
     const { parked } = this
 
@@ -245,7 +220,7 @@ export class Boarding extends Placed implements Stage {
 
     const { turn } = this
 
-    parked.door = turn <= 0 || turn >= 0.97 ? 0 : turn < 0.1 || turn > 0.88 ? 1 : 2
+    parked.door = Math.min(ramp(turn, 0, 0.16), 1 - ramp(turn, 0.82, 0.98))
   }
 
   /** How far through getting in they are. Getting out runs backwards. */

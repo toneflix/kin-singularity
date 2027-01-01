@@ -1,0 +1,283 @@
+import { hourOf, isHot, isWet, type PersonGlance, type PlaceId, type Weather } from '@singularity/shared'
+import {
+  type Box3,
+  BufferAttribute,
+  BufferGeometry,
+  Mesh,
+  NoToneMapping,
+  PlaneGeometry,
+  Scene,
+  SphereGeometry,
+  Vector3,
+  WebGLRenderer,
+} from 'three'
+import { Eye } from './Eye.ts'
+import { Shade } from './Shade.ts'
+import { pinOf } from './standing.ts'
+import type { StreetLife } from './StreetLife.ts'
+import { air, heavens, picture, shadow, surface, water } from './surface.ts'
+import type { Town } from './town/builder.worker.ts'
+import { tallAt, type Ground } from './town/ground.ts'
+import type { Block } from './town/Kit.ts'
+import { WATER } from './town/shape.ts'
+import { Troupe } from './Troupe.ts'
+
+/** Further than this many metres, windows lose their frames and roofs their tiles. */
+const DETAILED = 110
+
+/** Closer than this many metres, shade is drawn afresh all the time, so its edges are sharp. */
+const CLOSE = 60
+
+/** Everything the sun has to see to shade the whole city. */
+const WHOLE = { middle: new Vector3(0, 0, -88), reach: 262 }
+
+/** Frames slower than this many milliseconds make the picture less sharp, and faster ones sharpen it again. */
+const SLOW = 27
+const FAST = 15
+const SHARPEST = 2
+const SOFTEST = 0.8
+
+/** What the city looks like at the moment. */
+export interface Moment {
+  time: number
+  weather: Weather
+}
+
+/** 0 is full day, 1 is full night, with an hour or two of dusk and dawn between. */
+export function darkness(time: number) {
+  const h = hourOf(time) + (time % 60) / 60
+
+  if (h < 5 || h >= 21) return 1
+  if (h < 7) return (7 - h) / 2
+  if (h >= 19) return (h - 19) / 2
+
+  return 0
+}
+
+/** Saltmere in 3D, drawn onto a canvas. */
+export class City {
+  readonly eye: Eye
+  /** Called after every picture, so names can follow the people they belong to. */
+  after: () => void = () => {}
+  private readonly pen: WebGLRenderer
+  private readonly scene = new Scene()
+  private readonly cityShades = new Scene()
+  private readonly moverShades = new Scene()
+  private readonly cityShade: Shade
+  private readonly moverShade: Shade
+  private readonly parts: { mesh: Mesh; reach: Box3; far: number; all: number }[] = []
+  private readonly builder: Worker
+  private ground: Ground | null = null
+  private troupe: Troupe | null = null
+  private people: readonly PersonGlance[] = []
+  private travelling: ReadonlySet<string> = new Set()
+  private frame = 0
+  private last = performance.now()
+  private sharp = Math.min(devicePixelRatio, SHARPEST)
+  private pace = { spent: 0, frames: 0 }
+  private over = false
+  private settled = false
+
+  constructor(
+    private readonly canvas: HTMLCanvasElement,
+    private readonly life: StreetLife,
+    private readonly now: () => Moment,
+    private readonly still: boolean,
+    start: PlaceId,
+    ready: () => void,
+  ) {
+    const at = pinOf(start)
+    const roomy = !matchMedia('(pointer: coarse)').matches
+
+    this.eye = new Eye(at.x, at.z)
+    this.pen = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' })
+    this.pen.toneMapping = NoToneMapping
+    this.pen.outputColorSpace = 'srgb-linear'
+    this.pen.autoClear = false
+    this.cityShade = new Shade(roomy ? 4096 : 2048)
+    this.moverShade = new Shade(roomy ? 2048 : 1024)
+    this.setting()
+
+    this.builder = new Worker(new URL('./town/builder.worker.ts', import.meta.url), { type: 'module' })
+    this.builder.onmessage = ({ data }: MessageEvent<Town>) => {
+      this.raise(data)
+      ready()
+    }
+
+    void Troupe.gather(this.scene, this.moverShades).then((troupe) => {
+      if (this.over) return troupe.dispose()
+
+      this.troupe = troupe
+      this.cast()
+    })
+
+    canvas.addEventListener('webglcontextrestored', () => this.shadeCity())
+    this.frame = requestAnimationFrame(this.draw)
+  }
+
+  /** Who's in the city, and who's between two places. */
+  populate(people: readonly PersonGlance[], travelling: ReadonlySet<string>) {
+    this.people = people
+    this.travelling = travelling
+    this.cast()
+  }
+
+  fit(width: number, height: number) {
+    this.eye.fit(width, height)
+  }
+
+  headOf = (id: string) => this.troupe?.headOf(id) ?? null
+
+  /** Where a place's name goes, over its roof. */
+  above(place: PlaceId) {
+    const { x, z } = pinOf(place)
+
+    return new Vector3(x, Math.max(3.2, (this.ground ? tallAt(this.ground, x, z) : 0) + 2.5), z)
+  }
+
+  dispose() {
+    this.over = true
+    cancelAnimationFrame(this.frame)
+    this.builder.terminate()
+    this.troupe?.dispose()
+    this.cityShade.dispose()
+    this.moverShade.dispose()
+    for (const { mesh } of this.parts) mesh.geometry.dispose()
+
+    this.pen.dispose()
+  }
+
+  private cast() {
+    this.troupe?.stand(this.people, this.travelling, this.now().weather)
+  }
+
+  /** The sky and the sea, which don't need building. */
+  private setting() {
+    const sky = new Mesh(new SphereGeometry(1, 24, 16), heavens())
+    const sea = new Mesh(new PlaneGeometry(3600, 1800).rotateX(-Math.PI / 2).translate(0, WATER, 912), water())
+
+    sky.frustumCulled = false
+    sky.renderOrder = -1
+    this.scene.add(sky, sea)
+  }
+
+  private raise({ blocks, ground }: Town) {
+    const solid = surface()
+    const dark = shadow()
+
+    for (const block of blocks) {
+      const shape = shapeOf(block)
+      const mesh = new Mesh(shape, solid)
+
+      shape.computeBoundingBox()
+      this.scene.add(mesh)
+      this.cityShades.add(new Mesh(shape, dark))
+      this.parts.push({ mesh, reach: shape.boundingBox!, far: block.far, all: block.faces.length })
+    }
+
+    this.ground = ground
+    air.ground.value = picture(ground.dots, ground.width, ground.height)
+    this.shadeCity()
+  }
+
+  private shadeCity() {
+    for (const { mesh, all } of this.parts) mesh.geometry.setDrawRange(0, all)
+
+    this.cityShade.draw(this.pen, [this.cityShades], WHOLE.middle, WHOLE.reach)
+    air.cityShade.value = this.cityShade.picture
+    air.cityShadeAt.value = this.cityShade.at
+    air.cityShadeDot.value.set(...this.cityShade.dot(WHOLE.reach * 2))
+  }
+
+  private readonly draw = (at: number) => {
+    const { pen, eye, life } = this
+    const seconds = Math.min((at - this.last) / 1000, 0.1)
+    const spent = at - this.last
+
+    this.last = at
+    this.frame = requestAnimationFrame(this.draw)
+    this.size()
+
+    const { time, weather } = this.now()
+
+    eye.step(this.still ? 0 : seconds, (x, z) => (this.ground ? tallAt(this.ground, x, z) : 0))
+    if (!this.still) life.step(seconds, time, weather)
+
+    this.breathe(seconds, time, weather)
+    this.troupe?.play(life, this.still ? 0 : seconds, air.night.value, weather, eye.camera)
+    for (const { mesh, reach, far, all } of this.parts)
+      mesh.geometry.setDrawRange(0, reach.distanceToPoint(eye.camera.position) < DETAILED ? all : far)
+
+    const around = Math.min(130, Math.max(24, eye.now.far * 0.9))
+
+    const close = eye.now.far < CLOSE
+
+    air.closeUp.value = close ? 1 : 0
+    this.moverShade.draw(pen, close ? [this.moverShades, this.cityShades] : [this.moverShades], new Vector3(eye.now.x, 0, eye.now.z), around)
+    air.moverShade.value = this.moverShade.picture
+    air.moverShadeAt.value = this.moverShade.at
+    air.moverShadeDot.value.set(...this.moverShade.dot(around * 2))
+
+    if (this.ground) {
+      pen.clear()
+      pen.render(this.scene, eye.camera)
+    }
+
+    this.after()
+    this.keepPace(spent)
+  }
+
+  private size() {
+    const { canvas, eye } = this
+    const [w, h] = [Math.round(eye.width * this.sharp), Math.round(eye.height * this.sharp)]
+
+    if (canvas.width !== w || canvas.height !== h) this.pen.setSize(w, h, false)
+  }
+
+  /** Lets the light and the weather change gently. */
+  private breathe(seconds: number, time: number, weather: Weather) {
+    const share = this.settled ? 1 - Math.exp(-seconds * 0.9) : 1
+    const { sky } = weather
+    const ease = (to: { value: number }, goal: number) => (to.value += (goal - to.value) * share)
+
+    this.settled = true
+    air.clock.value += seconds
+    ease(air.night, darkness(time))
+    ease(air.cloud, { clear: 0, windy: 0.3, cloudy: 0.7, snow: 0.75, rain: 0.9, storm: 1 }[sky])
+    ease(air.wet, isWet(weather) && sky !== 'snow' ? 1 : 0)
+    ease(air.snow, sky === 'snow' ? 1 : 0)
+    ease(air.hot, isHot(weather) ? 1 : 0)
+    ease(air.mist, { clear: 560, windy: 520, cloudy: 430, snow: 230, rain: 270, storm: 220 }[sky])
+
+    const since = air.clock.value % 11
+
+    air.flash.value = sky === 'storm' && !this.still && since < 0.5 ? 0.7 * (1 - since * 2) * (since > 0.15 && since < 0.22 ? 0.2 : 1) : 0
+  }
+
+  /** Draws fewer dots when the device can't keep up. */
+  private keepPace(spent: number) {
+    if (spent > 400 || !this.ground) return
+
+    this.pace.spent += spent
+    if (++this.pace.frames < 45) return
+
+    const usual = this.pace.spent / this.pace.frames
+    const most = Math.min(devicePixelRatio, SHARPEST)
+
+    this.pace = { spent: 0, frames: 0 }
+    if (usual > SLOW) this.sharp = Math.max(Math.min(SOFTEST, most), this.sharp * 0.85)
+    else if (usual < FAST) this.sharp = Math.min(most, this.sharp * 1.1)
+  }
+}
+
+function shapeOf({ at, normal, colour, glow, faces }: Block) {
+  const shape = new BufferGeometry()
+
+  shape.setAttribute('position', new BufferAttribute(at, 3))
+  shape.setAttribute('finish', new BufferAttribute(normal, 4, true))
+  shape.setAttribute('colour', new BufferAttribute(colour, 4, true))
+  shape.setAttribute('glow', new BufferAttribute(glow, 4, true))
+  shape.setIndex(new BufferAttribute(faces, 1))
+
+  return shape
+}
