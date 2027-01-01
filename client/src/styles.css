@@ -969,6 +969,35 @@ form.card h3 {
   background: var(--pri);
   color: var(--on);
 }
+.wares,
+.ware,
+.receipt {
+  display: grid;
+  gap: 12px;
+}
+.ware .room {
+  margin: 0;
+}
+.cost {
+  font-size: 22px;
+}
+.try-on {
+  position: relative;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  height: 300px;
+  border-radius: 14px;
+  background: radial-gradient(circle at 50% 35%, #fff6df, #f3d9a6);
+}
+.try-on > .figure {
+  width: auto;
+  height: 284px;
+}
+.try-on > .portrait:not(.figure) {
+  width: 300px;
+  background: none;
+}
 .wheels ul {
   display: grid;
   gap: 8px;

@@ -72,6 +72,7 @@ npx tsx server/src/week.ts 30 --all --seed=7   # 30 days, every event, a differe
 - **People get about on foot, on wheels or by boat.** They hire a bicycle, scooter, car or boat for the day, buy one from the showroom or the boatyard, or buy one to hire out. Walking is tiring, and wet when it rains. When it’s raining or they’re worn out, people who can spare it take a taxi, and the fare goes to whoever’s driving. Boats are for going out on the water, alone or with a friend, and the grocer buys the catch. Things break down and get crashed, owners pay for upkeep, and only adults drive. Children can have bicycles.
 - **You can buy a character a vehicle.** Open City, then Bikes, cars and boats. The showroom phones to tell them it’s ready, and what they make of that is up to them.
 - **Everyone has a standing in town,** from looked down on to looked up to. Being liked counts most, then work, money, how well someone dresses and what they drive. It moves slowly, and it shapes votes, loans, who gets picked for a job, and first impressions with people who care about status. Children under 13 aren't judged.
+- **There’s a shop.** Open City, then Shop, to buy a character a set of clothes or furniture in colours the market doesn’t have. It’s paid for with real money through Paystack, and a delivery turns up at their door. The sets do no more for anyone than the same things from the market, and characters can’t sell them.
 
 ## Checks
 
@@ -83,4 +84,4 @@ npm run build
 
 ## Not here yet
 
-Empty lots to build on, wells and mines, the other two cities, and handsels you can buy with real money or cash out.
+Empty lots to build on, wells and mines, the other two cities, and handsels you can buy with real money. Handsels will never be something you can cash out.

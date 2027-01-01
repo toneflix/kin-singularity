@@ -294,6 +294,8 @@ export interface World {
   debts: Debt[]
   homes?: Home[]
   things?: Thing[]
+  /** What has come from the shop lately: the payment it was bought with, and the real time it came. */
+  parcels?: { id: string; at: number }[]
   vehicles?: Vehicle[]
   asks?: Ask[]
   secrets?: Secret[]

@@ -23,7 +23,7 @@ const KEPT = [
   {
     what: 'Your plan and payments',
     details:
-      'Which plan you’re on, when it renews, what you paid and when, the email address you paid with, and codes from Paystack that let us renew your plan on the same card. Paystack handles your card details, and we never see them.',
+      'Which plan you’re on, when it renews, what you paid and when, the email address you paid with, and codes from Paystack that let us renew your plan on the same card. If you buy something from the shop, we also keep what it was and who it was for. Paystack handles your card details, and we never see them.',
     why: 'To give you what you’ve paid for, and because tax and accounting laws ask for it.',
   },
   {

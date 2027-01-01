@@ -64,6 +64,7 @@ export function PersonBody({
   onFellow,
   onProfile,
   onPlans,
+  onShop,
 }: {
   p: PersonDetail
   now: number
@@ -85,6 +86,7 @@ export function PersonBody({
   onFellow: (name: string) => void
   onProfile: (name: string) => void
   onPlans: () => void
+  onShop: () => void
 }) {
   const theirs = p.kind === 'character' && p.alive && !p.yours && !p.free
   const tabs = p.yours
@@ -127,7 +129,7 @@ export function PersonBody({
       </div>
       {theirs && shown !== 'mind' && <AskForm key={`ask ${p.id}`} p={p} mine={mine} asks={asks} send={send} onAsks={onAsks} />}
       {theirs && shown === 'life' && <Watcher name={p.name} watcher={watcher} send={send} onFellow={onFellow} onProfile={onProfile} />}
-      {shown === 'life' && <Life p={p} send={send} now={now} star={star} onStar={onStar} funds={funds} slots={slots} onPlans={onPlans} />}
+      {shown === 'life' && <Life p={p} send={send} now={now} star={star} onStar={onStar} funds={funds} slots={slots} onPlans={onPlans} onShop={onShop} />}
       {shown === 'mind' && <Mind key={p.id} p={p} now={now} send={send} />}
       {shown === 'people' && <Bonds p={p} onOpen={onOpen} />}
       {shown === 'memories' && (
@@ -176,6 +178,7 @@ function Life({
   funds,
   slots,
   onPlans,
+  onShop,
 }: {
   p: PersonDetail
   now: number
@@ -185,6 +188,7 @@ function Life({
   funds: number
   slots: number
   onPlans: () => void
+  onShop: () => void
 }) {
   return (
     <>
@@ -253,6 +257,11 @@ function Life({
       )}
       {p.yours && p.alive && p.age >= 3 && <Whisper key={p.id} p={p} send={send} />}
       {p.yours && p.alive && <Gift p={p} send={send} funds={funds} />}
+      {p.yours && p.alive && p.age >= 3 && (
+        <Button icon="gift" className="wide" onClick={onShop}>
+          Find {p.name} something in the shop
+        </Button>
+      )}
       {p.yours && p.alive && !star && (
         <Button icon="star" onClick={onStar} className="wide">
           Keep an eye on {p.name}

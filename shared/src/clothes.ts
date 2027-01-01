@@ -14,9 +14,21 @@ export const COLOURS = {
   navy: { name: 'navy', hex: '#3d5488' },
   purple: { name: 'purple', hex: '#8a62b8' },
   pink: { name: 'pink', hex: '#f09ab0' },
+  gold: { name: 'gold', hex: '#d9a520' },
+  silver: { name: 'silver', hex: '#cfd8e3' },
+  midnight: { name: 'midnight blue', hex: '#26305f' },
+  mint: { name: 'mint', hex: '#a5e3c4' },
+  lilac: { name: 'lilac', hex: '#c9b2f0' },
+  plum: { name: 'plum', hex: '#7c2f5c' },
 } as const
 
 export type Colour = keyof typeof COLOURS
+
+/** Colours that only come from the shop. */
+export const SHOP_COLOURS: readonly Colour[] = ['gold', 'silver', 'midnight', 'mint', 'lilac', 'plum']
+
+/** What the market sells and new characters can start out with. */
+export const MARKET_COLOURS = (Object.keys(COLOURS) as Colour[]).filter((c) => !SHOP_COLOURS.includes(c))
 
 export interface Garment {
   name: string
@@ -110,6 +122,8 @@ export type Outfit = Partial<Record<Slot, Piece>>
 export interface Owned extends Piece {
   /** From -5 (never again) to 5 (a favourite). Compliments and insults move it. */
   liked: number
+  /** The payment it was bought with in the shop. It's theirs for good, so it's never given away or thrown out. */
+  parcel?: string
 }
 
 export const garmentOf = (piece: Piece): Garment => (CLOTHES[piece.slot] as Record<string, Garment>)[piece.kind]!
@@ -129,6 +143,7 @@ export const warmthOf = (wearing: Outfit) =>
 
 export const samePiece = (a: Piece, b: Piece) => a.slot === b.slot && a.kind === b.kind && a.colour === b.colour
 
+/** Whether something is a piece of clothing that anyone can have. */
 export function isPiece(value: unknown, slot: Slot): value is Piece {
   if (!value || typeof value !== 'object') return false
 
@@ -139,7 +154,7 @@ export function isPiece(value: unknown, slot: Slot): value is Piece {
     typeof piece.kind === 'string' &&
     typeof piece.colour === 'string' &&
     Object.hasOwn(CLOTHES[slot], piece.kind) &&
-    Object.hasOwn(COLOURS, piece.colour)
+    MARKET_COLOURS.includes(piece.colour)
   )
 }
 

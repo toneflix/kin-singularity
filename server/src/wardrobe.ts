@@ -1,6 +1,6 @@
 import {
   CLOTHES,
-  COLOURS,
+  MARKET_COLOURS,
   NEEDED,
   PLAIN_LOOK,
   SLOTS,
@@ -96,7 +96,7 @@ export function quirk(words: string) {
 
 const everyPiece = (slot: Slot): Piece[] =>
   Object.keys(CLOTHES[slot]).flatMap((kind) =>
-    (Object.keys(COLOURS) as Colour[]).map((colour) => ({ slot, kind, colour })),
+    MARKET_COLOURS.map((colour) => ({ slot, kind, colour })),
   )
 
 /** What people own, what they put on, and what they make of each other's clothes. */
@@ -198,7 +198,7 @@ export class Wardrobe {
     if (wardrobe.length > MOST_OWNED) {
       const worn = Object.values(p.wearing ?? {})
       const worst = wardrobe
-        .filter((o) => o !== mine && !worn.some((w) => samePiece(w, o)))
+        .filter((o) => o !== mine && !o.parcel && !worn.some((w) => samePiece(w, o)))
         .filter((o) => wardrobe.filter((x) => x.slot === o.slot).length > 1)
         .sort((a, b) => a.liked - b.liked)[0]
 
@@ -311,6 +311,7 @@ export class Wardrobe {
 
     return (
       OUTER.flatMap((slot) => p.wearing?.[slot] ?? [])
+        .filter((piece) => !p.wardrobe?.some((o) => o.parcel && samePiece(o, piece)))
         .filter((piece) => gain(piece) >= 1)
         .sort((a, b) => gain(a) - gain(b))[0] ?? null
     )
@@ -416,6 +417,30 @@ export class Wardrobe {
     )
 
     return seen.filter((x, i) => seen.findIndex((y) => y.kind === x.kind) === i).slice(0, 2)
+  }
+
+  /** Puts a set from the shop in someone's wardrobe. They try it on right away. */
+  receive(p: Person, wear: Outfit, parcel: string) {
+    this.settle(p)
+
+    for (const piece of Object.values(wear)) {
+      const mine = this.own(p, piece)
+
+      mine.liked = 3
+      mine.parcel = parcel
+    }
+
+    p.wearing = { ...p.wearing, ...wear }
+  }
+
+  /** Takes back everything that came in a parcel. */
+  sendBack(p: Person, parcel: string) {
+    const gone = (p.wardrobe ?? []).filter((o) => o.parcel === parcel)
+
+    if (!gone.length) return
+
+    p.wardrobe = p.wardrobe!.filter((o) => !gone.includes(o))
+    if (Object.values(p.wearing ?? {}).some((w) => gone.some((o) => samePiece(o, w)))) this.dress(p, 'free')
   }
 
   buy(p: Person, piece: Piece): boolean {

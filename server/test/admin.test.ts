@@ -1,6 +1,9 @@
 import {
   ADMIN_ROWS,
+  BUNDLES,
+  MARKET_COLOURS,
   PERMISSION_NAMES,
+  SHOP_COLOURS,
   billingOf,
   endOf,
   type AdminAnswer,
@@ -50,7 +53,7 @@ async function open(names = ['Kofi', 'Mina'], env = {}) {
   const plans = new Plans(accounts.plans)
   const memberships = new Memberships(plans, accounts.plans)
   const game = makeGame({ ...CLOUD, AI_FULL_MODEL: 'better' }, {}, undefined, memberships)
-  const cashier = new Cashier(plans, memberships, accounts.plans, new Paystack(cfg.paystack!))
+  const cashier = new Cashier(plans, memberships, accounts.plans, new Paystack(cfg.paystack!), game.parcels)
   const stores = { roles: accounts.roles, plans: accounts.plans, profiles: accounts.profiles }
   const office = new Office({ game, roles: new Roles(accounts.roles), plans, memberships, cashier, stores })
 
@@ -395,7 +398,7 @@ describe('paying', () => {
     const { payments } = (await world.ask(ME, 'payments', { do: 'payments', after: '' })).answer
     const { overview } = (await world.ask(ME, 'overview', { do: 'overview' })).answer
 
-    expect(payments.map((p) => [p.handler, p.plan, p.amount, p.state])).toEqual([['Kofi', 'Household', 800, 'paid']])
+    expect(payments.map((p) => [p.handler, p.what, p.amount, p.state])).toEqual([['Kofi', 'Household', 800, 'paid']])
     expect(overview).toMatchObject({
       handlers: { total: 3 },
       income: [{ amount: 800, currency: 'USD' }],
@@ -605,5 +608,126 @@ describe('paying', () => {
     expect((await again.plans.paying('Kofi'))!.deal).toMatchObject({ card: 'AUTH_kofi@x.test', price: 800 })
     expect((await again.roles.handler(ME))!.role).toBe('admin')
     await again.close()
+  })
+})
+
+describe('the shop', () => {
+  /** A world where Kofi watches over Ada, and a way to buy her something. */
+  async function visit() {
+    const world = await open()
+    const { game, cashier } = world
+    const fake = fakePaystack(world)
+
+    game.greet('Kofi')
+    game.claim('Kofi', 'ada')
+
+    const ada = game.w.people.ada!
+    const order = async (bundle: string) =>
+      (await cashier.sell('Kofi', game.order('Kofi', 'ada', bundle), 'kofi@x.test')).reference
+
+    return { ...world, ...fake, ada, order }
+  }
+
+  it('brings someone what was bought for them, once', async () => {
+    const { accounts, asked, ada, order, pay, tell, cashier, memberships, game } = await visit()
+    const reference = await order('opening_night')
+
+    expect(asked.at(-1)!.body).toMatchObject({ amount: 400, currency: 'USD' })
+    expect(ada.wardrobe!.some((o) => o.parcel)).toBe(false)
+
+    await pay(reference)
+    await tell('charge.success', { reference })
+    await cashier.collect()
+
+    expect(ada.wardrobe!.filter((o) => o.parcel === reference)).toHaveLength(4)
+    expect(ada.wearing!.jacket).toMatchObject({ kind: 'blazer', colour: 'gold' })
+    expect(game.w.events.filter((e) => e.title === 'A delivery comes for Ada')).toHaveLength(1)
+    expect(memberships.of('Kofi').from).toBe('default')
+    expect(await accounts.plans.payments(null, 9)).toMatchObject([{ what: 'Opening night', period: null, state: 'paid' }])
+    await expect(order('opening_night')).rejects.toThrow(/already has this/)
+  })
+
+  it('brings it again when the world forgot, until it’s surely saved', async () => {
+    const { accounts, ada, order, pay, cashier, game } = await visit()
+    const reference = await order('playroom')
+    const theirs = () => game.w.things!.filter((t) => t.parcel === reference && t.owner === ada.id)
+
+    await pay(reference)
+    expect(theirs()).toHaveLength(3)
+
+    game.w.things = game.w.things!.filter((t) => !t.parcel)
+    game.w.parcels = []
+    await cashier.collect()
+    expect(theirs()).toHaveLength(3)
+
+    at(Date.now() + DAY)
+    await cashier.collect()
+    expect(await accounts.plans.undelivered(9)).toEqual([])
+    expect(game.w.parcels).toEqual([])
+  })
+
+  it('takes it back after a refund', async () => {
+    const { ada, order, pay, charges, tell, game } = await visit()
+
+    for (const bundle of ['first_frost', 'playroom']) {
+      const reference = await order(bundle)
+
+      await pay(reference)
+      charges.get(reference)!.status = 'reversed'
+      await tell('refund.processed', { transaction_reference: reference })
+    }
+
+    expect(ada.wardrobe!.some((o) => o.parcel)).toBe(false)
+    expect(Object.values(ada.wearing!).some((o) => o.colour === 'silver')).toBe(false)
+    expect(game.w.things!.some((t) => t.parcel)).toBe(false)
+  })
+
+  it('sends the money back when whoever it was for has died', async () => {
+    const { accounts, ada, order, pay, charges } = await visit()
+    const reference = await order('spring_fair')
+
+    ada.alive = false
+    await pay(reference)
+
+    expect(charges.get(reference)!.status).toBe('reversed')
+    expect(await accounts.plans.payment(reference)).toMatchObject({ state: 'refunded' })
+  })
+
+  it('refuses what someone can’t use, and characters who aren’t yours', async () => {
+    const { ada, game, order } = await visit()
+
+    await expect(order('a crown')).rejects.toThrow(/isn’t in the shop/)
+    expect(() => game.order('Mina', 'ada', 'playroom')).toThrow()
+
+    ada.address = null
+    await expect(order('playroom')).rejects.toThrow(/need a home/)
+  })
+
+  it('never lets what came from the shop be sold or given away', async () => {
+    const { ada, game, order, pay } = await visit()
+
+    await pay(await order('first_frost'))
+    await pay(await order('playroom'))
+    game.w.things = game.w.things!.filter((t) => t.owner !== ada.id || t.parcel)
+    for (const t of game.w.things) t.since = -1e9
+    game.w.accounts['bank:ada'] = 0
+    game.w.accounts['cash:ada'] = 0
+
+    const { wardrobe, homes } = game.simulation
+    const options: string[] = []
+    const friend = game.w.people.tomas!
+
+    game.decisions.furnishing.options(ada, (_, label) => options.push(label))
+    expect(options.some((o) => o.startsWith('Sell'))).toBe(false)
+    expect(game.decisions.furnishing.present(ada, friend)).toBeNull()
+    expect(homes.things.ownedBy('ada')).toHaveLength(3)
+
+    expect(wardrobe.spareFor(ada, friend)?.colour).not.toBe('silver')
+  })
+
+  it('keeps the shop’s colours out of the market', () => {
+    expect(SHOP_COLOURS.some((c) => MARKET_COLOURS.includes(c))).toBe(false)
+    for (const bundle of Object.values(BUNDLES))
+      for (const { colour } of [...Object.values(bundle.wear), ...bundle.furnish]) expect(SHOP_COLOURS).toContain(colour)
   })
 })

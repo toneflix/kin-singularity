@@ -151,6 +151,8 @@ export interface Thing {
   since: number
   /** Who gave it to them or left it to them. */
   from?: { id: string; name: string }
+  /** The payment it was bought with in the shop. Nobody can sell it or give it away. */
+  parcel?: string
 }
 
 /** Something at home, as the handler of anyone who lives there sees it. */

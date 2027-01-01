@@ -67,6 +67,8 @@ export type FromClient =
   /** Starts paying for a plan. */
   /** `email` is for receipts, and only counts when the account doesn't have one. */
   | { t: 'buy'; plan: string; cycles: number; email: string }
+  /** Starts paying for something from the shop, for one of their characters. */
+  | { t: 'order'; bundle: string; person: string; email: string }
   /** Moves someone who's already paying to another plan, or only says what it would cost. */
   | { t: 'switch'; plan: string; cycles: number; sure: boolean }
   /** Cancels a plan at the end of what's been paid for, or carries on with it after all. */

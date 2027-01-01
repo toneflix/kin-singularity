@@ -4,7 +4,7 @@ import { dateText } from '../Plans.tsx'
 import type { AdminPages } from '../world.ts'
 import { Loading, Steps, useSteps, type SectionProps } from './parts.tsx'
 
-const lasting = ({ interval, frequency }: PaymentRow['period']) =>
+const lasting = ({ interval, frequency }: NonNullable<PaymentRow['period']>) =>
   `${frequency} ${interval}${frequency === 1 ? '' : 's'}`
 
 export function Payments({ ask, live, pages }: SectionProps & { pages: AdminPages }) {
@@ -25,7 +25,7 @@ export function Payments({ ask, live, pages }: SectionProps & { pages: AdminPage
           <thead>
             <tr>
               <th>Handler</th>
-              <th>Plan</th>
+              <th>For</th>
               <th>Date</th>
               <th className="right">Amount</th>
               <th>Status</th>
@@ -36,7 +36,8 @@ export function Payments({ ask, live, pages }: SectionProps & { pages: AdminPage
               <tr key={p.id}>
                 <td>{p.handler}</td>
                 <td>
-                  {p.plan}, {lasting(p.period)}
+                  {p.what}
+                  {p.period && `, ${lasting(p.period)}`}
                 </td>
                 <td>{dateText(p.at)}</td>
                 <td className="right">{moneyText(p.amount, p.currency)}</td>
