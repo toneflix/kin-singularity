@@ -36,7 +36,7 @@ class Host {
 
   async start() {
     await this.server.listen()
-    console.log(`Singularity Never is listening on port ${this.cfg.port}.`)
+    console.log(`Kin Singularity is listening on port ${this.cfg.port}.`)
 
     await this.store.take()
     await this.accounts.open()

@@ -111,7 +111,7 @@ export class GameServer {
   private health(req: IncomingMessage, res: ServerResponse) {
     const path = req.url?.split('?')[0]
     const ok = req.method === 'GET' && (path === '/health' || path === '/')
-    const body = ok ? { ok, game: 'Singularity Never', world: this.running ? 'running' : 'waiting' } : { ok }
+    const body = ok ? { ok, game: 'Kin Singularity', world: this.running ? 'running' : 'waiting' } : { ok }
 
     res.writeHead(ok ? 200 : 404, { 'content-type': 'application/json', 'x-content-type-options': 'nosniff' })
     res.end(JSON.stringify(body))

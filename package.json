@@ -1,5 +1,5 @@
 {
-  "name": "singularity-never",
+  "name": "kin-singularity",
   "private": true,
   "type": "module",
   "workspaces": ["shared", "server", "client"],

@@ -18,8 +18,8 @@ function letter(subject: string, before: string[], digits: string | null, after:
 
   return {
     subject,
-    text: [...before, ...(digits ? [spaced(digits)] : []), ...after, 'Singularity Never'].join('\n\n'),
-    html: `<!doctype html><html lang="en"><body style="margin:0;padding:24px;background:#8fd6ff;font-family:Nunito,Arial,sans-serif"><div style="max-width:440px;margin:auto;padding:24px;border-radius:20px;background:#1270d6;color:#fff"><h1 style="margin:0 0 16px;font-size:22px">Singularity Never</h1>${before.map(p).join('')}${big}${after.map(p).join('')}</div></body></html>`,
+    text: [...before, ...(digits ? [spaced(digits)] : []), ...after, 'Kin Singularity'].join('\n\n'),
+    html: `<!doctype html><html lang="en"><body style="margin:0;padding:24px;background:#8fd6ff;font-family:Nunito,Arial,sans-serif"><div style="max-width:440px;margin:auto;padding:24px;border-radius:20px;background:#1270d6;color:#fff"><h1 style="margin:0 0 16px;font-size:22px">Kin Singularity</h1>${before.map(p).join('')}${big}${after.map(p).join('')}</div></body></html>`,
   }
 }
 
@@ -27,7 +27,7 @@ const IGNORE = 'If this wasn’t you, you can ignore this email. Nothing happens
 
 export const welcomeLetter = (name: string, digits: string) =>
   letter(
-    'Your code for Singularity Never',
+    'Your code for Kin Singularity',
     [`Hi ${name}. Type this code into the game to finish creating your account.`],
     digits,
     ['It works for 15 minutes.', IGNORE],

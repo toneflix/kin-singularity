@@ -1,4 +1,4 @@
-# Singularity Never
+# Kin Singularity
 
 The singularity is real, it made you a watcher.
 

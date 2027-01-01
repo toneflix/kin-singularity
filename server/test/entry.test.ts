@@ -268,7 +268,7 @@ describe('signing in somewhere else', () => {
 
 describe('sending email', () => {
   const letter = { subject: 'Hi', text: 'Hello', html: '<p>Hello</p>' }
-  const from = { MAIL_FROM: 'Singularity Never <hi@example.com>' }
+  const from = { MAIL_FROM: 'Kin Singularity <hi@example.com>' }
 
   it('goes through Resend', async () => {
     const fetched = vi.fn(async (_url: string, _init: RequestInit) => answer({ id: '1' }))
@@ -285,7 +285,7 @@ describe('sending email', () => {
     expect(init.headers).toMatchObject({ authorization: 'Bearer key' })
     expect(JSON.parse(String(init.body))).toEqual({
       ...letter,
-      from: '"Singularity Never" <hi@example.com>',
+      from: '"Kin Singularity" <hi@example.com>',
       to: ['a@b.com'],
     })
   })
@@ -303,7 +303,7 @@ describe('sending email', () => {
 
     expect(url).toBe('https://api.sendpulse.com/smtp/emails')
     expect(email).toMatchObject({
-      from: { name: 'Singularity Never', email: 'hi@example.com' },
+      from: { name: 'Kin Singularity', email: 'hi@example.com' },
       to: [{ email: 'a@b.com' }],
     })
     expect(Buffer.from(email.html, 'base64').toString()).toBe(letter.html)

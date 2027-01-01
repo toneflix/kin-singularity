@@ -1,4 +1,4 @@
-# Putting Singularity Never online
+# Putting Kin Singularity online
 
 There are two halves:
 
@@ -41,7 +41,7 @@ The settings are in [`client/wrangler.jsonc`](../client/wrangler.jsonc), so Clou
 
    | Setting | Value |
    | --- | --- |
-   | Project name | `singularity-never` (it has to match `name` in `client/wrangler.jsonc`) |
+   | Project name | `kin-singularity` (it has to match `name` in `client/wrangler.jsonc`) |
    | Root directory | leave as the top of the repository |
    | Build command | `npm run build:client` |
    | Deploy command | `npx wrangler deploy --config client/wrangler.jsonc` |
@@ -62,7 +62,7 @@ VITE_SERVER_URL=https://your-server.up.railway.app npm run deploy:client
 Go back to Railway and add one more variable, using the client's address with no slash at the end:
 
 ```
-ALLOWED_ORIGINS=https://singularity-never.your-name.workers.dev
+ALLOWED_ORIGINS=https://kin-singularity.your-name.workers.dev
 ```
 
 Now other websites can't connect to your world. If you add your own domain later, put both addresses in, separated by a comma.
@@ -85,7 +85,7 @@ The default model is `@cf/google/gemma-4-26b-a4b-it`. Cloudflare's free allowanc
 
 Without this, people sign up with a name and a password, and get a recovery code to write down. With it, they confirm their email address and can reset a forgotten password by themselves.
 
-Pick one service and add its variables on Railway, along with `MAIL_FROM`, such as `Singularity Never <hello@your-domain.com>`. The service has to know you own that address, so follow its steps for adding a sender or a domain first.
+Pick one service and add its variables on Railway, along with `MAIL_FROM`, such as `Kin Singularity <hello@your-domain.com>`. The service has to know you own that address, so follow its steps for adding a sender or a domain first.
 
 | `MAIL_PROVIDER` | Also needs |
 | --- | --- |
