@@ -6,7 +6,7 @@ import type { CrowdView, Gaze } from './crowd.ts'
 import type { NewLife } from './creation.ts'
 import type { FellowLife, FellowPage, FellowQuery, HandlerView, TieAct } from './fellows.ts'
 import type { PeoplePage, PeopleQuery } from './people.ts'
-import type { Membership, Quote, Shop } from './plans.ts'
+import type { Checkout, Membership, Quote, Shop } from './plans.ts'
 import type { HomeView } from './property.ts'
 import type { Permission } from './roles.ts'
 import type { VehicleView } from './vehicles.ts'
@@ -58,13 +58,16 @@ export type FromClient =
   | { t: 'fellow'; name: string; before: number | null }
   | { t: 'plans' }
   /** Starts paying for a plan. */
-  | { t: 'buy'; plan: string; cycles: number }
+  /** `email` is for receipts, and only counts when the account doesn't have one. */
+  | { t: 'buy'; plan: string; cycles: number; email: string }
   /** Moves someone who's already paying to another plan, or only says what it would cost. */
   | { t: 'switch'; plan: string; cycles: number; sure: boolean }
   /** Cancels a plan at the end of what's been paid for, or carries on with it after all. */
   | { t: 'renew'; on: boolean }
-  /** Asks where to change a card and find receipts. */
-  | { t: 'receipts' }
+  /** Pays for the next period with another card, and uses that one from then on. */
+  | { t: 'card' }
+  /** Says that a checkout went through, so that the server asks Paystack about it. */
+  | { t: 'paid'; reference: string }
   | { t: 'admin'; ask: AdminAsk }
 
 /** What a handler has and may do. */
@@ -110,11 +113,8 @@ export type FromServer =
   /** Their plan or what they may do has changed. */
   | { t: 'account'; account: Account }
   | { t: 'shop'; shop: Shop }
-  /** Opens the checkout for this transaction. */
-  | { t: 'checkout'; transaction: string }
+  | { t: 'checkout'; checkout: Checkout }
   | { t: 'quote'; quote: Quote }
-  /** An address to open, such as Paddle's page for cards and receipts. */
-  | { t: 'visit'; url: string }
   | { t: 'admin'; answer: AdminAnswer }
   | { t: 'done'; what: FromClient['t']; message: string }
   | { t: 'sorry'; what: FromClient['t']; message: string }

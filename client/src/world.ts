@@ -1,5 +1,6 @@
 import {
   START_CONTENT,
+  type Checkout,
   WHOLE_CITY,
   WHO_MAX,
   type Account,
@@ -25,7 +26,6 @@ import {
   type VehicleView,
 } from '@singularity/shared'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { visit } from './away.ts'
 import { withPage, type FellowPages } from './Fellows.tsx'
 import { socketAddress } from './settings.ts'
 
@@ -72,7 +72,7 @@ export interface World {
   account: Account | null
   shop: Shop | null
   /** The transaction that's ready to be paid. */
-  checkout: { transaction: string } | null
+  checkout: Checkout | null
   quote: Quote | null
   admin: AdminPages
   /** No more old story to fetch. */
@@ -341,11 +341,9 @@ export function useWorld(server: string, token: string) {
           case 'shop':
             return setWorld((w) => ({ ...w, shop: m.shop }))
           case 'checkout':
-            return setWorld((w) => ({ ...w, checkout: { transaction: m.transaction } }))
+            return setWorld((w) => ({ ...w, checkout: m.checkout }))
           case 'quote':
             return setWorld((w) => ({ ...w, quote: m.quote }))
-          case 'visit':
-            return visit(m.url)
           case 'admin':
             return setWorld((w) => ({ ...w, admin: { ...w.admin, [m.answer.page]: m.answer } }))
           case 'draft':

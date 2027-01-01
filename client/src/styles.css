@@ -1473,6 +1473,24 @@ input::placeholder {
   font-weight: 900;
   text-decoration: underline;
 }
+.site-links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0 16px;
+}
+.site-links a {
+  padding: 12px 0;
+  font-weight: 900;
+}
+.site-links a,
+.small a {
+  color: inherit;
+}
+.gate-box > .site-links {
+  color: #fff;
+  text-shadow: 0 2px 4px #000c;
+}
 .recovery {
   background: #fff;
   color: #1b1430;
@@ -1772,7 +1790,8 @@ input::placeholder {
   gap: 8px;
   align-items: center;
 }
-.card.mine {
+.card.mine,
+.card.receipts {
   display: grid;
   gap: 6px;
 }

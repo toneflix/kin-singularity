@@ -15,11 +15,11 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Accounts } from '../src/accounts.ts'
 import { openAccountStore } from '../src/accountstore.ts'
-import { Cashier, TooEarly } from '../src/cashier.ts'
+import { Cashier } from '../src/cashier.ts'
 import { readConfig } from '../src/config.ts'
 import { Memberships } from '../src/memberships.ts'
 import { Office } from '../src/office.ts'
-import { Paddle } from '../src/paddle.ts'
+import { Paystack } from '../src/paystack.ts'
 import { Plans } from '../src/plans.ts'
 import { Roles } from '../src/roles.ts'
 import { CLOUD, ME, makeGame } from './fake.ts'
@@ -27,11 +27,7 @@ import { CLOUD, ME, makeGame } from './fake.ts'
 /** Set TEST_DATABASE_URL to an empty database to check Postgres instead of files. */
 const DATABASE_URL = process.env.TEST_DATABASE_URL ?? ''
 const DAY = 86_400_000
-const PADDLE = {
-  PADDLE_API_KEY: 'pdl_sdbx_apikey_1',
-  PADDLE_CLIENT_TOKEN: 'test_1',
-  PADDLE_WEBHOOK_SECRET: 'pdl_ntfset_1',
-}
+const KEY = 'sk_test_1'
 
 async function open(names = ['Kofi', 'Mina']) {
   const cfg = readConfig({
@@ -39,7 +35,7 @@ async function open(names = ['Kofi', 'Mina']) {
     DATABASE_URL,
     ...CLOUD,
     AI_FULL_MODEL: 'better',
-    ...PADDLE,
+    PAYSTACK_SECRET_KEY: KEY,
   })
   const accounts = openAccountStore(cfg)
   const add = (id: string, name: string) =>
@@ -53,7 +49,7 @@ async function open(names = ['Kofi', 'Mina']) {
   const plans = new Plans(accounts.plans)
   const memberships = new Memberships(plans, accounts.plans)
   const game = makeGame({ ...CLOUD, AI_FULL_MODEL: 'better' }, {}, undefined, memberships)
-  const cashier = new Cashier(plans, memberships, accounts.plans, new Paddle(cfg.paddle!))
+  const cashier = new Cashier(plans, memberships, accounts.plans, new Paystack(cfg.paystack!))
   const stores = { roles: accounts.roles, plans: accounts.plans }
   const office = new Office({ game, roles: new Roles(accounts.roles), plans, memberships, cashier, stores })
 
@@ -231,7 +227,7 @@ describe('plans', () => {
     await no({ price: 10.5 }, /price/)
     await no({ price: 50 }, /least/)
     await no({ price: 0 }, /Set a price/)
-    await no({ currency: 'NGN' }, /currency/)
+    await no({ currency: 'EUR' }, /currency/)
     await no({ bulk: [{ cycles: 24, discount: 0, name: '' }] }, /up to a year/)
     await no({ bulk: [3, 3].map((cycles) => ({ cycles, discount: 5, name: '' })) }, /same length/)
     await no({ bulk: [{ cycles: 3, discount: 95, name: '' }] }, /discount/)
@@ -271,193 +267,296 @@ describe('plans', () => {
   })
 })
 
-/** Stands in for Paddle's API, and signs messages the way Paddle does. */
-function fakePaddle({ cashier }: World) {
-  const asked: { method: string; path: string; body: any }[] = []
-  let started = 0
-  const stamp = (at: number) => new Date(at).toISOString()
+interface FakeCharge {
+  reference: string
+  email: string
+  amount: number
+  currency: string
+  status: string
+  at: number
+  reusable: boolean
+}
 
-  const subscription = (some: object = {}) => ({
-    id: 'sub_1',
-    customer_id: 'ctm_1',
-    status: 'active',
-    canceled_at: null,
-    updated_at: stamp(Date.now()),
-    current_billing_period: { ends_at: stamp(Date.now() + 30 * DAY) },
-    scheduled_change: null,
-    items: [{ quantity: 1, price: { unit_price: { amount: '800', currency_code: 'USD' }, billing_cycle: { interval: 'month', frequency: 1 } } }],
-    custom_data: { game: 'kin-singularity' },
-    ...some,
+/** Stands in for Paystack's API, and signs messages the way Paystack does. */
+function fakePaystack({ cashier }: World) {
+  const asked: { method: string; path: string; body: any }[] = []
+  const charges = new Map<string, FakeCharge>()
+  /** What the bank says to the next charges, or 'gone' when the answer gets lost after it went through. */
+  const bank = { says: 'success' as 'success' | 'failed' | 'pending' | 'paused' | 'gone' }
+  const shown = (c: FakeCharge, paused = false) => ({
+    ...c,
+    paused,
+    paid_at: new Date(c.at).toISOString(),
+    customer: { email: c.email, customer_code: 'CUS_1' },
+    authorization: { authorization_code: `AUTH_${c.email}`, reusable: c.reusable },
   })
+  const answer = (data: unknown, status = 200) =>
+    new Response(JSON.stringify({ status: status === 200, message: 'Paystack’s words', data }), { status })
 
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
     const path = new URL(String(url)).pathname
-    const body = JSON.parse(String(init?.body))
+    const body = init?.body ? JSON.parse(String(init.body)) : null
 
     asked.push({ method: init!.method!, path, body })
 
-    const data = path.endsWith('/preview')
-      ? { immediate_transaction: { details: { totals: { grand_total: '1234' } } } }
-      : path === '/transactions'
-        ? { id: `txn_${++started}` }
-        : path.endsWith('/portal-sessions')
-          ? { urls: { general: { overview: 'https://portal.test/' } } }
-          : subscription({
-              updated_at: stamp(Date.now() + 1),
-              ...(path.endsWith('/cancel') ? { scheduled_change: { action: 'cancel' } } : {}),
-            })
+    if (path.startsWith('/transaction/verify/')) {
+      const found = charges.get(path.split('/').at(-1)!)
 
-    return new Response(JSON.stringify({ data }), { status: 200 })
+      return found ? answer(shown(found)) : answer(null, 400)
+    }
+
+    if (path === '/refund') {
+      charges.get(body.transaction)!.status = 'reversed'
+
+      return answer({ id: 1 })
+    }
+
+    if (charges.has(body.reference)) return answer(null, 400)
+
+    const { reference, email, amount, currency } = body
+    const charge = { reference, email, amount, currency, status: 'abandoned', at: Date.now(), reusable: true }
+
+    charges.set(reference, charge)
+    if (path === '/transaction/initialize') return answer({ access_code: `code ${reference}` })
+
+    charge.status = bank.says === 'gone' ? 'success' : bank.says === 'paused' ? 'ongoing' : bank.says
+    if (bank.says === 'gone') throw new Error('The line went dead.')
+
+    return answer(shown(charge, bank.says === 'paused'))
   })
 
-  const tell = (event_type: string, data: object, secret = PADDLE.PADDLE_WEBHOOK_SECRET) => {
-    const body = JSON.stringify({ event_type, data })
-    const ts = Math.floor(Date.now() / 1000)
-    const h1 = createHmac('sha256', secret).update(`${ts}:${body}`).digest('hex')
+  const tell = (event: string, data: object, key = KEY) => {
+    const body = JSON.stringify({ event, data })
 
-    return cashier.hear(`ts=${ts};h1=${h1}`, body)
+    return cashier.hear(createHmac('sha512', key).update(body).digest('hex'), body)
   }
 
-  const paid = (id: string, some: object = {}) => ({
-    id,
-    subscription_id: 'sub_1',
-    currency_code: 'USD',
-    updated_at: stamp(Date.now()),
-    details: { totals: { grand_total: '960' } },
-    custom_data: { game: 'kin-singularity' },
-    ...some,
-  })
+  /** Finishes a checkout. */
+  const pay = async (reference: string, some: Partial<FakeCharge> = {}) => {
+    Object.assign(charges.get(reference)!, { status: 'success', at: Date.now(), ...some })
+
+    return tell('charge.success', { reference })
+  }
 
   /** Buys Household for Kofi, all the way through. */
   const buy = async () => {
-    const id = await cashier.buy('Kofi', 'household', 1)
+    const { reference } = await cashier.buy('Kofi', 'household', 1, 'kofi@x.test')
 
-    await tell('subscription.created', { ...subscription(), transaction_id: id })
-    await tell('transaction.completed', paid(id))
+    await pay(reference)
 
-    return id
+    return reference
   }
 
-  return { asked, tell, subscription, paid, buy, stamp }
+  const charged = () => asked.filter((a) => a.path === '/transaction/charge_authorization').map((a) => a.body)
+
+  return { asked, charges, bank, tell, pay, buy, charged }
 }
+
+/** Moves the clock. */
+const at = (time: number) => vi.spyOn(Date, 'now').mockReturnValue(time)
 
 describe('paying', () => {
   it('starts a checkout at our price, with the discount for paying a year at once', async () => {
     const world = await open()
-    const { asked } = fakePaddle(world)
+    const { asked } = fakePaystack(world)
+    const { code, reference } = await world.cashier.buy('Kofi', 'household', 12, 'kofi@x.test')
 
-    expect(await world.cashier.buy('Kofi', 'household', 12)).toBe('txn_1')
+    expect(code).toBe(`code ${reference}`)
     expect(asked[0]).toMatchObject({
-      path: '/transactions',
-      body: {
-        items: [
-          { quantity: 1, price: { unit_price: { amount: '7680', currency_code: 'USD' }, billing_cycle: { interval: 'year', frequency: 1 } } },
-        ],
-      },
+      path: '/transaction/initialize',
+      body: { reference, email: 'kofi@x.test', amount: 7680, currency: 'USD', channels: ['card'] },
     })
-    await expect(world.cashier.buy('Kofi', 'household', 5)).rejects.toThrow(/on offer/)
-    await expect(world.cashier.buy('Kofi', 'free', 1)).rejects.toThrow(/on offer/)
+    await expect(world.cashier.buy('Kofi', 'household', 5, 'kofi@x.test')).rejects.toThrow(/on offer/)
+    await expect(world.cashier.buy('Kofi', 'free', 1, 'kofi@x.test')).rejects.toThrow(/on offer/)
     expect(world.memberships.of('Kofi').from).toBe('default')
   })
-  it('puts someone on a plan once Paddle says so, and records what they paid', async () => {
+  it('puts someone on a plan once Paystack says so, and records what they paid', async () => {
     const world = await open()
-    const { buy, tell, paid } = fakePaddle(world)
+    const { buy, tell, charges } = fakePaystack(world)
     const id = await buy()
 
+    await tell('charge.success', { reference: id })
     expect(world.memberships.of('Kofi')).toMatchObject({ plan: { id: 'household' }, from: 'paid', ending: false })
-    await expect(world.cashier.buy('Kofi', 'family', 1)).rejects.toThrow(/already paying/)
+    await expect(world.cashier.buy('Kofi', 'family', 1, 'kofi@x.test')).rejects.toThrow(/already paying/)
     await expect(world.office.answer(ME, { do: 'give', id: 'Kofi', plan: 'family', cycles: 1 })).rejects.toThrow(/paying/)
-
-    await tell('transaction.completed', paid('txn_renewal'))
-    await tell('transaction.completed', paid('txn_renewal'))
 
     const { payments } = (await world.ask(ME, 'payments', { do: 'payments', after: '' })).answer
     const { overview } = (await world.ask(ME, 'overview', { do: 'overview' })).answer
 
-    expect(payments.map((p) => [p.handler, p.plan, p.amount, p.state])).toEqual(
-      Array(2).fill(['Kofi', 'Household', 960, 'paid']),
-    )
+    expect(payments.map((p) => [p.handler, p.plan, p.amount, p.state])).toEqual([['Kofi', 'Household', 800, 'paid']])
     expect(overview).toMatchObject({
       handlers: { total: 3 },
-      income: [{ amount: 1920, currency: 'USD' }],
+      income: [{ amount: 800, currency: 'USD' }],
       plans: [{ name: 'Household', paid: 1, given: 0 }, { name: 'Family' }],
       checkout: 'sandbox',
     })
 
-    await tell('adjustment.updated', { action: 'refund', status: 'approved', type: 'full', transaction_id: id })
-    await tell('transaction.completed', paid(id))
-    expect(await world.accounts.plans.income(0)).toEqual([{ amount: 960, currency: 'USD' }])
+    charges.get(id)!.status = 'reversed'
+    await tell('refund.processed', { transaction_reference: id })
+    await tell('charge.success', { reference: id })
+    expect(await world.accounts.plans.income(0)).toEqual([])
+    expect(world.memberships.of('Kofi').from).toBe('default')
   })
-  it('only believes Paddle, and only about what we sold', async () => {
+  it('only believes Paystack, and only about what we sold', async () => {
     const world = await open()
-    const { tell, subscription, cashier } = { ...fakePaddle(world), ...world }
+    const { tell, pay } = fakePaystack(world)
+    const { cashier, memberships } = world
 
     vi.spyOn(console, 'error').mockImplementation(() => {})
 
-    const id = await cashier.buy('Kofi', 'family', 1)
-    const started = { ...subscription(), transaction_id: id }
+    const { reference } = await cashier.buy('Kofi', 'family', 1, 'kofi@x.test')
 
-    await expect(tell('subscription.created', started, 'wrong')).rejects.toThrow(/didn’t come from Paddle/)
-    await expect(cashier.hear('ts=1;h1=00', '{}')).rejects.toThrow(/didn’t come/)
-    expect(await tell('subscription.created', started)).toBeNull()
-    expect(world.memberships.of('Kofi').from).toBe('default')
-    await expect(tell('subscription.updated', subscription({ id: 'sub_9' }))).rejects.toThrow(TooEarly)
-    expect(await tell('subscription.updated', subscription({ id: 'sub_9', custom_data: null }))).toBeNull()
+    await expect(tell('charge.success', { reference }, 'wrong')).rejects.toThrow(/didn’t come from Paystack/)
+    await expect(cashier.hear('00', '{}')).rejects.toThrow(/didn’t come/)
+    await tell('charge.success', { reference })
+    expect(memberships.of('Kofi').from).toBe('default')
+    await pay(reference, { amount: 200 })
+    expect(memberships.of('Kofi').from).toBe('default')
+    expect(await tell('charge.success', { reference: 'someone else’s' })).toBeNull()
+    expect(await cashier.look(reference, 'Mina')).toBeNull()
   })
-  it('ignores news that arrives late, and ends the plan when Paddle does', async () => {
+  it('renews on the same card once, even when the answer gets lost', async () => {
     const world = await open()
-    const { buy, tell, subscription, stamp } = fakePaddle(world)
+    const { buy, bank, charged } = fakePaystack(world)
+    const { cashier, memberships } = world
+
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    await buy()
+    expect(await cashier.collect()).toEqual([])
+
+    const due = memberships.of('Kofi').until!
+
+    bank.says = 'gone'
+    at(due + 1)
+    expect(await cashier.collect()).toEqual([])
+    expect(memberships.of('Kofi').from).toBe('paid')
+    at(due + 11 * 60_000)
+    expect(await cashier.collect()).toEqual(['Kofi'])
+    expect(charged()).toHaveLength(1)
+    expect(charged()[0]).toMatchObject({ authorization_code: 'AUTH_kofi@x.test', email: 'kofi@x.test', amount: 800 })
+    expect(memberships.of('Kofi').until).toBeGreaterThan(due + 27 * DAY)
+    expect(await world.accounts.plans.income(0)).toEqual([{ amount: 1600, currency: 'USD' }])
+  })
+  it('gives someone three days when a payment fails, and tries again each day', async () => {
+    const world = await open()
+    const { buy, bank, charged } = fakePaystack(world)
+    const { cashier, memberships } = world
 
     await buy()
-    await tell('subscription.updated', subscription({ status: 'canceled', canceled_at: stamp(0), updated_at: stamp(1000) }))
-    expect(world.memberships.of('Kofi').from).toBe('paid')
 
-    const now = Date.now()
+    const due = memberships.of('Kofi').until!
 
-    await tell('subscription.canceled', subscription({ status: 'canceled', canceled_at: stamp(now - 1), updated_at: stamp(now + 5) }))
-    expect(world.memberships.of('Kofi').from).toBe('default')
-    expect(await world.cashier.buy('Kofi', 'family', 1)).toBe('txn_2')
+    bank.says = 'paused'
+    for (const days of [0, 1, 2]) {
+      at(due + days * DAY + 1)
+      await cashier.collect()
+      expect(memberships.of('Kofi')).toMatchObject({ from: 'paid', late: true, until: due + 3 * DAY + 1 })
+    }
+
+    expect(new Set(charged().map((c) => c.reference)).size).toBe(3)
+    await expect(cashier.switch('Kofi', 'family', 1)).rejects.toThrow(/another card/)
+    at(due + 3 * DAY + 2)
+    await cashier.collect()
+    expect(charged()).toHaveLength(3)
+    expect(memberships.of('Kofi').from).toBe('default')
+    expect(await cashier.buy('Kofi', 'family', 1, 'kofi@x.test')).toBeTruthy()
   })
-  it('gives someone three days when a payment fails', async () => {
+  it('carries on with another card', async () => {
     const world = await open()
-    const { buy, tell, subscription, stamp } = fakePaddle(world)
+    const { buy, bank, pay, charged } = fakePaystack(world)
+    const { cashier, memberships } = world
 
     await buy()
 
-    const now = Date.now()
-    const late = (at: number) => subscription({ status: 'past_due', updated_at: stamp(at) })
+    const due = memberships.of('Kofi').until!
 
-    await tell('subscription.past_due', late(now + 10))
-    await tell('subscription.updated', late(now + DAY))
-    expect(world.memberships.of('Kofi')).toMatchObject({ from: 'paid', late: true })
-    await expect(world.cashier.switch('Kofi', 'family', 1)).rejects.toThrow(/Update your card/)
-    vi.spyOn(Date, 'now').mockReturnValue(now + 3 * DAY + 20)
-    expect(world.memberships.of('Kofi').from).toBe('default')
+    bank.says = 'failed'
+    at(due + 1)
+    await cashier.collect()
+    await pay((await cashier.changeCard('Kofi')).reference, { email: 'new@x.test' })
+    expect(memberships.of('Kofi')).toMatchObject({ from: 'paid', late: false })
+
+    const next = memberships.of('Kofi').until!
+
+    expect(next).toBeLessThan(due + 32 * DAY)
+    bank.says = 'success'
+    at(next + 1)
+    await cashier.collect()
+    expect(charged().at(-1)).toMatchObject({ authorization_code: 'AUTH_new@x.test', email: 'new@x.test' })
   })
   it('says what switching costs first, then switches, cancels and carries on', async () => {
     const world = await open()
-    const { asked, buy } = fakePaddle(world)
+    const { buy, bank, charged } = fakePaystack(world)
     const { cashier, memberships } = world
+    const now = Date.now()
 
+    at(now)
     await expect(cashier.switch('Kofi', 'family', 1)).rejects.toThrow(/aren’t paying/)
     await buy()
+
+    const until = memberships.of('Kofi').until!
+
+    at((now + until) / 2)
     await expect(cashier.quote('Kofi', 'household', 1)).rejects.toThrow(/what you have now/)
-    expect(await cashier.quote('Kofi', 'family', 12)).toEqual({ plan: 'family', cycles: 12, due: 1234, currency: 'USD' })
+    expect(await cashier.quote('Kofi', 'family', 1)).toMatchObject({ plan: 'family', cycles: 1, due: 1400, currency: 'USD' })
+    bank.says = 'failed'
+    await expect(cashier.switch('Kofi', 'family', 1)).rejects.toThrow(/nothing has changed/)
     expect(memberships.of('Kofi').plan.id).toBe('household')
-    await cashier.switch('Kofi', 'family', 12)
-    expect(memberships.of('Kofi')).toMatchObject({ plan: { id: 'family' }, cycles: 12 })
-    expect(asked.at(-1)).toMatchObject({ method: 'PATCH', body: { on_payment_failure: 'prevent_change' } })
+    bank.says = 'success'
+    await cashier.switch('Kofi', 'family', 1)
+    expect(memberships.of('Kofi')).toMatchObject({ plan: { id: 'family' }, cycles: 1 })
+
+    const { due, until: lasts } = await cashier.quote('Kofi', 'household', 1)
+
+    expect(due).toBe(0)
+    await cashier.switch('Kofi', 'household', 1)
+    expect(charged()).toHaveLength(2)
+    expect(memberships.of('Kofi')).toMatchObject({ plan: { id: 'household' }, until: lasts })
+
     await cashier.renew('Kofi', false)
-    expect(memberships.of('Kofi')).toMatchObject({ plan: { id: 'family' }, ending: true })
-    await expect(cashier.switch('Kofi', 'household', 1)).rejects.toThrow(/Keep it first/)
+    expect(memberships.of('Kofi')).toMatchObject({ plan: { id: 'household' }, ending: true })
+    await expect(cashier.switch('Kofi', 'family', 1)).rejects.toThrow(/Keep it first/)
     await cashier.renew('Kofi', true)
     expect(memberships.of('Kofi').ending).toBe(false)
-    expect(await cashier.receipts('Kofi')).toBe('https://portal.test/')
+    await cashier.renew('Kofi', false)
+    at(lasts + 1)
+    await cashier.collect()
+    expect(memberships.of('Kofi').from).toBe('default')
+    expect(charged()).toHaveLength(2)
+  })
+  it('sends the money back when someone pays for something they can’t use', async () => {
+    const world = await open()
+    const { pay, charges } = fakePaystack(world)
+    const { cashier, memberships } = world
+    const [first, second] = [
+      await cashier.buy('Kofi', 'household', 1, 'kofi@x.test'),
+      await cashier.buy('Kofi', 'family', 1, 'kofi@x.test'),
+    ]
+
+    await pay(first.reference)
+    await pay(second.reference)
+    expect(charges.get(second.reference)!.status).toBe('reversed')
+
+    const card = await cashier.changeCard('Kofi')
+
+    await cashier.switch('Kofi', 'family', 1)
+    await pay(card.reference)
+    expect(charges.get(card.reference)!.status).toBe('reversed')
+    expect(memberships.of('Kofi').plan.id).toBe('family')
+  })
+  it('ends a plan instead of renewing it when the bank won’t have the card again', async () => {
+    const world = await open()
+    const { pay } = fakePaystack(world)
+    const { reference } = await world.cashier.buy('Kofi', 'household', 1, 'kofi@x.test')
+
+    await pay(reference, { reusable: false })
+    expect(world.memberships.of('Kofi')).toMatchObject({ from: 'paid', ending: true })
+    await expect(world.cashier.renew('Kofi', true)).rejects.toThrow(/another one/)
   })
   it('remembers roles, plans and payments after a restart', async () => {
     const world = await open()
 
-    await fakePaddle(world).buy()
+    await fakePaystack(world).buy()
     await world.accounts.close()
 
     const again = openAccountStore(world.cfg)
@@ -468,6 +567,7 @@ describe('paying', () => {
     await plans.open()
     await memberships.tidy(['Kofi'])
     expect(memberships.of('Kofi')).toMatchObject({ plan: { id: 'household' }, from: 'paid' })
+    expect((await again.plans.paying('Kofi'))!.deal).toMatchObject({ card: 'AUTH_kofi@x.test', price: 800 })
     expect((await again.roles.handler(ME))!.role).toBe('admin')
     await again.close()
   })

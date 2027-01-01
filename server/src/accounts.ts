@@ -69,7 +69,7 @@ export class Accounts {
   }
 
   /** Answers someone at the door. Wrong guesses use up tries, and so does creating an account. */
-  async enter(m: Entry, address: string, origin = ''): Promise<Entered> {
+  async enter(m: Exclude<Entry, { t: 'offers' }>, address: string, origin = ''): Promise<Entered> {
     if (m.t === 'ways') return { answer: this.ways() }
 
     const keys = [
@@ -102,6 +102,11 @@ export class Accounts {
 
   signOut(token: string) {
     return this.store.dropSession(digest(token))
+  }
+
+  /** The address someone's account has, if any. */
+  async emailOf(id: string) {
+    return (await this.store.get(id))?.email ?? null
   }
 
   /** The ways someone can sign in to their account. */
@@ -189,7 +194,7 @@ export class Accounts {
     return (await this.doorway?.back(service, query)) ?? null
   }
 
-  private async answer(m: Exclude<Entry, { t: 'ways' }>, origin: string): Promise<Entered> {
+  private async answer(m: Exclude<Entry, { t: 'ways' | 'offers' }>, origin: string): Promise<Entered> {
     switch (m.t) {
       case 'signup':
         return this.signUp(m)
@@ -241,7 +246,7 @@ export class Accounts {
       return this.letIn(handler, recovery)
     }
 
-    const email = this.newEmail(m.email)
+    const email = this.readEmail(m.email)
 
     if (await this.store.find(handler.key)) throw new Sorry('Someone already has that name. Try another one.')
     this.checkPost(email)
@@ -282,7 +287,7 @@ export class Accounts {
   private async forgot(m: Ask<'forgot'>): Promise<Entered> {
     if (!this.mailer) throw new Sorry('This world can’t send emails. Use your recovery code instead.')
 
-    const email = this.newEmail(m.email)
+    const email = this.readEmail(m.email)
 
     this.checkPost(email)
 
@@ -406,7 +411,8 @@ export class Accounts {
     return [...tidy].slice(0, HANDLER_NAME_MAX).join('').trim()
   }
 
-  private newEmail(typed: unknown) {
+  /** Checks an address someone typed in. */
+  readEmail(typed: unknown) {
     const email = text(typed).trim().toLowerCase()
 
     if (email.length > EMAIL_MAX || !EMAIL.test(email)) throw new Sorry('That email address doesn’t look right.')

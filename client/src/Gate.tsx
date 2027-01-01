@@ -15,6 +15,7 @@ import { leaveFor, returned } from './away.ts'
 import { Button } from './bits.tsx'
 import { enter, type Answer } from './enter.ts'
 import { ServiceMark } from './ServiceMark.tsx'
+import { PageLink, SiteLinks } from './site/links.tsx'
 import { socketAddress, type Settings } from './settings.ts'
 
 type Step = 'signin' | 'signup' | 'confirm' | 'forgot' | 'reset' | 'recover' | 'join'
@@ -43,6 +44,7 @@ export function Night({ children }: { children: ReactNode }) {
         <h1>Kin Singularity</h1>
         <p className="tagline">The singularity is real, it made you a watcher</p>
         {children}
+        <SiteLinks />
       </div>
     </main>
   )
@@ -286,6 +288,9 @@ export function Gate({
               />
               I’m 18 or older
             </label>
+            <p className="small">
+              By creating an account, you agree to our <PageLink to="terms" /> and <PageLink to="privacy" />.
+            </p>
           </>
         )}
         {has('signin', 'signup') && !socketAddress(place) && <p>To get started, add a world’s address below.</p>}

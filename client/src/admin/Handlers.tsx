@@ -176,7 +176,7 @@ function FileBody({ file, ask }: { file: HandlerFile; ask: Props['ask'] }) {
             : membership.from === 'given'
               ? `Given to them for free${until ? `, until ${dateText(until)}` : ''}.`
               : membership.late
-                ? 'Their last payment didn’t go through. Paddle is trying again.'
+                ? 'Their last payment didn’t go through. We’ll try again.'
                 : until && `They pay for it. It ${membership.ending ? 'ends' : 'renews'} on ${dateText(until)}.`}
         </p>
         {plans.length > 0 && membership.from !== 'paid' && <Give file={file} ask={ask} />}

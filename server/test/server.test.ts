@@ -115,6 +115,15 @@ describe('accounts', () => {
     expect(await ways(closed.port)).toMatchObject({ ways: { code: true } })
     expect(await enter(open.port, signup('Legacy', { code: '' }))).toMatchObject({ name: 'Legacy' })
   })
+  it('shows the plans on offer to people without an account', async () => {
+    const { port } = await serve()
+    const { ask } = await connect(port)
+
+    expect(await ask({ t: 'offers' })).toMatchObject({
+      t: 'offers',
+      plans: [{ id: 'free', price: 0 }, { id: 'household' }, { id: 'family' }],
+    })
+  })
   it('signs in with the right password only, and gives up after too many tries', async () => {
     const { port } = await serve()
 

@@ -1,3 +1,5 @@
+import type { Plan } from './plans.ts'
+
 export const HANDLER_NAME_MIN = 3
 export const HANDLER_NAME_MAX = 24
 export const PASSWORD_MIN = 10
@@ -13,6 +15,8 @@ export type Service = keyof typeof SERVICES
 /** What someone sends to get a key to the world. */
 export type Entry =
   | { t: 'ways' }
+  /** The plans this world offers, for people without an account. */
+  | { t: 'offers' }
   | { t: 'signup'; name: string; email: string; password: string; code: string; adult: boolean }
   | { t: 'confirm'; ticket: string; digits: string }
   | { t: 'signin'; name: string; password: string }
@@ -52,6 +56,7 @@ export interface Pass {
 export type EntryAnswer =
   | { t: 'denied'; reason: string }
   | { t: 'ways'; ways: Ways }
+  | { t: 'offers'; plans: Plan[] }
   | { t: 'pass'; pass: Pass }
   /** A code is on its way by email. `ticket` goes back with it. */
   | { t: 'sent'; ticket: string }

@@ -2,7 +2,7 @@ import type { Entry, EntryAnswer, FromClient, FromServer } from '@singularity/sh
 import { socketAddress } from './settings.ts'
 
 const PATIENCE = 20_000
-const ANSWERS: FromServer['t'][] = ['ways', 'pass', 'sent', 'go', 'newcomer']
+const ANSWERS: FromServer['t'][] = ['ways', 'offers', 'pass', 'sent', 'go', 'newcomer']
 
 export type Answer = Exclude<EntryAnswer, { t: 'denied' }>
 

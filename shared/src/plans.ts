@@ -10,27 +10,14 @@ export type PlanPerks = { [K in PerkName]: (typeof PERKS)[K]['type'] extends 'li
 export const INTERVALS = ['day', 'week', 'month', 'year'] as const
 export type Interval = (typeof INTERVALS)[number]
 
-/** What Paddle can charge in, and the least it takes for one payment, in the smallest unit. */
+/** What Paystack can charge in, and the least it takes for one payment, in the smallest unit. */
 export const CURRENCIES = {
-  USD: 70,
-  GBP: 55,
-  EUR: 65,
-  AUD: 110,
-  BRL: 400,
-  CAD: 100,
-  CHF: 60,
-  CNY: 510,
-  CZK: 1550,
-  DKK: 470,
-  HKD: 550,
-  ILS: 250,
-  INR: 6000,
-  JPY: 100,
-  KRW: 980,
-  MXN: 1370,
-  NOK: 725,
-  NZD: 120,
-  PLN: 265,
+  USD: 200,
+  NGN: 5000,
+  GHS: 10,
+  KES: 300,
+  ZAR: 100,
+  XOF: 1,
 } as const
 export type Currency = keyof typeof CURRENCIES
 
@@ -181,24 +168,30 @@ export interface Membership {
   late: boolean
 }
 
-/** What the page needs to open a checkout. Both are safe for anyone to see. */
-export interface CheckoutKey {
-  token: string
-  sandbox: boolean
+/** A checkout that's ready to open. */
+export interface Checkout {
+  /** Paystack's code for it. */
+  code: string
+  /** Our own id for the payment. */
+  reference: string
 }
 
 export interface Shop {
   plans: Plan[]
   mine: Membership
-  /** Empty when this world doesn't take payments. */
-  checkout: CheckoutKey | null
+  /** Whether this world takes payments, and if they're real. */
+  checkout: 'off' | 'sandbox' | 'live'
+  /** Where receipts go, or null when the account has no address. */
+  email: string | null
 }
 
 /** What changing plan would cost right now. */
 export interface Quote {
   plan: string
   cycles: number
-  /** To pay now, with tax. */
+  /** To pay now. */
   due: number
   currency: string
+  /** When they'd pay again. */
+  until: number
 }

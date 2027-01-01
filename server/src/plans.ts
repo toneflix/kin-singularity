@@ -65,7 +65,7 @@ const STARTING: Plan[] = [
   },
 ]
 
-/** The longest Paddle lets someone pay for at once, in days. */
+/** The longest someone can pay for at once, in days. */
 const LONGEST = 366
 const DAYS: Record<Interval, number> = { day: 1, week: 7, month: 30.5, year: 365 }
 
@@ -220,7 +220,7 @@ export class Plans {
     return bulk.sort((a, b) => a.cycles - b.cycles)
   }
 
-  /** Checks that Paddle could charge for every way to pay. */
+  /** Checks that Paystack could charge for every way to pay. */
   private checkBilling(plan: PlanDraft) {
     for (const { cycles, price } of billingOf(plan)) {
       const { interval, frequency } = periodOf(plan, cycles)

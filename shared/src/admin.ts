@@ -60,7 +60,7 @@ export interface Overview {
   characters: { living: number; watched: number; room: number }
   /** How many handlers are on each plan now, apart from the default one. */
   plans: { name: string; paid: number; given: number }[]
-  /** What came in lately, before Paddle's fees. */
+  /** What came in lately, before Paystack's fees. */
   income: Money[]
   checkout: 'off' | 'sandbox' | 'live'
 }
@@ -98,7 +98,7 @@ export interface HandlerFile {
 export type RoleRow = Role & { handlers: number }
 export type PlanRow = Plan & { handlers: number }
 
-export const PAYMENT_STATES = { started: 'Not finished', paid: 'Paid', refunded: 'Refunded' } as const
+export const PAYMENT_STATES = { started: 'Not finished', paid: 'Paid', failed: 'Didn’t go through', refunded: 'Refunded' } as const
 export type PaymentState = keyof typeof PAYMENT_STATES
 
 export interface PaymentRow extends Money {
