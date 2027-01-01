@@ -12,7 +12,7 @@ import {
   type PlaceId,
   type StoryEvent,
 } from '@singularity/shared'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react'
 import { AsksPage } from './Asks.tsx'
 import { returned } from './away.ts'
 import { Button, EventRow, Face, NEEDS, Need, Sheet, number } from './bits.tsx'
@@ -28,6 +28,7 @@ import { Icon } from './icons.tsx'
 import { PeoplePage, PlacePage } from './People.tsx'
 import { PlansPage } from './Plans.tsx'
 import { PersonBody, type Tab } from './PersonSheet.tsx'
+import { ADMIN_PATH, adminParts, goTo, usePath } from './route.ts'
 import { SignInMethods } from './SignInMethods.tsx'
 import { skyIcon } from './Sky.tsx'
 import { ContentPage } from './ContentPage.tsx'
@@ -39,6 +40,8 @@ import { VehiclesPage } from './Vehicles.tsx'
 import { Welcome } from './Welcome.tsx'
 import { Wheel, type Slice } from './Wheel.tsx'
 import { useWorld, type World } from './world.ts'
+
+const Admin = lazy(() => import('./admin/Admin.tsx'))
 
 type Page =
   | 'story'
@@ -80,6 +83,7 @@ export function App() {
 function Play({ settings, change }: { settings: Settings; change: (s: Partial<Settings>) => void }) {
   const { world, note, send, open, look, wonder, clock } = useWorld(settings.server, settings.token)
   const [page, setPage] = useState<Page>(till.isWanted ? 'plans' : null)
+  const path = usePath()
   const [person, setPerson] = useState<string | null>(null)
   const [tab, setTab] = useState<Tab>('life')
   const [menu, setMenu] = useState(false)
@@ -191,6 +195,15 @@ function Play({ settings, change }: { settings: Settings; change: (s: Partial<Se
 
   if (world.state === 'door') return <Gate problem={world.problem} settings={settings} change={change} />
   if (!world.city) return <Waiting lost={world.state === 'lost'} onLeave={() => change({ server: '', token: '' })} />
+
+  const office = adminParts(path)
+
+  if (office)
+    return (
+      <Suspense fallback={null}>
+        <Admin parts={office} world={world} note={note} send={send} />
+      </Suspense>
+    )
 
   const now = world.city!.time
   const starName = starred?.name ?? ''
@@ -795,6 +808,11 @@ function SettingsPage({
             Plans
           </Button>
         </div>
+      )}
+      {!!world.account?.permissions.length && (
+        <Button icon="bank" className="wide" onClick={() => (onClose(), goTo(ADMIN_PATH))}>
+          Open admin
+        </Button>
       )}
       <Button icon="brush" className="wide" onClick={onTheme}>
         Change your theme
