@@ -1488,3 +1488,21 @@ input::placeholder {
 .packed strong {
   display: block;
 }
+.unseen {
+  opacity: 0.7;
+}
+.warned {
+  display: inline;
+  padding: 2px 10px;
+  border: 2px dashed currentColor;
+  border-radius: 12px;
+  font: 800 0.9em Nunito;
+  color: inherit;
+}
+.moment {
+  min-height: 138px;
+}
+.moment strong {
+  display: block;
+  margin: 4px 0;
+}

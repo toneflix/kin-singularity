@@ -12,7 +12,7 @@ import {
 } from '@singularity/shared'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { returned } from './away.ts'
-import { Button, EventRow, Face, Looks, NEEDS, Need, Sheet, number } from './bits.tsx'
+import { Button, EventRow, Face, NEEDS, Need, Sheet, number } from './bits.tsx'
 import { CityMap } from './CityMap.tsx'
 import { Creator } from './create/Creator.tsx'
 import { capital } from './create/words.ts'
@@ -22,13 +22,16 @@ import { Icon } from './icons.tsx'
 import { PersonBody, type Tab } from './PersonSheet.tsx'
 import { SignInMethods } from './SignInMethods.tsx'
 import { skyIcon } from './Sky.tsx'
+import { ContentPage } from './ContentPage.tsx'
+import { Shown, Told } from './Told.tsx'
 import { useSettings, type Settings } from './settings.ts'
 import { THEMES, wear, type ThemeName } from './themes.ts'
 import { Welcome } from './Welcome.tsx'
 import { Wheel, type Slice } from './Wheel.tsx'
 import { useWorld, type World } from './world.ts'
 
-type Page = 'story' | 'people' | 'city' | 'homes' | 'theme' | 'settings' | 'away' | 'create' | 'welcome' | null
+type Page =
+  'story' | 'people' | 'city' | 'homes' | 'theme' | 'settings' | 'content' | 'away' | 'create' | 'welcome' | null
 
 const SEEN = 'singularity-never-seen'
 
@@ -179,7 +182,7 @@ function Play({ settings, change }: { settings: Settings; change: (s: Partial<Se
   const opened = person && world.person?.id === person ? world.person : null
 
   return (
-    <Looks value={looks}>
+    <Shown looks={looks} content={world.content}>
       <main className={person || page ? 'with-sheet' : ''}>
         <CityMap
           people={world.people}
@@ -317,6 +320,9 @@ function Play({ settings, change }: { settings: Settings; change: (s: Partial<Se
           />
         )}
         {page === 'theme' && <Themes now={settings.theme} pick={(theme) => change({ theme })} onClose={shut} />}
+        {page === 'content' && (
+          <ContentPage content={world.content} pick={(content) => send({ t: 'content', content })} onClose={shut} />
+        )}
         {page === 'settings' && (
           <SettingsPage
             world={world}
@@ -326,6 +332,7 @@ function Play({ settings, change }: { settings: Settings; change: (s: Partial<Se
             change={change}
             onClose={shut}
             onTheme={() => setPage('theme')}
+            onContent={() => setPage('content')}
             onSignOut={() => (send({ t: 'signout' }), change({ token: '' }))}
           />
         )}
@@ -339,7 +346,7 @@ function Play({ settings, change }: { settings: Settings; change: (s: Partial<Se
         </div>
         {world.state === 'lost' && <p className="lost">We’ve lost Saltmere for a moment. Reconnecting…</p>}
       </main>
-    </Looks>
+    </Shown>
   )
 }
 
@@ -426,7 +433,9 @@ function BrewingList({
           </span>
           <div>
             <strong>{b.title}</strong>
-            <p>{b.text}</p>
+            <p>
+              <Told text={b.text} />
+            </p>
           </div>
         </li>
       ))}
@@ -633,6 +642,7 @@ function SettingsPage({
   change,
   onClose,
   onTheme,
+  onContent,
   onSignOut,
 }: {
   world: World
@@ -642,6 +652,7 @@ function SettingsPage({
   change: (s: Partial<Settings>) => void
   onClose: () => void
   onTheme: () => void
+  onContent: () => void
   onSignOut: () => void
 }) {
   const [server, setServer] = useState(settings.server)
@@ -660,6 +671,9 @@ function SettingsPage({
       <SignInMethods methods={world.methods} server={settings.server} dark={THEMES[settings.theme].dark} send={send} />
       <Button icon="brush" className="wide" onClick={onTheme}>
         Change your theme
+      </Button>
+      <Button icon="eye" className="wide" onClick={onContent}>
+        Choose what you see
       </Button>
       <form
         className="card"
