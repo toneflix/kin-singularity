@@ -11,6 +11,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Button, EventRow, Face, Looks, NEEDS, Need, Sheet, number } from './bits.tsx'
 import { CityMap } from './CityMap.tsx'
 import { Creator } from './create/Creator.tsx'
+import { HomesPage } from './Homes.tsx'
 import { Icon } from './icons.tsx'
 import { PersonBody, type Tab } from './PersonSheet.tsx'
 import { useSettings, type Settings } from './settings.ts'
@@ -18,7 +19,7 @@ import { THEMES, wear, type ThemeName } from './themes.ts'
 import { Wheel, type Slice } from './Wheel.tsx'
 import { useWorld, type World } from './world.ts'
 
-type Page = 'story' | 'people' | 'city' | 'theme' | 'settings' | 'away' | 'create' | null
+type Page = 'story' | 'people' | 'city' | 'homes' | 'theme' | 'settings' | 'away' | 'create' | null
 
 const SEEN = 'singularity-never-seen'
 
@@ -231,7 +232,16 @@ export function App() {
             onClose={shut}
           />
         )}
-        {page === 'city' && <City world={world} onClose={shut} />}
+        {page === 'city' && <City world={world} onClose={shut} onHomes={() => setPage('homes')} />}
+        {page === 'homes' && (
+          <HomesPage
+            homes={world.homes}
+            latest={world.events.at(-1)?.id ?? 0}
+            send={send}
+            onOpen={show}
+            onClose={shut}
+          />
+        )}
         {page === 'theme' && <Themes now={settings.theme} pick={(theme) => change({ theme })} onClose={shut} />}
         {page === 'settings' && (
           <SettingsPage settings={settings} change={change} onClose={shut} onTheme={() => setPage('theme')} />
@@ -471,7 +481,7 @@ function People({
   )
 }
 
-function City({ world, onClose }: { world: World; onClose: () => void }) {
+function City({ world, onClose, onHomes }: { world: World; onClose: () => void; onHomes: () => void }) {
   const c = world.city!
   const share = c.ai.limit ? Math.min(100, (c.ai.used / c.ai.limit) * 100) : 0
 
@@ -499,6 +509,9 @@ function City({ world, onClose }: { world: World; onClose: () => void }) {
           <strong>{number(c.handlerCash)}</strong>
         </div>
       </div>
+      <Button main icon="home" className="wide" onClick={onHomes}>
+        Homes to rent and buy
+      </Button>
       <p className="card">
         There are <strong>{number(c.supply)}</strong> handsels in this world, and there always will be. Money only moves
         from one person to another.
