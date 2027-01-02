@@ -22,7 +22,7 @@ export interface VehicleModel extends Model {
 export const VEHICLES = {
   bicycle: {
     name: 'bicycle',
-    about: 'Two wheels and a basket. Fine for children too',
+    about: 'Costs nothing to keep, and children can ride one too',
     price: 120,
     rent: 5,
     on: 'land',
@@ -50,7 +50,7 @@ export const VEHICLES = {
   },
   runabout: {
     name: 'car',
-    about: 'Four seats and a roof that doesn’t leak',
+    about: 'Quick, and dry when it rains',
     price: 1400,
     rent: 50,
     on: 'land',
@@ -106,7 +106,7 @@ export const VEHICLES = {
   },
   sailboat: {
     name: 'sailing boat',
-    about: 'One mast, two bunks and no hurry at all',
+    about: 'For long, quiet days with no hurry at all',
     price: 1900,
     rent: 65,
     on: 'water',
