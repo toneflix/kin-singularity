@@ -267,6 +267,7 @@ export function Play({ settings, change }: { settings: Settings; change: (s: Par
           time={now}
           weather={world.city!.weather}
           bubbles={settings.bubbles}
+          controls={settings.controls}
           chosen={person}
           focus={starred?.place ?? 'square'}
           found={found}

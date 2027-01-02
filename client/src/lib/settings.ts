@@ -6,6 +6,8 @@ export interface Settings {
   hints: boolean
   bubbles: boolean
   overlay: boolean
+  /** Whether the map's zoom and turn buttons show. */
+  controls: boolean
   /** Who the needs and money at the edge of the screen belong to. */
   star: string
   /** Only set when someone types in a different world's address. */
@@ -15,7 +17,7 @@ export interface Settings {
 }
 
 const KEY = 'singularity-never'
-const START: Settings = { theme: 'sky', hints: true, bubbles: true, overlay: true, star: '', server: '', token: '' }
+const START: Settings = { theme: 'sky', hints: true, bubbles: true, overlay: true, controls: true, star: '', server: '', token: '' }
 
 function read(): Settings {
   try {
