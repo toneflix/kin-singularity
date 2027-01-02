@@ -8,6 +8,8 @@ export interface Settings {
   overlay: boolean
   /** Whether the map's zoom and turn buttons show. */
   controls: boolean
+  /** Whether the game opens where the handler left it, instead of on their main character. */
+  resume: boolean
   /** Who the needs and money at the edge of the screen belong to. */
   star: string
   /** Only set when someone types in a different world's address. */
@@ -17,7 +19,7 @@ export interface Settings {
 }
 
 const KEY = 'singularity-never'
-const START: Settings = { theme: 'sky', hints: true, bubbles: true, overlay: true, controls: true, star: '', server: '', token: '' }
+const START: Settings = { theme: 'sky', hints: true, bubbles: true, overlay: true, controls: true, resume: true, star: '', server: '', token: '' }
 
 function read(): Settings {
   try {

@@ -21,6 +21,7 @@ import { CityMap } from './CityMap.tsx'
 import { Curtain } from './Curtain.tsx'
 import { Creator } from './create/Creator.tsx'
 import { capital } from './create/words.ts'
+import { ViewKeeper } from './city/lastView.ts'
 import type { Found } from './follow.ts'
 import { Gate, Waiting } from './Gate.tsx'
 import { HomesPage } from './Homes.tsx'
@@ -215,6 +216,10 @@ function Play({ settings, change }: { settings: Settings; change: (s: Partial<Se
     if (page !== 'create') setDraft(null)
   }, [page])
 
+  const keeper = useMemo(
+    () => (settings.resume ? new ViewKeeper(`${settings.server} ${world.handler}`) : null),
+    [settings.resume, settings.server, world.handler],
+  )
   const names = useMemo(() => new Map([...world.known].map(([id, p]) => [id, p.name])), [world.known])
 
   if (world.state === 'door') return <Gate problem={world.problem} settings={settings} change={change} />
@@ -236,6 +241,11 @@ function Play({ settings, change }: { settings: Settings; change: (s: Partial<Se
     setPage(null)
     setPerson(id)
     setTab(t)
+  }
+
+  const resume = (who: Found | null) => {
+    if (who) look({ find: who.id })
+    setFound(who)
   }
 
   const find = (id: string) => {
@@ -297,6 +307,8 @@ function Play({ settings, change }: { settings: Settings; change: (s: Partial<Se
           chosen={person}
           focus={starred?.place ?? 'square'}
           found={found}
+          keeper={keeper}
+          onResume={resume}
           beside={!!person && matchMedia(WIDE).matches}
           onOpen={show}
           onLook={look}
@@ -913,6 +925,17 @@ function SettingsPage({
       <Button icon="eye" className="wide" onClick={onContent}>
         Choose what you see
       </Button>
+      <button
+        type="button"
+        className="card row sharing"
+        aria-pressed={settings.resume}
+        onClick={() => change({ resume: !settings.resume })}
+      >
+        Open the map where you left it
+        <i className="switch">
+          <u />
+        </i>
+      </button>
       <form
         className="card"
         onSubmit={(e) => (e.preventDefault(), change({ server: server.trim(), token: '' }), onClose())}

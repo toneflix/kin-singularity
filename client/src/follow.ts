@@ -3,6 +3,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 /** Someone to show on the map. Asking again makes a new one. */
 export interface Found {
   id: string
+  /** Stays as far away as the view is now. */
+  wide?: boolean
 }
 
 /** What the map has to know to take a handler to someone, however it's drawn. */
@@ -19,12 +21,15 @@ const MARKED = 5
 export function useFollow(found: Found | null, guide: Guide) {
   const [marked, setMarked] = useState<string | null>(null)
   const following = useRef(false)
+  /** Whoever was found last, until the handler looks for something else. */
+  const tracked = useRef<string | null>(null)
   const latest = useRef(guide)
 
   latest.current = guide
 
   useEffect(() => {
-    if (!found) return
+    tracked.current = found?.id ?? null
+    if (!found) return setMarked(null)
 
     const { id } = found
     let last = performance.now()
@@ -51,5 +56,5 @@ export function useFollow(found: Found | null, guide: Guide) {
 
   const letGo = useCallback(() => void (following.current = false), [])
 
-  return { marked, letGo }
+  return { marked, letGo, tracked }
 }
