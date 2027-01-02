@@ -24,12 +24,10 @@ import {
 import type { AiGateway } from '../services/ai/ai.ts'
 import type { Config } from '../config.ts'
 import { Crowds, type Crowd } from './crowds.ts'
-import type { Game } from '../models/game/game.ts'
+import { realDay, type Game } from '../models/game/game.ts'
 import { JOBS } from '../models/people/jobs.ts'
 import { canRead, canSee, canWatch, sightOf } from '../models/game/sight.ts'
 import { bankOf, cashOf, hasMind, purseOf, trustOf, type City, type Person } from '../models/game/world.ts'
-
-export const realDay = (now: number) => new Date(now).toISOString().slice(0, 10)
 
 const TRAITS: [keyof Person['traits'], string, string][] = [
   ['kind', 'Kind', 'Hard'],

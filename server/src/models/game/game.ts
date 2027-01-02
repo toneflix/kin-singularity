@@ -26,7 +26,6 @@ import { newLines } from './seed.ts'
 import { Simulation } from './sim.ts'
 import { Sorry } from '../../sorry.ts'
 import { Ties } from '../people/ties.ts'
-import { realDay } from '../../views/views.ts'
 import { awake, bankOf, clamp, hasMind, purseOf, type City, type Person, type Trigger } from './world.ts'
 
 const IMPORTANCE: Record<Trigger['type'], Importance> = {
@@ -48,6 +47,8 @@ export const START_PURSE = 5000
 
 /** After a long stop we never rush through more than this in one go. */
 const MOST_AT_ONCE = 240
+
+export const realDay = (now: number) => new Date(now).toISOString().slice(0, 10)
 
 export class Game {
   readonly city: City
