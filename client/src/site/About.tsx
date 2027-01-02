@@ -1,7 +1,7 @@
 import type { Plan } from '@singularity/shared'
 import { useEffect, useState } from 'react'
-import { enter } from '../enter.ts'
-import { PeriodSwitch, PlanCard, usePeriod } from '../Plans.tsx'
+import { enter } from '../accounts/enter.ts'
+import { PeriodSwitch, PlanCard, usePeriod } from '../payments/Plans.tsx'
 import { SITE } from './pages.ts'
 import { Part } from './parts.tsx'
 

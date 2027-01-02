@@ -1,6 +1,6 @@
 import type { AdminAsk } from '@singularity/shared'
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
-import { Button } from '../bits.tsx'
+import { Button } from '../ui/bits.tsx'
 
 /** What every section of the admin area gets. */
 export interface SectionProps {

@@ -1,5 +1,5 @@
 import { NAME_MAX, TRIBES, type Pronoun, type Tribe } from '@singularity/shared'
-import { Button } from '../bits.tsx'
+import { Button } from '../ui/bits.tsx'
 import type { StepProps } from './Creator.tsx'
 import { Options, Panel } from './Options.tsx'
 import { FIRST_NAMES, SURNAMES, pick } from './words.ts'

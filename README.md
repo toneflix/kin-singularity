@@ -34,6 +34,20 @@ npx tsx server/src/week.ts 30 --all --seed=7   # 30 days, every event, a differe
 | `docs` | How to put it online: [docs/DEPLOY.md](docs/DEPLOY.md). |
 | `art` | Notes on where the pictures come from. |
 
+Inside each `src`, files are grouped by what they’re about, and the same name means the same thing everywhere:
+
+| Folder | What's in it |
+| --- | --- |
+| `accounts` | Signing up and signing in. |
+| `handlers` | Profiles, Fellow Watchers and the leaderboard. |
+| `people` | Characters: looks, clothes, ties, feelings and aims. |
+| `property` | Homes, furniture and vehicles. |
+| `city` | Places, streets, weather and the 3D map. |
+| `payments` | Plans, the shop and Flutterwave. |
+| `admin` | The admin area. |
+
+The server also has `game` (the world and its clock), `story`, `ai`, `http` and `mail`. The client also has `create`, `settings`, `site` and `ui`.
+
 ## How it works
 
 - **Code runs the world.** Needs, jobs, money, law and time are ordinary code. AI only picks from options the world offers, and the world checks each choice again before it happens.
@@ -46,15 +60,15 @@ npx tsx server/src/week.ts 30 --all --seed=7   # 30 days, every event, a differe
 - **Plans decide how many characters someone can watch over, and how well those characters think.** Admins create the plans, with discounts for paying longer at once, and Flutterwave takes the payments.
 - **Admins get their own area.** It has an overview, handlers, plans, payments and roles. Each role is a set of permissions, and people only see what theirs allows.
 - **What’s on a character’s mind is private.** Only their own handler sees their thoughts, secrets and money, or can whisper to them. `PERSONALITY.MD` is for their handler and that handler’s Fellow Watchers. Everyone else sees what the town sees. The first ten characters have nobody until a handler takes them on.
-- **It’s a game for adults, and you choose how much of that you see.** Nothing is blocked to begin with, though anything about self-harm or abuse waits behind a tap. In Settings, each handler can turn violence, swearing, slurs between tribes, and self-harm and abuse down or off. Everyone lives through the same events, and only the words on your screen change. The word lists are in `shared/src/content.ts`. Show people’s words and memories in the client with `<Told>`, and they follow these choices.
+- **It’s a game for adults, and you choose how much of that you see.** Nothing is blocked to begin with, though anything about self-harm or abuse waits behind a tap. In Settings, each handler can turn violence, swearing, slurs between tribes, and self-harm and abuse down or off. Everyone lives through the same events, and only the words on your screen change. The word lists are in `shared/src/handlers/content.ts`. Show people’s words and memories in the client with `<Told>`, and they follow these choices.
 - **Once a year** (one real day at normal speed) characters reflect, and one or two lines of their `PERSONALITY.MD` may change. Core and locked lines never do. You can undo anything.
 - **Romance is for adults only**, and never with someone who knew the other as a child. Code enforces this, not the AI.
 - **There’s a beach.** People swim, surf, play volleyball, build sandcastles, sit round the bonfire or just watch the waves. Some go alone, and some ask a friend along. Rain keeps most of them away, and a storm clears the sand.
 - **People can feel low for days,** after a loss, a fight or a run of bad luck. It hardly lifts by itself. Company and a bit of fun are what help, and friends can tell when someone hasn’t been themselves.
 - **You can bring someone new into the world.** Choose their age, family and friends, tribe, looks, start and one of eight ready-made personalities, then rewrite whatever you like. Build decides what their body can do.
 - **Handlers ask each other first.** To make your character a friend or relative of somebody else’s, you ask, and their handler has a week to say yes or no. Until then nothing happens. A child who’d live with another handler’s character isn’t born until the answer is yes. Romance between people who already live here can’t be asked for.
-- **Handlers can become Fellow Watchers.** Send another handler a watch request from People, or from the page of a character they watch over. Once they say yes, you each see who the other is watching over and what the town has seen them do. You can read each other’s `PERSONALITY.MD` too, unless the character’s handler switches that off on the Mind tab. Thoughts, secrets, memories and money stay private. Either of you can leave at any time. After a no, or once someone has been removed, they wait a week before asking again. The names are in `FELLOW_WORDS` in `shared/src/fellows.ts`. Use `city.confide` instead of `city.tell` for story that gives away something private. Who sees it is decided in `server/src/sight.ts`.
-- **There’s a leaderboard for handlers.** Open People, then Leaderboard. Places go by the average standing of each handler’s living characters, so having more of them is no advantage. It only shows what the whole town can see. The ranking is in `server/src/leaderboard.ts`.
+- **Handlers can become Fellow Watchers.** Send another handler a watch request from People, or from the page of a character they watch over. Once they say yes, you each see who the other is watching over and what the town has seen them do. You can read each other’s `PERSONALITY.MD` too, unless the character’s handler switches that off on the Mind tab. Thoughts, secrets, memories and money stay private. Either of you can leave at any time. After a no, or once someone has been removed, they wait a week before asking again. The names are in `FELLOW_WORDS` in `shared/src/handlers/fellows.ts`. Use `city.confide` instead of `city.tell` for story that gives away something private. Who sees it is decided in `server/src/game/sight.ts`.
+- **There’s a leaderboard for handlers.** Open People, then Leaderboard. Places go by the average standing of each handler’s living characters, so having more of them is no advantage. It only shows what the whole town can see. The ranking is in `server/src/handlers/leaderboard.ts`.
 - **Every handler has a public profile,** with a short bio and a picture if they add them, their place on the leaderboard and who they watch over. Open it from the leaderboard, a character’s page or Settings. Pictures are cut to a small square in the browser, kept in the database and served from `/pictures/`. Admins who manage handlers can remove someone’s bio and picture.
 - **Under-18s can start with nobody.** A baby dies after three of their days unless someone stops. A child has to beg, steal or find help. A teenager can work after school and rent a shared room.
 - **A baby can have a hidden trust fund.** Whoever takes them in may find out about it. It opens when they turn 18.

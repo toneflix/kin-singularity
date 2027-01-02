@@ -1,6 +1,6 @@
 import { LATELY_DAYS, moneyText } from '@singularity/shared'
 import { useEffect } from 'react'
-import { number } from '../bits.tsx'
+import { number } from '../ui/bits.tsx'
 import type { AdminPages } from '../world.ts'
 import { Loading, type SectionProps } from './parts.tsx'
 

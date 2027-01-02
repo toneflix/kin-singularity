@@ -1,6 +1,6 @@
 import { HOMES, PLACES, SKILLS, SKILLS_MAX, START_MONEY_MAX, type PlaceId, type Skill } from '@singularity/shared'
-import { number } from '../bits.tsx'
-import { Portrait } from '../Portrait.tsx'
+import { number } from '../ui/bits.tsx'
+import { Portrait } from '../people/Portrait.tsx'
 import type { StepProps } from './Creator.tsx'
 import { Options, Panel } from './Options.tsx'
 import { WORDS, capital } from './words.ts'

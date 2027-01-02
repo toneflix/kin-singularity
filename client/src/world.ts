@@ -28,8 +28,8 @@ import {
   type VehicleView,
 } from '@singularity/shared'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { withPage, type FellowPages } from './Fellows.tsx'
-import { socketAddress } from './settings.ts'
+import { withPage, type FellowPages } from './handlers/Fellows.tsx'
+import { socketAddress } from './settings/settings.ts'
 
 /** The last answer for each page of the admin area. */
 export type AdminPages = { [P in AdminAnswer['page']]?: Extract<AdminAnswer, { page: P }> }

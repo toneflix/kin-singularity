@@ -8,7 +8,7 @@ import {
   type RoleRow,
 } from '@singularity/shared'
 import { useEffect, useState } from 'react'
-import { Button, number } from '../bits.tsx'
+import { Button, number } from '../ui/bits.tsx'
 import type { AdminPages } from '../world.ts'
 import { Field, Loading, Split, Sure, Toggle, useSaved, type SectionProps } from './parts.tsx'
 

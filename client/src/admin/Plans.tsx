@@ -17,8 +17,8 @@ import {
   type PlanRow,
 } from '@singularity/shared'
 import { useEffect, useState } from 'react'
-import { Button } from '../bits.tsx'
-import { everyText } from '../Plans.tsx'
+import { Button } from '../ui/bits.tsx'
+import { everyText } from '../payments/Plans.tsx'
 import type { AdminPages } from '../world.ts'
 import { Field, Loading, Split, Sure, Toggle, useSaved, type SectionProps } from './parts.tsx'
 import { howMany } from './Roles.tsx'

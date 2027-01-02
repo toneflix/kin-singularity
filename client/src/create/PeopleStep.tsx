@@ -1,8 +1,8 @@
 import { TIES, TIES_MAX, type TieKind } from '@singularity/shared'
 import { useState } from 'react'
-import { Button, Face } from '../bits.tsx'
-import { Pager, SearchBox, useFinder } from '../finder.tsx'
-import { Icon } from '../icons.tsx'
+import { Button, Face } from '../ui/bits.tsx'
+import { Pager, SearchBox, useFinder } from '../ui/finder.tsx'
+import { Icon } from '../ui/icons.tsx'
 import { AskFirst, asksFirst, type StepProps } from './Creator.tsx'
 import { Options, Panel } from './Options.tsx'
 

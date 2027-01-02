@@ -7,9 +7,9 @@ import {
   type HandlerRow,
 } from '@singularity/shared'
 import { useEffect, useState } from 'react'
-import { Button } from '../bits.tsx'
-import { HandlerFace } from '../HandlerFace.tsx'
-import { dateText } from '../Plans.tsx'
+import { Button } from '../ui/bits.tsx'
+import { HandlerFace } from '../handlers/HandlerFace.tsx'
+import { dateText } from '../payments/Plans.tsx'
 import type { AdminPages } from '../world.ts'
 import { Field, Loading, Steps, Sure, useSteps, type SectionProps } from './parts.tsx'
 

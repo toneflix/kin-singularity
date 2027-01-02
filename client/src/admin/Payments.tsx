@@ -1,6 +1,6 @@
 import { PAYMENT_STATES, moneyText, type PaymentRow } from '@singularity/shared'
 import { useEffect } from 'react'
-import { dateText } from '../Plans.tsx'
+import { dateText } from '../payments/Plans.tsx'
 import type { AdminPages } from '../world.ts'
 import { Loading, Steps, useSteps, type SectionProps } from './parts.tsx'
 

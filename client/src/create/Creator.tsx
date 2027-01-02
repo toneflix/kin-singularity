@@ -16,8 +16,8 @@ import {
   type PersonGlance,
 } from '@singularity/shared'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Button } from '../bits.tsx'
-import { Icon } from '../icons.tsx'
+import { Button } from '../ui/bits.tsx'
+import { Icon } from '../ui/icons.tsx'
 import { AgeStep } from './AgeStep.tsx'
 import { LooksStep } from './LooksStep.tsx'
 import { NameStep } from './NameStep.tsx'

@@ -10,8 +10,8 @@ import {
   type Slot,
 } from '@singularity/shared'
 import { useState } from 'react'
-import { Button } from '../bits.tsx'
-import { Umbrella } from '../Umbrella.tsx'
+import { Button } from '../ui/bits.tsx'
+import { Umbrella } from './Umbrella.tsx'
 import { Options, Swatches } from './Options.tsx'
 import { capital, pick } from './words.ts'
 

@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from 'vitest'
-import { Mind } from '../src/mind.ts'
-import { Decisions, type Act } from '../src/moments.ts'
-import { newCity } from '../src/seed.ts'
-import { Simulation } from '../src/sim.ts'
-import { bankOf, cashOf, savingsOf, type DilemmaTrigger, type Person } from '../src/world.ts'
-import { Views } from '../src/views.ts'
+import { Mind } from '../src/ai/mind.ts'
+import { Decisions, type Act } from '../src/story/moments.ts'
+import { newCity } from '../src/game/seed.ts'
+import { Simulation } from '../src/game/sim.ts'
+import { bankOf, cashOf, savingsOf, type DilemmaTrigger, type Person } from '../src/game/world.ts'
+import { Views } from '../src/game/views.ts'
 import { CLOUD, ME, makeGame, makeMine, play, reply } from './fake.ts'
 
 function setUp() {
