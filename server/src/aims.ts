@@ -1,5 +1,5 @@
 import type { AimGlance } from '@singularity/shared'
-import { DAY, HOMES, VEHICLES } from '@singularity/shared'
+import { DAY, HOMES, priceFrom } from '@singularity/shared'
 import { JOBS } from './jobs.ts'
 import { bankOf, clamp, hasMind, savingsOf, shape, type Aim, type City, type Person } from './world.ts'
 
@@ -8,7 +8,7 @@ type Wanted = Omit<Aim, 'since' | 'doneAt' | 'from'>
 const FIRST: Record<string, Wanted> = {
   ada: { kind: 'save', text: 'A real bakery, with a door and a bell', target: 1200 },
   sami: { kind: 'bond', text: 'Find out who Mei is always writing about', target: 75, to: 'mei' },
-  tomas: { kind: 'vehicle', text: 'A boat of his own', target: VEHICLES.motorboat.price, model: 'motorboat' },
+  tomas: { kind: 'vehicle', text: 'A boat of his own', target: priceFrom('motorboat'), model: 'motorboat' },
   edda: { kind: 'bond', text: 'Find someone who deserves Harbour Row', target: 75, to: 'ada' },
   mei: { kind: 'save', text: 'Enough put by to start again in Orefall', target: 400 },
   raj: { kind: 'mayor', text: 'Become mayor of Saltmere', target: 1 },
@@ -25,9 +25,9 @@ const LATER = [
 ]
 
 const ON_WHEELS: Wanted[] = [
-  { kind: 'vehicle', text: 'A scooter, and nobody else’s timetable', target: VEHICLES.scooter.price, model: 'scooter' },
-  { kind: 'vehicle', text: 'A car with the windows down', target: VEHICLES.runabout.price, model: 'runabout' },
-  { kind: 'vehicle', text: 'A boat with a silly name', target: VEHICLES.motorboat.price, model: 'motorboat' },
+  { kind: 'vehicle', text: 'A scooter, and nobody else’s timetable', target: priceFrom('scooter'), model: 'scooter' },
+  { kind: 'vehicle', text: 'A car with the windows down', target: priceFrom('runabout'), model: 'runabout' },
+  { kind: 'vehicle', text: 'A boat with a silly name', target: priceFrom('motorboat'), model: 'motorboat' },
 ]
 
 /** What a first home of their own costs most people. */

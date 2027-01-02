@@ -1,4 +1,4 @@
-import { type Vehicle, type VehicleModel } from '@singularity/shared'
+import { troubleText, type Vehicle, type VehicleModel } from '@singularity/shared'
 
 import type { Aims } from './aims.ts'
 
@@ -77,12 +77,6 @@ export class Garage {
     this.owning(p, add)
   }
 
-  private a(v: Vehicle) {
-    const { name } = this.vehicles.model(v)
-
-    return `${/^[aeiou]/.test(name) ? 'an' : 'a'} ${name}`
-  }
-
   private on(v: Vehicle) {
     return this.vehicles.model(v).on
   }
@@ -101,14 +95,14 @@ export class Garage {
       )
       .sort((a, b) => b.rent - a.rent)
 
-    const wheels = free.find((v) => this.on(v) === 'land')
-    const boat = free.find((v) => this.on(v) === 'water')
+    const wheels = this.favourite(p, free, free.find((v) => this.on(v) === 'land'))
+    const boat = this.favourite(p, free, free.find((v) => this.on(v) === 'water'))
     const hire = (v: Vehicle, pull: number) =>
       add(
         { step: 'hire', vehicle: v.id, amount: v.rent },
         this.on(v) === 'water'
-          ? `Hire ${v.name}, ${this.a(v)}, for ${v.rent} handsels and go out on the water`
-          : `Hire ${v.name} for the day for ${v.rent} handsels`,
+          ? `Hire ${this.vehicles.branded(v)} for ${v.rent} handsels and go out on the water`
+          : `Hire ${this.vehicles.branded(v)} for the day for ${v.rent} handsels`,
         pull - (v.rent / money) * 5,
       )
 
@@ -120,6 +114,17 @@ export class Garage {
           0.1 +
           (this.simulation.spirits.isLow(p) ? 0.8 : 0),
       )
+  }
+
+  /** Out of all the makes of the same thing, the one that suits them. Bold people want speed, careful ones want it to last. */
+  private favourite(p: Person, from: Vehicle[], like: Vehicle | undefined) {
+    const suits = (v: Vehicle) => {
+      const { speed, trouble } = this.vehicles.make(v)
+
+      return (p.traits.bold * speed) / 8 - (1 - p.traits.bold) * trouble - (v.asking ?? v.rent * 20) / this.city.moneyOf(p.id)
+    }
+
+    return from.filter((v) => v.model === like?.model).sort((a, b) => suits(b) - suits(a))[0]
   }
 
   private funds(p: Person, v: Vehicle) {
@@ -146,13 +151,14 @@ export class Garage {
     for (const on of ['land', 'water'] as const) {
       const fits = all.filter((v) => this.on(v) === on).sort((a, b) => b.asking! - a.asking!)
       const wanted = fits.find((v) => this.wants(p, v))
-      const best = wanted ?? fits.find((v) => v.asking! <= this.city.moneyOf(p.id) * 0.5)
+      const affordable = fits.filter((v) => v.asking! <= this.city.moneyOf(p.id) * 0.5)
+      const best = this.favourite(p, wanted ? fits : affordable, wanted ?? affordable[0])
 
       if (!best || (owns(on) && !wanted)) continue
 
       add(
         { step: 'buy', vehicle: best.id, amount: best.asking! },
-        `Buy ${best.name}${on === 'water' ? `, ${this.a(best)},` : ''} for ${best.asking} handsels`,
+        `Buy ${this.vehicles.branded(best)} for ${best.asking} handsels. ${troubleText(this.vehicles.make(best))}`,
         (wanted ? 2.5 : 0) +
           p.traits.ambition * 0.9 -
           0.2 -
@@ -169,7 +175,7 @@ export class Garage {
     if (spare)
       add(
         { step: 'invest', vehicle: spare.id, amount: spare.asking! },
-        `Buy ${spare.name}${this.on(spare) === 'water' ? `, ${this.a(spare)},` : ''} for ${spare.asking} handsels and hire it out`,
+        `Buy ${this.vehicles.branded(spare)} for ${spare.asking} handsels and hire it out`,
         p.traits.ambition * 2 - 1.5 - saving,
       )
   }
@@ -259,11 +265,11 @@ export class Garage {
     if (boat) this.beach.start(p, 'sail')
     else this.visit(p, v)
 
-    this.city.remember(p, `I hired ${v.name} for the day.`, 3, owner ? [owner.id] : [])
+    this.city.remember(p, `I hired ${this.vehicles.a(v)} for the day.`, 3, owner ? [owner.id] : [])
     this.city.tell(
       boat ? 'fun' : 'money',
       [p.id, ...(owner ? [owner.id] : [])],
-      `${p.name} hires ${v.name}`,
+      `${p.name} hires ${this.vehicles.a(v)}`,
       words ? `“${words}”` : `${v.rent} handsels for the day${owner ? `, straight to ${owner.name}` : ''}.`,
       2,
     )
@@ -295,7 +301,7 @@ export class Garage {
     this.city.tell(
       'money',
       [p.id, ...(from ? [from.id] : [])],
-      from ? `${from.name} sells ${p.name} ${v.name}` : `${p.name} buys ${v.name}`,
+      from ? `${from.name} sells ${p.name} ${this.vehicles.a(v)}` : `${p.name} buys ${this.vehicles.a(v)}`,
       words ? `“${words}”` : `${price.toLocaleString('en')} handsels, and ${p.name} took the long way home.`,
       hasMind(p) ? (price >= 400 ? 4 : 3) : 2,
     )
@@ -308,19 +314,19 @@ export class Garage {
     this.simulation.spirits.move(p, 6)
     this.city.remember(
       p,
-      `I bought ${v.name} for ${price}.`,
+      `I bought ${this.vehicles.a(v)} for ${price}.`,
       price >= 400 ? 8 : 5,
       before ? [before.id] : [],
       this.on(v) === 'water' ? 'Out there nobody can ask me for anything.' : 'I can just go. Any time I like.',
     )
-    if (before) this.city.remember(before, `I sold ${v.name} to ${p.name} for ${price}.`, 5, [p.id])
+    if (before) this.city.remember(before, `I sold ${this.vehicles.a(v)} to ${p.name} for ${price}.`, 5, [p.id])
   }
 
   private invest(p: Person, v: Vehicle, price: number, words: string) {
     if (v.asking !== price || !this.vehicles.buy(p, v, null)) return false
 
     this.visit(p, v)
-    this.city.remember(p, `I bought ${v.name} to hire out.`, 7, [], 'Let other people do the driving.')
+    this.city.remember(p, `I bought ${this.vehicles.a(v)} to hire out.`, 7, [], 'Let other people do the driving.')
     this.city.tell(
       'money',
       [p.id],
@@ -341,8 +347,8 @@ export class Garage {
     this.visit(p, v)
     warm(child, p.id, 8)
     this.simulation.spirits.move(child, 12)
-    this.city.remember(child, `${p.name} bought me ${v.name}!`, 8, [p.id], 'Somebody noticed what I wanted.')
-    this.city.remember(p, `I bought ${child.name} ${v.name}.`, 6, [child.id], 'Their face was worth every handsel.')
+    this.city.remember(child, `${p.name} bought me ${this.vehicles.a(v)}!`, 8, [p.id], 'Somebody noticed what I wanted.')
+    this.city.remember(p, `I bought ${child.name} ${this.vehicles.a(v)}.`, 6, [child.id], 'Their face was worth every handsel.')
     this.city.tell(
       'change',
       [child.id, p.id],
@@ -365,7 +371,7 @@ export class Garage {
     this.city.tell(
       'money',
       [p.id],
-      `${p.name} sells ${v.name}`,
+      `${p.name} sells ${this.vehicles.a(v)}`,
       words ? `“${words}”` : `They got ${price} handsels for it, and walked home.`,
       3,
     )

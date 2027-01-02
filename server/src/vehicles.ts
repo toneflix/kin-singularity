@@ -4,7 +4,9 @@ import {
   PLACES,
   SECOND_HAND,
   VEHICLES,
+  aVehicle,
   isWet,
+  makeOf,
   vehicleModel,
   type PlaceId,
   type Vehicle,
@@ -50,9 +52,6 @@ const BOAT_NAMES = [
   'Late Again',
 ]
 
-/** What owners pay each week, as a share of the value. Bicycles are free to keep. */
-const UPKEEP = 0.02
-
 /** What the showroom gives for something it's buying back, as a share of its value. */
 const BUY_BACK = 0.8
 
@@ -96,9 +95,10 @@ export class Vehicles {
       city,
       () => this.all(),
       (v) => this.valueOf(v),
-      (v) => (v.model === 'bicycle' ? 0 : UPKEEP),
+      (v) => this.model(v).upkeep,
     )
     if (!city.state.vehicles) this.found()
+    this.relabel()
   }
 
   private get w() {
@@ -107,6 +107,17 @@ export class Vehicles {
 
   all() {
     return this.w.vehicles ?? []
+  }
+
+  /** Brings names and prices up to date in worlds saved with other ones. */
+  private relabel() {
+    for (const v of this.all()) {
+      const { name, on, sold } = this.model(v)
+
+      if (on === 'land' && sold) v.name = `the ${name}`
+      if (v.until === null) v.rent = this.make(v).rent
+      if (v.asking !== null) v.asking = this.valueOf(v)
+    }
   }
 
   /** Opens the showroom and the boatyard, and looks for people to work there. */
@@ -124,11 +135,13 @@ export class Vehicles {
   }
 
   /** Brings in a new vehicle, to hire out for good or to sell. */
-  private order(model: VehicleModelId, kept: boolean) {
-    const { name, price, rent, on, colours } = vehicleModel(model)
-    const same = this.all().filter((v) => v.model === model).length
+  private order(model: VehicleModelId, kept: boolean, brand?: string) {
+    const { name, on, makes } = vehicleModel(model)
+    const colours = makes.filter((m) => !brand || m.brand === brand).flatMap((m) => m.colours)
+    const same = this.all().filter((v) => v.model === model && colours.includes(v.colour)).length
     const boats = this.all().filter((v) => this.model(v).on === 'water').length
     const colour = colours[same % colours.length]!
+    const { price, rent } = makeOf({ model, colour })
     const number = Math.floor(boats / BOAT_NAMES.length) + 1
 
     this.w.vehicles!.push({
@@ -139,7 +152,7 @@ export class Vehicles {
           ? `the ${BOAT_NAMES[boats % BOAT_NAMES.length]}${number > 1 ? ` ${number}` : ''}`
           : model === 'taxi'
             ? 'the city’s taxi'
-            : `the ${colour} ${name}`,
+            : `the ${name}`,
       place: on === 'water' ? 'boatyard' : 'showroom',
       model,
       colour,
@@ -159,8 +172,24 @@ export class Vehicles {
     return VEHICLES[v.model]
   }
 
+  /** "a scooter", or a boat's own name. */
+  a(v: Vehicle) {
+    return this.model(v).on === 'water' ? v.name : aVehicle(v.model)
+  }
+
+  /** "a scooter by Sauri", for when someone's choosing one. */
+  branded(v: Vehicle) {
+    const made = `${aVehicle(v.model)} by ${this.make(v).brand}`
+
+    return this.model(v).on === 'water' ? `${v.name}, ${made},` : made
+  }
+
+  make(v: Vehicle) {
+    return makeOf(v)
+  }
+
   valueOf(v: Vehicle) {
-    return Math.round(this.model(v).price * (v.used ? SECOND_HAND : 1))
+    return Math.round(this.make(v).price * (v.used ? SECOND_HAND : 1))
   }
 
   /** What the showroom would pay for it today. */
@@ -176,7 +205,7 @@ export class Vehicles {
   usedBy(p: Person, on?: VehicleModel['on']) {
     return this.all()
       .filter((v) => v.user === p.id && (!on || this.model(v).on === on))
-      .sort((a, b) => this.model(b).speed - this.model(a).speed)
+      .sort((a, b) => this.make(b).speed - this.make(a).speed)
   }
 
   /** Something they can set off in now. */
@@ -192,7 +221,7 @@ export class Vehicles {
   /** Pays for a day. Under-18s can only hire bicycles. */
   hire(p: Person, v: Vehicle) {
     if (!this.isFree(v) || v.owner === p.id || !this.oldEnough(p, v)) return false
-    if (!this.city.pay(p.id, this.deeds.account(v), v.rent, `hired ${v.name}`)) return false
+    if (!this.city.pay(p.id, this.deeds.account(v), v.rent, `hired ${this.a(v)}`)) return false
 
     this.take(p, v)
     v.until = this.w.time + DAY
@@ -269,11 +298,12 @@ export class Vehicles {
     this.deeds.tax()
 
     for (const model of Object.keys(FLEET) as VehicleModelId[])
-      if (
-        this.all().length < MOST_SPARE + this.city.living().length &&
-        !this.all().some((v) => v.model === model && v.asking !== null)
-      )
-        this.order(model, false)
+      for (const { brand } of vehicleModel(model).makes)
+        if (
+          this.all().length < MOST_SPARE + this.city.living().length &&
+          !this.all().some((v) => v.model === model && v.asking !== null && this.make(v).brand === brand)
+        )
+          this.order(model, false, brand)
   }
 
   /** What someone leaves behind goes to their heir, or is sold for them if they're too young for it. */
@@ -287,7 +317,7 @@ export class Vehicles {
     for (const v of left) if (heir && !v.user) this.take(heir, v)
 
     if (heir && left.length)
-      this.city.remember(heir, `${p.name} left me ${left[0]!.name}.`, 8, [p.id], 'I’ll look after it the way they did.')
+      this.city.remember(heir, `${p.name} left me ${this.a(left[0]!)}.`, 8, [p.id], 'I’ll look after it the way they did.')
   }
 
   /** Takes someone across town by the best way they have. It changes how tired and how wet they arrive. */
@@ -310,7 +340,7 @@ export class Vehicles {
     const own = far >= TOO_NEAR ? this.ready(p, 'land') : null
     const ride = own ?? (this.takeTaxi(p, far) ? this.taxi() : null)
     const model = ride && this.model(ride)
-    const minutes = far / WALKING_PACE / (model?.speed ?? 1)
+    const minutes = far / WALKING_PACE / (ride ? this.make(ride).speed : 1)
 
     if (ride) p.riding = { model: ride.model, colour: ride.colour }
     if (!model?.roof) this.weather.outFor(p, minutes)
@@ -392,7 +422,7 @@ export class Vehicles {
     const hired = this.usedBy(p).filter((v) => v.until !== null)
     const lent = this.usedBy(p).filter((v) => v.until === null && v.owner !== p.id)
     const broken = own.filter((v) => v.repair)
-    const named = (v: Vehicle) => (this.model(v).on === 'water' ? `${v.name}, a ${this.model(v).name}` : v.name)
+    const named = (v: Vehicle) => this.branded(v).replace(/,$/, '')
 
     return [
       own.length ? `You own ${list.format(own.map(named))}.` : '',

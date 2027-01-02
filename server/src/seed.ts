@@ -115,7 +115,7 @@ const CHARACTERS: Start[] = [
     file: {
       core: ['I keep my word and I expect the same.', 'I came on the first train and I will not be rushed.'],
       traits: ['Punctual, dry, softer than I look.', 'I write everything down.'],
-      beliefs: ['People show you who they are on rent day.', 'The Unseen Hand helps those who are on time.'],
+      beliefs: ['People show you who they are on rent day.', 'The Watcher helps those who are on time.'],
       goals: ['Leave Harbour Row to someone who deserves it.'],
     },
     knows: [

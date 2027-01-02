@@ -1,4 +1,4 @@
-import { thingName } from './belongings.ts'
+import { colouredName } from './belongings.ts'
 import { aPiece, outfit, type Colour, type Outfit, type Piece } from './clothes.ts'
 import type { FurnitureId } from './belongings.ts'
 import type { Currency } from './plans.ts'
@@ -90,7 +90,7 @@ export const piecesIn = ({ wear }: Bundle): Piece[] => Object.values(wear)
 
 /** What's in a set, in words: "a gold sofa", "two mint chairs". */
 export function contentsOf(bundle: Bundle) {
-  const names = bundle.furnish.map(thingName)
+  const names = bundle.furnish.map(colouredName)
   const things = [...new Set(names)].map((name) =>
     names.filter((n) => n === name).length > 1 ? `two ${name}s` : `a ${name}`,
   )

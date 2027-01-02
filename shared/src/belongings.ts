@@ -75,6 +75,10 @@ export type Use = 'sleep' | 'sit' | 'calm' | 'company' | 'play'
 
 export interface FurnitureModel {
   name: string
+  /** Who makes it, for the things people buy by name. */
+  brand?: string
+  /** Whether its colour is part of what people call it. */
+  coloured?: boolean
   price: number
   /** Squares along its back, then squares from back to front. */
   size: [w: number, d: number]
@@ -104,8 +108,8 @@ const ANYWHERE: RoomKind[] = ['lounge', 'main', 'bedroom', 'small', 'kitchen']
 export const FURNITURE = {
   bed: { name: 'bed', price: 140, size: [2, 4], weight: 35, hugs: true, cosy: 1, uses: ['sleep'], sleeps: 1, rooms: SLEEPING },
   double_bed: { name: 'double bed', price: 240, size: [3, 4], weight: 60, hugs: true, cosy: 2, uses: ['sleep'], sleeps: 2, rooms: SLEEPING },
-  sofa: { name: 'sofa', price: 220, size: [4, 2], weight: 55, hugs: true, cosy: 3, uses: ['sit', 'calm'], rooms: LIVING },
-  armchair: { name: 'armchair', price: 110, size: [2, 2], weight: 25, hugs: true, cosy: 2, uses: ['sit', 'calm'], rooms: [...LIVING, 'bedroom'] },
+  sofa: { name: 'sofa', coloured: true, price: 220, size: [4, 2], weight: 55, hugs: true, cosy: 3, uses: ['sit', 'calm'], rooms: LIVING },
+  armchair: { name: 'armchair', coloured: true, price: 110, size: [2, 2], weight: 25, hugs: true, cosy: 2, uses: ['sit', 'calm'], rooms: [...LIVING, 'bedroom'] },
   table: { name: 'round table', price: 80, size: [2, 2], weight: 25, cosy: 1, uses: ['sit'], rooms: ['kitchen', 'main', 'lounge'] },
   chair: { name: 'chair', price: 25, size: [1, 1], weight: 5, cosy: 0, uses: ['sit'], rooms: ['kitchen', 'main', 'lounge', 'bedroom', 'small'] },
   coffee_table: { name: 'coffee table', price: 40, size: [2, 1], weight: 12, cosy: 1, uses: [], rooms: LIVING },
@@ -113,12 +117,12 @@ export const FURNITURE = {
   bookshelf: { name: 'bookshelf', price: 90, size: [2, 1], weight: 40, tall: true, hugs: true, cosy: 2, uses: ['calm'], rooms: ['lounge', 'main', 'small', 'bedroom'] },
   drawers: { name: 'chest of drawers', price: 85, size: [2, 1], weight: 35, hugs: true, cosy: 1, uses: [], rooms: [...SLEEPING, 'lounge'] },
   wardrobe: { name: 'wardrobe', price: 130, size: [3, 1], weight: 60, tall: true, hugs: true, cosy: 1, uses: [], rooms: SLEEPING },
-  tv: { name: 'TV', price: 260, size: [3, 1], weight: 25, hugs: true, cosy: 2, uses: ['company'], rooms: [...LIVING, 'bedroom'] },
-  radio: { name: 'radio', price: 45, size: [1, 1], weight: 6, hugs: true, cosy: 1, uses: ['company'], rooms: ['kitchen', 'main', 'lounge', 'bedroom', 'small'] },
+  tv: { name: 'TV', brand: 'Ganivo', price: 260, size: [3, 1], weight: 25, hugs: true, cosy: 2, uses: ['company'], rooms: [...LIVING, 'bedroom'] },
+  radio: { name: 'radio', brand: 'Ganivo', price: 45, size: [1, 1], weight: 6, hugs: true, cosy: 1, uses: ['company'], rooms: ['kitchen', 'main', 'lounge', 'bedroom', 'small'] },
   piano: { name: 'piano', price: 600, size: [3, 1], weight: 110, tall: true, hugs: true, cosy: 3, uses: ['calm', 'company'], rooms: LIVING },
   lamp: { name: 'floor lamp', price: 30, size: [1, 1], weight: 5, tall: true, hugs: true, cosy: 1, uses: [], rooms: ANYWHERE },
   plant: { name: 'plant', price: 18, size: [1, 1], weight: 6, hugs: true, cosy: 1, uses: ['calm'], rooms: ANYWHERE },
-  rug: { name: 'rug', price: 60, size: [4, 3], weight: 8, flat: true, cosy: 2, uses: [], rooms: ['lounge', 'main', 'bedroom', 'small'] },
+  rug: { name: 'rug', coloured: true, price: 60, size: [4, 3], weight: 8, flat: true, cosy: 2, uses: [], rooms: ['lounge', 'main', 'bedroom', 'small'] },
   picture: { name: 'picture', price: 35, size: [2, 1], weight: 2, hangs: true, hugs: true, cosy: 1, uses: [], rooms: ANYWHERE },
   toy_box: { name: 'toy box', price: 30, size: [2, 1], weight: 8, hugs: true, cosy: 1, uses: ['play'], rooms: ['small', 'bedroom', 'main', 'lounge'] },
   teddy: { name: 'teddy bear', price: 15, size: [1, 1], weight: 1, hugs: true, cosy: 1, uses: ['play'], rooms: ['small', 'bedroom', 'main'] },
@@ -165,8 +169,19 @@ export interface ThingView {
   from: string | null
 }
 
-export const thingName = ({ kind, colour }: Pick<Thing, 'kind' | 'colour'>) =>
-  kind === 'plant' ? `plant in a ${COLOURS[colour].name} pot` : `${COLOURS[colour].name} ${FURNITURE[kind].name}`
+type Kind = Pick<Thing, 'kind' | 'colour'>
+
+/** What people call something at home: "green sofa", "desk". */
+export function thingName({ kind, colour }: Kind) {
+  if (kind === 'plant') return `plant in a ${COLOURS[colour].name} pot`
+
+  const { name, coloured } = furnitureOf(kind)
+
+  return coloured ? `${COLOURS[colour].name} ${name}` : name
+}
+
+/** "gold lamp", "mint radio", for sets that are all about the colour. */
+export const colouredName = ({ kind, colour }: Kind) => `${COLOURS[colour].name} ${furnitureOf(kind).name}`
 
 /** The squares something covers. */
 export function areaOf(kind: FurnitureId, { x, y, turn }: Pick<Spot, 'x' | 'y' | 'turn'>): Area {
