@@ -34,6 +34,9 @@ const SEATS: Partial<Record<Placed['thing']['kind'], { high: number; forward: nu
   chair: { high: 0.475, forward: 0.04, aside: [0] },
 }
 
+/** Where the top of the head of someone in bed goes, just clear of the headboard. */
+const CROWN = -0.87
+
 const BEDS: Partial<Record<Placed['thing']['kind'], number[]>> = { bed: [0], double_bed: [-0.34, 0.34] }
 
 /** Things people like to stand by. */
@@ -73,7 +76,7 @@ export function goalsOn(plan: Plan, things: readonly Placed[], unit: Unit): Goal
         floor,
         how: 'lie',
         by: ahead(p, 0.3, aside < 0 ? -1 : 1),
-        at: ahead(p, -0.9, aside),
+        at: ahead(p, CROWN, aside),
         ahead: p.ahead,
         high: 0.45 * LARGER_HOME,
         bed: id,

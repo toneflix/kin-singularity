@@ -12,6 +12,8 @@ export interface Layer {
 
 /** What someone's figure is put together from. */
 export interface Dressed {
+  /** Whose figure it is. Passers-by have none. */
+  id?: string
   body: Body
   layers: Layer[]
   /** How big they are next to an average grown-up with this body. */

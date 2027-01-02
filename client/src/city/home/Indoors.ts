@@ -92,6 +92,11 @@ export class Indoors {
     return resident && resident.floor === this.storey?.plan.floor ? resident.head : null
   }
 
+  /** Everyone who can be seen at home. */
+  get figures() {
+    return [...this.residents.values()].flatMap((r) => r.figure ?? [])
+  }
+
   /** Whether a spot is inside the building that's open. */
   covers(x: number, z: number) {
     return !!this.open && !outside(this.open.building, { x, z })

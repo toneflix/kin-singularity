@@ -33,6 +33,13 @@ const MOVED = 0.12
 /** How often to keep the view for next time, in milliseconds. */
 const KEEPS = 1000
 
+/** Once the view is this close to someone's face, only names within so many metres show. */
+const PORTRAIT = 0.5
+const BESIDE = 12
+
+/** Closer than this many metres, coming even closer doesn't change who has to be sent. */
+const NEARBY = 11
+
 /** Nobody's character, so they're only named while they can be seen. */
 const isUnwatched = (p: PersonGlance) => p.kind === 'npc' || p.free
 
@@ -137,6 +144,9 @@ export function CityMap({
     if (!person.alive) return true
 
     const { head, inside, at: to } = locate(person)
+
+    eye.release()
+
     const { goal } = eye
     const far = found?.wide ? goal.far : Math.min(goal.far, inside ? AT_HOME : head ? CLOSE_UP : OUTSIDE)
     const there = Math.hypot(to.x - goal.x, to.z - goal.z) < 0.1 && goal.far - far < 0.1
@@ -161,9 +171,10 @@ export function CityMap({
     const person = people.find((p) => p.id === id)
     const { eye } = city.current!
     const at = person && locate(person).at
+    const met = !!at && !!eye.face && Math.hypot(at.x - eye.goal.x, at.z - eye.goal.z) < 1
     const on = at && eye.screen(new Vector3(at.x, eye.level, at.z))
 
-    return !!on && on.x > 0 && on.x < eye.width - eye.covered && on.y > 0 && on.y < eye.height
+    return met || (!!on && on.x > 0 && on.x < eye.width - eye.covered && on.y > 0 && on.y < eye.height)
   }
 
   const keepView = () => {
@@ -204,7 +215,8 @@ export function CityMap({
   /** Keeps names over the people and places they belong to. */
   const label = useCallback((of: City) => {
     const put = (el: HTMLElement, at: Parameters<typeof of.eye.screen>[0] | null, size = () => 1) => {
-      const on = at && of.eye.screen(at)
+      const seen = at && of.eye.screen(at)
+      const on = seen && (of.eye.closeness < PORTRAIT || seen.far < BESIDE) ? seen : null
 
       el.style.visibility = on ? '' : 'hidden'
       if (on) el.style.transform = `translate(${on.x}px,${on.y}px) scale(${size()})`
@@ -225,7 +237,7 @@ export function CityMap({
     const was = told.current
     const at = performance.now()
 
-    if (at - was.at < LOOKING || Math.hypot(x - was.x, z - was.z) + Math.abs(far - was.far) < far * MOVED) return
+    if (at - was.at < LOOKING || Math.hypot(x - was.x, z - was.z) + Math.abs(far - was.far) < Math.max(far, NEARBY) * MOVED) return
 
     told.current = { x, z, far, at }
     onLook({ x, z, far })

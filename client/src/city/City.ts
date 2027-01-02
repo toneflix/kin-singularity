@@ -9,6 +9,7 @@ import {
   Vector3,
   WebGLRenderer,
 } from 'three'
+import { CloseUp } from './CloseUp.ts'
 import { Eye } from './Eye.ts'
 import type { LastView } from './lastView.ts'
 import { Falling } from './Falling.ts'
@@ -102,6 +103,7 @@ export class City {
   private readonly parts: { mesh: Mesh; reach: Box3; far: number; all: number }[] = []
   private readonly fronts = new Map<string, Front>()
   private readonly falling: Falling
+  private readonly closeUp: CloseUp
   private readonly builder: Worker
   private ground: Ground | null = null
   private troupe: Troupe | null = null
@@ -137,6 +139,11 @@ export class City {
     this.moverShade = new Shade(roomy ? 2048 : 1024)
     this.falling = new Falling(roomy ? 1 : 0.6)
     this.indoors = new Indoors(this.scene, this.moverShades, this.fronts)
+    this.closeUp = new CloseUp(
+      this.eye,
+      () => [...this.indoors.figures, ...(this.troupe?.out ?? [])],
+      ({ face, root }) => this.indoors.covers(root.position.x, root.position.z) || this.clear(face.at),
+    )
     this.indoors.changed = (peek) => {
       this.eye.lookInto(peek && peek.floor !== null ? levelOf(peek.floor) : null)
       this.peeked(peek)
@@ -185,18 +192,20 @@ export class City {
   headOf = (id: string) => this.indoors.headOf(id) ?? this.troupe?.headOf(id) ?? null
 
   /** Whether nothing tall stands between the camera and someone with their head here. */
-  sees(head: Vector3) {
+  sees = (head: Vector3) => this.clear(head.clone().setY(head.y - CHEST))
+
+  /** Whether nothing tall stands between the camera and a spot. */
+  private clear(spot: Vector3) {
     if (!this.ground) return true
 
-    const chest = head.clone().setY(head.y - CHEST)
     const from = this.eye.camera.position
-    const steps = Math.ceil(chest.distanceTo(from) / SIGHT_STEP)
+    const steps = Math.ceil(spot.distanceTo(from) / SIGHT_STEP)
     const at = new Vector3()
 
     for (let i = 1; i < steps; i++) {
-      at.lerpVectors(chest, from, i / steps)
+      at.lerpVectors(spot, from, i / steps)
       if (at.y > TALLEST) return true
-      if (this.tall(at.x, at.z) > at.y) return false
+      if (this.tall(at.x, at.z) > Math.max(0, at.y)) return false
     }
 
     return true
@@ -293,19 +302,19 @@ export class City {
     const round = this.still ? 0 : ((clock - BEHIND) / 1000) % OVER
 
     if (this.ground) this.indoors.watch(eye.goal)
-    eye.step(this.still ? 0 : seconds, this.tall)
     if (!this.still) life.step(clock)
 
     this.breathe(seconds, round, time, weather)
-    this.falling.spare(this.indoors.open?.building)
-    this.falling.step(this.still ? 0 : seconds, round, weather, eye.camera, this.canvas.height)
     this.troupe?.play(life, round, air.night.value, weather, eye.camera)
     if (this.troupe) this.indoors.play(this.still ? AT_ONCE : seconds, (clock - BEHIND) / 1000, this.troupe.figures, eye.camera.position, eye.now)
+    this.closeUp.step()
+    eye.step(this.still ? 0 : seconds, this.tall)
+    this.falling.spare(this.indoors.open?.building)
+    this.falling.step(this.still ? 0 : seconds, round, weather, eye.camera, this.canvas.height)
     for (const { mesh, reach, far, all } of this.parts)
       mesh.geometry.setDrawRange(0, reach.distanceToPoint(eye.camera.position) < DETAILED ? all : far)
 
-    const around = Math.min(130, Math.max(24, eye.now.far * 0.9))
-
+    const around = Math.min(130, Math.max(24 - 20 * eye.closeness, eye.now.far * 0.9))
     const close = eye.now.far < CLOSE
 
     air.closeUp.value = close ? 1 : 0
