@@ -17,6 +17,7 @@ import { CityMap } from '../components/city/CityMap.tsx'
 import { Curtain } from '../components/ui/Curtain.tsx'
 import { Creator } from './create/Creator.tsx'
 import { capital } from '../lib/words.ts'
+import { ViewKeeper } from '../city/lastView.ts'
 import type { Found } from '../city/follow.ts'
 import { Gate, Waiting } from './accounts/Gate.tsx'
 import { HomesPage } from './property/Homes.tsx'
@@ -189,6 +190,10 @@ export function Play({ settings, change }: { settings: Settings; change: (s: Par
     if (page !== 'create') setDraft(null)
   }, [page])
 
+  const keeper = useMemo(
+    () => (settings.resume ? new ViewKeeper(`${settings.server} ${world.handler}`) : null),
+    [settings.resume, settings.server, world.handler],
+  )
   const names = useMemo(() => new Map([...world.known].map(([id, p]) => [id, p.name])), [world.known])
 
   if (world.state === 'door') return <Gate problem={world.problem} settings={settings} change={change} />
@@ -210,6 +215,11 @@ export function Play({ settings, change }: { settings: Settings; change: (s: Par
     setPage(null)
     setPerson(id)
     setTab(t)
+  }
+
+  const resume = (who: Found | null) => {
+    if (who) look({ find: who.id })
+    setFound(who)
   }
 
   const find = (id: string) => {
@@ -271,6 +281,8 @@ export function Play({ settings, change }: { settings: Settings; change: (s: Par
           chosen={person}
           focus={starred?.place ?? 'square'}
           found={found}
+          keeper={keeper}
+          onResume={resume}
           beside={!!person && matchMedia(WIDE).matches}
           onOpen={show}
           onLook={look}

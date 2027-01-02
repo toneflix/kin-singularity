@@ -71,6 +71,17 @@ export function SettingsPage({
       <Button icon="eye" className="wide" onClick={onContent}>
         Choose what you see
       </Button>
+      <button
+        type="button"
+        className="card row sharing"
+        aria-pressed={settings.resume}
+        onClick={() => change({ resume: !settings.resume })}
+      >
+        Open the map where you left it
+        <i className="switch">
+          <u />
+        </i>
+      </button>
       <form
         className="card"
         onSubmit={(e) => (e.preventDefault(), change({ server: server.trim(), token: '' }), onClose())}
