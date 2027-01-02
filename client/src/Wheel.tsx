@@ -18,10 +18,11 @@ const SLICES: { id: Slice; icon: IconName; label: string; about: (name: string) 
 const at = (r: number, deg: number) =>
   `${(183 + r * Math.cos((deg * Math.PI) / 180)).toFixed(1)} ${(183 + r * Math.sin((deg * Math.PI) / 180)).toFixed(1)}`
 
-const TOGGLES: { key: 'hints' | 'bubbles' | 'overlay'; label: string; icon: IconName }[] = [
+const TOGGLES: { key: 'hints' | 'bubbles' | 'overlay' | 'controls'; label: string; icon: IconName }[] = [
   { key: 'hints', label: 'Hints', icon: 'hint' },
   { key: 'bubbles', label: 'Bubbles', icon: 'bubble' },
   { key: 'overlay', label: 'Overlay', icon: 'gauge' },
+  { key: 'controls', label: 'Controls', icon: 'ways' },
 ]
 
 export function Wheel({
