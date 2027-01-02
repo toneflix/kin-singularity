@@ -1,10 +1,10 @@
 import { DAY, HOUR, VEHICLES, type Vehicle, type VehicleModelId } from '@singularity/shared'
 import { describe, expect, it } from 'vitest'
-import type { Ride } from '../src/property/garage.ts'
-import { Game } from '../src/game/game.ts'
-import { Mind } from '../src/ai/mind.ts'
-import { Views } from '../src/game/views.ts'
-import { bankOf, cashOf, purseOf, savingsOf } from '../src/game/world.ts'
+import type { Ride } from '../src/models/property/garage.ts'
+import { Game } from '../src/models/game/game.ts'
+import { Mind } from '../src/services/ai/mind.ts'
+import { Views } from '../src/views/views.ts'
+import { bankOf, cashOf, purseOf, savingsOf } from '../src/models/game/world.ts'
 import { ME, makeGame, makeMine, play } from './fake.ts'
 
 const garage = (g: Game) => g.simulation.vehicles

@@ -1,10 +1,10 @@
 import { DAY, HOUR, weatherAt, type Sky } from '@singularity/shared'
 import { describe, expect, it } from 'vitest'
-import { Mind } from '../src/ai/mind.ts'
-import { Decisions } from '../src/story/moments.ts'
-import { newCity } from '../src/game/seed.ts'
-import { Simulation } from '../src/game/sim.ts'
-import type { Person } from '../src/game/world.ts'
+import { Mind } from '../src/services/ai/mind.ts'
+import { Decisions } from '../src/models/story/moments.ts'
+import { newCity } from '../src/models/game/seed.ts'
+import { Simulation } from '../src/models/game/sim.ts'
+import type { Person } from '../src/models/game/world.ts'
 
 /** A seed that gives the sixth day, and the morning after, this weather throughout. */
 function skies(like: (w: { sky: Sky; temperature: number }) => boolean) {

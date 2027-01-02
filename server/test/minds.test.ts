@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
 import { FREE_MODEL, readConfig } from '../src/config.ts'
-import { Mind, readChoice, readReflection } from '../src/ai/mind.ts'
-import { Decisions } from '../src/story/moments.ts'
-import { newCity } from '../src/game/seed.ts'
-import { Simulation } from '../src/game/sim.ts'
+import { Mind, readChoice, readReflection } from '../src/services/ai/mind.ts'
+import { Decisions } from '../src/models/story/moments.ts'
+import { newCity } from '../src/models/game/seed.ts'
+import { Simulation } from '../src/models/game/sim.ts'
 import { CLOUD, makeGame, play, reply } from './fake.ts'
 
 describe('settings', () => {
