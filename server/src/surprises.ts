@@ -384,9 +384,12 @@ class NewSecret extends Surprise {
 /** What a repair costs, as a share of a new one. */
 const REPAIRS = { least: 0.06, most: 0.14 }
 
+/** How often the least reliable vehicles break down, where 1 is ordinary. */
+const MOST_TROUBLE = 1.6
+
 class Breakdown extends Surprise {
   readonly name = 'breakdown'
-  override readonly weight = 1.2
+  override readonly weight = 1.9
 
   happen() {
     const { vehicles } = this.simulation
@@ -395,7 +398,10 @@ class Breakdown extends Surprise {
 
     if (!owner || !v) return false
 
-    const { price, on } = vehicles.model(v)
+    if (this.city.random() * MOST_TROUBLE > vehicles.make(v).trouble) return false
+
+    const { on } = vehicles.model(v)
+    const { price } = vehicles.make(v)
     const share = REPAIRS.least + this.city.random() * (REPAIRS.most - REPAIRS.least)
     const crashed = this.city.random() < owner.traits.bold * 0.6
     const wheels = on === 'land'

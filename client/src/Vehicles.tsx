@@ -1,7 +1,8 @@
 import {
   CITY_OWNER,
   VEHICLES,
-  vehicleBrand,
+  makeOf,
+  troubleText,
   vehicleModel,
   type FromClient,
   type PersonGlance,
@@ -168,11 +169,8 @@ function VehicleRow({
       <VehiclePicture model={v.model} colour={v.colour} />
       <div>
         <strong>{capital(model.on === 'water' ? v.name : model.name)}</strong>
-        <p className="dim">Brand: {vehicleBrand(v)}</p>
-        <p>
-          {model.on === 'water' ? `${capital(model.name)}. ` : ''}
-          {model.about}.
-        </p>
+        <p className="dim">Brand: {makeOf(v).brand}</p>
+        <p>{factsOf(v).join('\u00a0· ')}</p>
         <p className="chips">
           {v.free && <span className="chip">{number(v.rent)} a day</span>}
           {v.asking !== null && <span className="chip accent">{number(v.asking)} to buy</span>}
@@ -189,6 +187,19 @@ function VehicleRow({
       )}
     </li>
   )
+}
+
+/** What someone choosing would want to know. */
+function factsOf({ model: id, colour }: VehicleView) {
+  const { name, on, from, upkeep, sold } = vehicleModel(id)
+  const make = makeOf({ model: id, colour })
+
+  return [
+    on === 'water' ? capital(name) : `${make.speed} times walking speed`,
+    from < 18 ? `Ages ${from} and up` : '',
+    troubleText(make),
+    upkeep ? `${number(Math.ceil(make.price * upkeep))} a week to keep` : sold ? 'Free to keep' : '',
+  ].filter(Boolean)
 }
 
 function whose({ owner, user, hired }: VehicleView) {

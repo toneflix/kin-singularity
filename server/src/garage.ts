@@ -1,4 +1,4 @@
-import { type Vehicle, type VehicleModel } from '@singularity/shared'
+import { troubleText, type Vehicle, type VehicleModel } from '@singularity/shared'
 
 import type { Aims } from './aims.ts'
 
@@ -95,8 +95,8 @@ export class Garage {
       )
       .sort((a, b) => b.rent - a.rent)
 
-    const wheels = free.find((v) => this.on(v) === 'land')
-    const boat = free.find((v) => this.on(v) === 'water')
+    const wheels = this.favourite(p, free, free.find((v) => this.on(v) === 'land'))
+    const boat = this.favourite(p, free, free.find((v) => this.on(v) === 'water'))
     const hire = (v: Vehicle, pull: number) =>
       add(
         { step: 'hire', vehicle: v.id, amount: v.rent },
@@ -114,6 +114,17 @@ export class Garage {
           0.1 +
           (this.simulation.spirits.isLow(p) ? 0.8 : 0),
       )
+  }
+
+  /** Out of all the makes of the same thing, the one that suits them. Bold people want speed, careful ones want it to last. */
+  private favourite(p: Person, from: Vehicle[], like: Vehicle | undefined) {
+    const suits = (v: Vehicle) => {
+      const { speed, trouble } = this.vehicles.make(v)
+
+      return (p.traits.bold * speed) / 8 - (1 - p.traits.bold) * trouble - (v.asking ?? v.rent * 20) / this.city.moneyOf(p.id)
+    }
+
+    return from.filter((v) => v.model === like?.model).sort((a, b) => suits(b) - suits(a))[0]
   }
 
   private funds(p: Person, v: Vehicle) {
@@ -140,13 +151,14 @@ export class Garage {
     for (const on of ['land', 'water'] as const) {
       const fits = all.filter((v) => this.on(v) === on).sort((a, b) => b.asking! - a.asking!)
       const wanted = fits.find((v) => this.wants(p, v))
-      const best = wanted ?? fits.find((v) => v.asking! <= this.city.moneyOf(p.id) * 0.5)
+      const affordable = fits.filter((v) => v.asking! <= this.city.moneyOf(p.id) * 0.5)
+      const best = this.favourite(p, wanted ? fits : affordable, wanted ?? affordable[0])
 
       if (!best || (owns(on) && !wanted)) continue
 
       add(
         { step: 'buy', vehicle: best.id, amount: best.asking! },
-        `Buy ${this.vehicles.branded(best)} for ${best.asking} handsels`,
+        `Buy ${this.vehicles.branded(best)} for ${best.asking} handsels. ${troubleText(this.vehicles.make(best))}`,
         (wanted ? 2.5 : 0) +
           p.traits.ambition * 0.9 -
           0.2 -

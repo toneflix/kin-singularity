@@ -1,4 +1,4 @@
-import { BUNDLES, PLACES, VEHICLES, contentsOf, thingName, vehicleBrand, type VehicleModelId } from '@singularity/shared'
+import { BUNDLES, PLACES, VEHICLES, contentsOf, thingName, makeOf, type VehicleModelId } from '@singularity/shared'
 import { describe, expect, it } from 'vitest'
 import { Game } from '../src/game.ts'
 import { bankOf } from '../src/world.ts'
@@ -12,14 +12,62 @@ const find = (g: Game, model: VehicleModelId) =>
 
 describe('brands', () => {
   it('has a maker for every vehicle in every colour', () => {
-    for (const [model, { colours, brands }] of Object.entries(VEHICLES)) {
-      expect(brands).toHaveLength(colours.length)
-      for (const colour of colours) expect(vehicleBrand({ model: model as VehicleModelId, colour })).toMatch(MAKERS)
+    for (const { makes } of Object.values(VEHICLES)) {
+      const colours = makes.flatMap((m) => m.colours)
+
+      expect(new Set(colours).size).toBe(colours.length)
+      for (const { brand } of makes) expect(brand).toMatch(MAKERS)
     }
   })
 
-  it('offers a choice of makers for the same kind of vehicle', () => {
-    expect(new Set(VEHICLES.scooter.brands).size).toBe(3)
+  it('gives each maker its own price, and something better or worse than the others', () => {
+    for (const { makes } of Object.values(VEHICLES)) {
+      const prices = makes.map((m) => m.price)
+
+      expect(new Set(prices).size).toBe(prices.length)
+      expect(prices).toEqual([...prices].sort((a, b) => a - b))
+      expect(new Set(makes.map((m) => `${m.speed} ${m.trouble}`)).size).toBe(makes.length)
+    }
+  })
+
+  it('charges what the maker charges, in new worlds and in ones saved before', () => {
+    const g = makeGame()
+    const v = find(g, 'scooter')
+
+    v.asking = 1
+    v.rent = 1
+    new Game(g.city, g.cfg, g.ai)
+
+    expect(v).toMatchObject({ asking: makeOf(v).price, rent: makeOf(v).rent })
+  })
+
+  it('has every make for sale after a week', () => {
+    const g = makeGame()
+
+    g.simulation.vehicles.weekly()
+
+    for (const { brand } of VEHICLES.scooter.makes)
+      expect(
+        g.simulation.vehicles.all().some((v) => v.model === 'scooter' && v.asking !== null && makeOf(v).brand === brand),
+      ).toBe(true)
+  })
+
+  it('lets bold people pick speed and careful people pick something that lasts', () => {
+    const picked = (bold: number) => {
+      const g = makeGame()
+      const joss = g.w.people.joss!
+      const { garage } = g.decisions as unknown as { garage: { favourite: (...a: unknown[]) => Parameters<typeof makeOf>[0] } }
+
+      g.simulation.vehicles.weekly()
+      joss.traits.bold = bold
+      g.city.transfer('handler', bankOf('joss'), 20_000, 'test')
+
+      const scooters = g.simulation.vehicles.all().filter((v) => v.model === 'scooter' && v.asking !== null)
+
+      return makeOf(garage.favourite(joss, scooters, scooters[0])).brand
+    }
+
+    expect([picked(1), picked(0)]).toEqual(['Sauri', 'Ijeva'])
   })
 
   it('names the maker when someone’s choosing, and not in the story', () => {
@@ -29,7 +77,7 @@ describe('brands', () => {
     const told = g.w.events.length
 
     g.city.transfer('handler', bankOf('joss'), 800, 'test')
-    expect(g.simulation.vehicles.branded(v)).toBe(`a scooter by ${vehicleBrand(v)}`)
+    expect(g.simulation.vehicles.branded(v)).toBe(`a scooter by ${makeOf(v).brand}`)
     expect(
       g.decisions.perform(joss, {
         act: { do: 'ride', ride: { step: 'buy', vehicle: v.id, amount: v.asking! } },
