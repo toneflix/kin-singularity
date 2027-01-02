@@ -78,6 +78,11 @@ export class Resident {
     return this.settled > 0.6 ? this.on?.bed : undefined
   }
 
+  /** Their figure, while it's in the picture. */
+  get figure() {
+    return this.doll?.root.parent ? this.doll : null
+  }
+
   get head() {
     return this.doll?.root.visible || this.held ? this.top : null
   }

@@ -115,6 +115,11 @@ export class Troupe {
   /** Whether someone can be seen outdoors right now. */
   seen = (id: string) => this.heads.has(id)
 
+  /** Everyone who's out in the city. */
+  get out() {
+    return [...this.dolls.values()].map(({ made }) => made)
+  }
+
   /** Just above someone's head, or nothing when they're out of sight. */
   headOf = (id: string) => this.heads.get(id) ?? null
 

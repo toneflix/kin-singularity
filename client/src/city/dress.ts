@@ -8,7 +8,7 @@ const SKIN: Record<Look['skin'], string> = { fair: '#cb9c85', tan: '#ae8061', br
 const IRIS: Record<Look['iris'], string> = { brown: '#59371e', green: '#598165', blue: '#5981a2' }
 
 /** Turns what someone looks like and wears into what their figure is put together from. */
-export function dressed({ look, age, wearing }: { look: Look; age: number; wearing: Outfit }): Dressed {
+export function dressed({ id: whose, look, age, wearing }: { id?: string; look: Look; age: number; wearing: Outfit }): Dressed {
   const { id } = stageOf(age)
   const skin = SKIN[look.skin]
   const bare: Layer[] = [
@@ -26,7 +26,7 @@ export function dressed({ look, age, wearing }: { look: Look; age: number; weari
   if (id === 'baby') {
     const romper = { name: 'romper', colour: wearing.top ? tint('top') : COLOURS.yellow.hex }
 
-    return { body: 'baby', layers: [...bare, romper, { name: 'hair-fuzz', colour }], size: 1 }
+    return { id: whose, body: 'baby', layers: [...bare, romper, { name: 'hair-fuzz', colour }], size: 1 }
   }
 
   const worn = (slot: Slot): Layer[] => {
@@ -43,6 +43,7 @@ export function dressed({ look, age, wearing }: { look: Look; age: number; weari
   const grown = { child: 0.78 + (age - 3) * 0.03, teen: 0.95, adult: 1, elder: 0.97 }[id]
 
   return {
+    id: whose,
     body,
     size: grown * HEIGHTS[look.height],
     umbrella: wearing.umbrella && tint('umbrella'),
@@ -64,13 +65,15 @@ export function dressed({ look, age, wearing }: { look: Look; age: number; weari
   }
 }
 
+const OPEN_EYES = ['eyes', 'iris', 'lash']
+
 /** The same person with their eyes closed. */
 export function eyesShut(who: Dressed): Dressed {
   const skin = who.layers.find((l) => l.name === 'skin')?.colour
 
   return {
     ...who,
-    layers: who.layers.filter((l) => l.name !== 'iris').map((l) => (l.name === 'eyes' ? { name: 'eyes', colour: skin, plain: true } : l)),
+    layers: [...who.layers.filter((l) => !OPEN_EYES.includes(l.name)), { name: 'lids', colour: skin }, { name: 'lashes' }],
   }
 }
 

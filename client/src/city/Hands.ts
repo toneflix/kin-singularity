@@ -1,4 +1,4 @@
-import type { Eye } from './Eye.ts'
+import { TILT, TURN, type Eye } from './Eye.ts'
 
 interface Touch {
   x: number
@@ -9,9 +9,6 @@ interface Touch {
 
 /** How far a finger has to go before it's dragging, in pixels. */
 const SLACK = 4
-
-const TURN = 0.006
-const TILT = 0.005
 
 /** Keys, and how far each one slides, turns, tilts or zooms. */
 const KEYS: Record<string, { right?: number; down?: number; turn?: number; tilt?: number; zoom?: number }> = {
@@ -120,7 +117,7 @@ export class Hands {
 
     const turned = is!.way - was!.way
 
-    this.eye.zoom(is!.long / was!.long, (touch.x + other.x) / 2, (touch.y + other.y) / 2)
+    this.eye.zoom(is!.long / was!.long, { x: (touch.x + other.x) / 2, y: (touch.y + other.y) / 2 })
     this.eye.swing(Math.atan2(Math.sin(turned), Math.cos(turned)))
   }
 
@@ -140,7 +137,7 @@ export class Hands {
   private roll(e: WheelEvent) {
     e.preventDefault()
     this.moved()
-    this.eye.zoom(Math.exp(-e.deltaY / (e.ctrlKey ? 120 : 500)), e.clientX, e.clientY)
+    this.eye.zoom(Math.exp(-e.deltaY / (e.ctrlKey ? 120 : 500)), { x: e.clientX, y: e.clientY })
   }
 
   private key(e: KeyboardEvent) {

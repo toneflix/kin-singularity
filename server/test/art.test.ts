@@ -74,18 +74,22 @@ function layersOf(name: string) {
   return Object.keys(layers)
 }
 
+/** A body, and the finer one for looking somebody in the face. */
+const closeUps = (body: string) => [body, `${body}-close`]
+
 it('can dress everyone in the city in everything they own', () => {
   const worn = (['top', 'bottom', 'shoes', 'jacket', 'hat', 'bag', 'glasses'] as const).flatMap(named)
   const hair = LOOKS.hair.filter((h) => h !== 'none').map((h) => `hair-${h}`)
   const heads = LOOKS.skin.map((s) => `head-${s}`)
   const hands = ['handL', 'handR', 'gripL', 'gripR']
 
-  for (const body of ['child', 'soft', 'strong'])
+  for (const body of ['child', 'soft', 'strong'].flatMap(closeUps))
     expect(layersOf(body), body).toEqual(
-      expect.arrayContaining([...worn, ...hair, ...heads, ...hands, 'skin', 'eyes', 'iris', 'scarf', 'umbrella']),
+      expect.arrayContaining([...worn, ...hair, ...heads, ...hands, 'skin', 'eyes', 'iris', 'lids', 'lashes', 'scarf', 'umbrella']),
     )
 
-  expect(layersOf('baby')).toEqual(expect.arrayContaining([...heads, 'romper', 'hair-fuzz']))
+  for (const body of closeUps('baby'))
+    expect(layersOf(body), body).toEqual(expect.arrayContaining([...heads, 'romper', 'hair-fuzz', 'lids', 'lashes']))
 })
 
 /** What the city calls each maker's version of a vehicle. */

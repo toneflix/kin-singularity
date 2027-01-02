@@ -1,5 +1,6 @@
 import { Group, Matrix4, Mesh, Quaternion, Vector3, type BufferGeometry } from 'three'
-import type { Act, Dressed } from './cast.ts'
+import type { Act, Dressed, Layer } from './cast.ts'
+import type { Face } from './Eye.ts'
 import type { Figure } from './Figures.ts'
 import { shadow, surface, type Rooms } from './surface.ts'
 
@@ -20,6 +21,12 @@ const ONE = new Vector3(1, 1, 1)
 /** How far an umbrella may follow the hand that holds it before it tips over the wrong way. */
 const LEAN = 0.3
 
+/** How far the middle of a face is under and in front of the eyes, in metres. */
+const FACE = { under: 0.02, ahead: 0.06 }
+
+/** How far up a face is turned when someone's lying on their back, from 0 to 1. */
+const UPWARDS = 0.6
+
 const turn = new Quaternion()
 const other = new Quaternion()
 const spot = new Vector3()
@@ -34,6 +41,10 @@ export class Doll implements Visible {
   private readonly spots: Vector3[]
   private readonly shown = { value: 1 }
   private readonly shapes: { near: BufferGeometry; far: BufferGeometry }
+  /** Every detail, for when someone's looked in the face. */
+  private finest: BufferGeometry | null = null
+  private readonly layers: Layer[]
+  private readonly head: number
   private readonly solid
   private readonly fading
   private readonly fadingCloth
@@ -63,6 +74,8 @@ export class Doll implements Visible {
     this.bones = Array.from({ length: count }, () => new Matrix4())
     this.turns = this.bones.map(() => new Quaternion())
     this.spots = this.bones.map(() => new Vector3())
+    this.layers = layers
+    this.head = figure.about.bones!.findIndex((b) => b.name === 'head')
     this.shapes = { near: figure.join(layers, 'near'), far: figure.join(layers, 'far') }
     this.solid = surface({ bones: this.bones, rooms })
     this.fading = surface({ bones: this.bones, shown: this.shown, rooms })
@@ -78,9 +91,23 @@ export class Doll implements Visible {
     if (sheltered && who.umbrella) this.shelter(who.umbrella)
   }
 
-  /** How tall they are, in metres. */
+  /** How high their eyes are when they stand, in metres. */
   get tall() {
     return this.figure.about.tall! * this.who.size
+  }
+
+  /** Where their face is in the city, and where to look at it from. */
+  get face(): Face {
+    const bone = this.bones[this.head]!
+
+    this.root.updateMatrix()
+
+    const at = new Vector3(0, this.figure.about.tall! - FACE.under, FACE.ahead).applyMatrix4(bone).applyMatrix4(this.root.matrix)
+    const towards = (x: number, y: number, z: number) => new Vector3(x, y, z).transformDirection(bone).transformDirection(this.root.matrix)
+    const ahead = towards(0, 0, 1)
+    const lying = ahead.y > UPWARDS
+
+    return { at, lying, front: lying ? towards(0, -1, 0) : ahead }
   }
 
   /** How high they are when they sit on the ground, in metres. */
@@ -152,7 +179,16 @@ export class Doll implements Visible {
   }
 
   detail(near: boolean) {
-    this.body.geometry = near ? this.shapes.near : this.shapes.far
+    this.body.geometry = this.finest ?? (near ? this.shapes.near : this.shapes.far)
+  }
+
+  /** Shows every detail out of a finer figure of the same body, or goes back to the usual shape. */
+  sharpen(finer: Figure | null) {
+    if (!finer === !this.finest) return
+
+    this.finest?.dispose()
+    this.finest = finer && finer.join(this.layers, 'near')
+    this.detail(true)
   }
 
   fade(shown: number) {
@@ -165,6 +201,7 @@ export class Doll implements Visible {
   dispose() {
     for (const thing of [this.shapes.near, this.shapes.far, this.solid, this.fading, this.fadingCloth, this.dark]) thing.dispose()
     this.umbrella?.geometry.dispose()
+    this.finest?.dispose()
   }
 
   private shelter(colour: string) {
