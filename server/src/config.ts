@@ -23,10 +23,6 @@ export interface FlutterwaveConfig {
   secretKey: string
   /** Signs Flutterwave's messages, or empty to refuse them all. */
   webhookHash: string
-  /** Where the business is, such as NG. */
-  country: string
-  /** Flutterwave wants an address to send people to after a bank's own page. */
-  returnUrl: string
   /** Test payments only. */
   sandbox: boolean
   /** Signs what the payment relay passes on, or null when Flutterwave's messages come straight to us. */
@@ -145,10 +141,9 @@ function readService(env: Env, prefix: string): ServiceConfig | null {
   return id ? { id, secret } : null
 }
 
-function readFlutterwave(env: Env, returnUrl: string): FlutterwaveConfig | null {
+function readFlutterwave(env: Env): FlutterwaveConfig | null {
   const publicKey = env.FLUTTERWAVE_PUBLIC_KEY?.trim() ?? ''
   const secretKey = env.FLUTTERWAVE_SECRET_KEY?.trim() ?? ''
-  const country = env.FLUTTERWAVE_COUNTRY?.trim().toUpperCase() || 'NG'
   const sandbox = secretKey.startsWith('FLWSECK_TEST-')
 
   if (!publicKey && !secretKey) return null
@@ -156,14 +151,11 @@ function readFlutterwave(env: Env, returnUrl: string): FlutterwaveConfig | null 
     throw new Error('FLUTTERWAVE_SECRET_KEY must start with FLWSECK_TEST- or FLWSECK-.')
   if (!publicKey.startsWith(sandbox ? 'FLWPUBK_TEST-' : 'FLWPUBK-'))
     throw new Error('FLUTTERWAVE_PUBLIC_KEY must start with FLWPUBK_TEST- or FLWPUBK-, and be for the same mode as the secret key.')
-  if (!/^[A-Z]{2}$/.test(country)) throw new Error('FLUTTERWAVE_COUNTRY must be two letters, such as NG.')
 
   return {
     publicKey,
     secretKey,
     webhookHash: env.FLUTTERWAVE_WEBHOOK_HASH?.trim() ?? '',
-    country,
-    returnUrl,
     sandbox,
     relaySecret: env.PAYMENT_RELAY_SECRET?.trim() || null,
   }
@@ -245,7 +237,7 @@ export function readConfig(env: Env): Config {
     kweela: readService(env, 'KWEELA'),
     kweelaApi: readUrl(env, 'KWEELA_API_URL', 'https://staging.kweela.com'),
     kweelaEmail: env.KWEELA_ASK_EMAIL?.trim() !== 'false',
-    flutterwave: readFlutterwave(env, publicUrl),
+    flutterwave: readFlutterwave(env),
     firstAdmin: env.FIRST_ADMIN?.trim() ?? '',
   }
 

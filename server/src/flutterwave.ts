@@ -1,5 +1,5 @@
 import { createHmac, timingSafeEqual } from 'node:crypto'
-import { unitsIn, type Checkout } from '@singularity/shared'
+import { unitsIn, type Checkout, type Interval } from '@singularity/shared'
 import type { FlutterwaveConfig } from './config.ts'
 
 const API = 'https://api.flutterwave.com/v3'
@@ -7,7 +7,7 @@ const PATIENCE = 30_000
 const DAY = 24 * 60 * 60_000
 /** How far back to look for another try at the same checkout. */
 const TRIED_WITHIN = 30 * DAY
-/** The most pages of refunds to read at once. */
+/** The most pages of refunds or charges to read at once. */
 const PAGES = 10
 /** Our name on the Toneflix payment relay, which sends us the news about payments that carry it. */
 const APP = 'kin-singularity'
@@ -22,18 +22,39 @@ export interface Bill {
   currency: string
   /** What it's for, in words. */
   about: string
+  /** The payment plan to put them on, or null to charge them once. */
+  paymentPlan: string | null
+}
+
+/** A price that Flutterwave charges again and again. */
+export interface Price {
+  /** What people see in Flutterwave's emails. */
+  name: string
+  /** In the smallest unit. */
+  amount: number
+  currency: string
+  interval: Interval
+  frequency: number
+}
+
+/** Which of Flutterwave's subscriptions is someone's. */
+export interface Subscriber {
+  /** Flutterwave's id for the charge that started it. */
+  first: string
+  paymentPlan: string
+  email: string
 }
 
 /** What has become of a payment. */
 export interface Charge {
+  /** Flutterwave's own id for it. */
+  id: string
   state: 'paid' | 'failed' | 'waiting'
   /** In the smallest unit. */
   amount: number
   currency: string
   at: number
   customer: string
-  /** What lets us charge the same card again, or null when the bank won't have it. */
-  card: string | null
   /** Flutterwave's own reference, which refunds carry. */
   receipt: string
 }
@@ -76,7 +97,6 @@ interface RawCharge {
   currency: string
   created_at?: string | null
   customer?: { id?: number | string } | null
-  card?: { token?: string | null } | null
   /** What the cardholder has to do before the bank lets this through. */
   meta?: { authorization?: { mode?: string } | null } | null
 }
@@ -106,15 +126,35 @@ function readCharge(c: RawCharge): Charge {
   const at = Date.parse(c.created_at ?? '') || Date.now()
 
   return {
+    id: String(c.id),
     state: stateOf(c, at),
     amount: Math.round(Number(c.amount) * unitsIn(c.currency)),
     currency: c.currency,
     at,
     customer: String(c.customer?.id ?? ''),
-    card: c.card?.token || null,
     receipt: c.flw_ref ?? '',
   }
 }
+
+interface RawSubscription {
+  id: number
+  plan: number | string
+  status: string
+  customer?: { customer_email?: string } | null
+}
+
+/** Flutterwave's names for how often to charge. */
+const OFTEN: Record<string, string> = {
+  'day 1': 'daily',
+  'week 1': 'weekly',
+  'month 1': 'monthly',
+  'month 3': 'quarterly',
+  'month 6': 'bi-annually',
+  'year 1': 'yearly',
+}
+
+const oftenOf = ({ interval, frequency }: Price) =>
+  OFTEN[`${interval} ${frequency}`] ?? `every ${frequency} ${interval}s`
 
 const dayOf = (time: number) => new Date(time).toISOString().slice(0, 10)
 
@@ -149,25 +189,65 @@ export class Flutterwave {
   }
 
   /** What the page needs to open a checkout. */
-  checkoutFor({ amount, ...bill }: Bill): Checkout {
-    return { ...bill, amount: amount / unitsIn(bill.currency), key: this.cfg.publicKey, app: APP }
+  checkoutFor({ amount, paymentPlan, ...bill }: Bill): Checkout {
+    return {
+      ...bill,
+      amount: amount / unitsIn(bill.currency),
+      paymentPlan: paymentPlan ? Number(paymentPlan) : null,
+      key: this.cfg.publicKey,
+      app: APP,
+    }
   }
 
-  /** Charges a card someone has paid with before. Counts as failed when the bank wants them to confirm it. */
-  async charge({ reference, email, amount, currency, about }: Bill, card: string): Promise<Charge> {
-    const { country, returnUrl } = this.cfg
-    const { data } = await this.ask<RawCharge>('POST', '/tokenized-charges', {
-      token: card,
-      tx_ref: reference,
-      email,
-      amount: amount / unitsIn(currency),
-      currency,
-      country,
-      redirect_url: returnUrl,
-      narration: about,
+  /** Makes a payment plan for a price, and returns its id. */
+  async plan(price: Price): Promise<string> {
+    const amount = price.amount / unitsIn(price.currency)
+    const { data } = await this.ask<{ id: number; amount: number }>('POST', '/payment-plans', {
+      name: price.name,
+      amount,
+      currency: price.currency,
+      interval: oftenOf(price),
     })
 
-    return readCharge(data)
+    if (Number(data.amount) !== amount)
+      throw new Error(`Flutterwave made payment plan ${data.id} for ${data.amount} instead of ${amount}.`)
+
+    return String(data.id)
+  }
+
+  /** Whether Flutterwave will charge them again. */
+  async isSubscribed(who: Subscriber) {
+    return (await this.subscriptionsOf(who)).some((s) => s.status === 'active')
+  }
+
+  /** Stops charging them. */
+  async stop(who: Subscriber) {
+    for (const { id, status } of await this.subscriptionsOf(who))
+      if (status === 'active') await this.ask('PUT', `/subscriptions/${id}/cancel`)
+  }
+
+  /** Charges them again after all. Returns whether there was anything to carry on with. */
+  async resume(who: Subscriber) {
+    const [found] = await this.subscriptionsOf(who)
+
+    if (found && found.status !== 'active') await this.ask('PUT', `/subscriptions/${found.id}/activate`)
+
+    return !!found
+  }
+
+  /** Every charge for a payment since that day, renewals included, oldest first. */
+  async charges(reference: string, since: number): Promise<Charge[]> {
+    const all: Charge[] = []
+
+    for (let page = 1, pages = 1; page <= Math.min(pages, PAGES); page++) {
+      const query = { from: dayOf(since), to: dayOf(Date.now() + DAY), tx_ref: reference, page: String(page) }
+      const { data, meta } = await this.ask<RawCharge[]>('GET', `/transactions?${new URLSearchParams(query)}`)
+
+      all.push(...data.filter((c) => c.tx_ref === reference).map(readCharge))
+      pages = meta?.page_info?.total_pages ?? 1
+    }
+
+    return all.sort((a, b) => a.at - b.at)
   }
 
   /** What has become of a payment, or null when Flutterwave has never heard of it. */
@@ -177,17 +257,11 @@ export class Flutterwave {
     return found && readCharge(found)
   }
 
-  /** Sends all of a payment back, unless that's been done already. */
-  async refund(reference: string) {
-    const found = await this.seek(reference)
-
-    if (!found) throw new Error(`Flutterwave has no payment ${reference} to send back.`)
-
-    const { receipt, amount, currency } = readCharge(found)
-
+  /** Sends all of a charge back, unless that's been done already. */
+  async refund({ id, receipt, amount, currency }: Charge) {
     if (await this.isRefunded(receipt, amount, currency)) return
 
-    await this.ask('POST', `/transactions/${found.id}/refund`, { comments: reference })
+    await this.ask('POST', `/transactions/${id}/refund`, {})
   }
 
   /** Whether all of a payment went back. */
@@ -247,6 +321,21 @@ export class Flutterwave {
     return paid ? this.orNull<RawCharge>(`/transactions/${paid.id}/verify`) : last
   }
 
+  /** The same account serves other apps, so anything that isn't clearly theirs is left alone. */
+  private async subscriptionsOf({ first, paymentPlan, email }: Subscriber): Promise<RawSubscription[]> {
+    const query = new URLSearchParams({ transaction_id: first, plan: paymentPlan })
+    const { data } = await this.ask<RawSubscription[]>('GET', `/subscriptions?${query}`)
+    const theirs = data.filter(
+      (s) =>
+        String(s.plan) === paymentPlan && s.customer?.customer_email?.toLowerCase().endsWith(email.toLowerCase()),
+    )
+
+    if (theirs.length > 1 || data.length > theirs.length)
+      throw new Error(`Flutterwave can't say which subscription charge ${first} started.`)
+
+    return theirs
+  }
+
   private async refundPage(query: Record<string, string>): Promise<{ refunds: Refund[]; pages: number }> {
     const { data, meta } = await this.ask<RawRefund[]>('GET', `/refunds?${new URLSearchParams(query)}`)
 
@@ -268,7 +357,7 @@ export class Flutterwave {
     }
   }
 
-  private async ask<T>(method: 'GET' | 'POST', path: string, body?: unknown) {
+  private async ask<T>(method: 'GET' | 'POST' | 'PUT', path: string, body?: unknown) {
     const response = await fetch(`${API}${path}`, {
       method,
       headers: { authorization: `Bearer ${this.cfg.secretKey}`, 'content-type': 'application/json' },

@@ -8,6 +8,8 @@ interface FlutterwaveOptions {
   amount: number
   currency: string
   payment_options: string
+  /** Renews it by itself, and only takes cards. */
+  payment_plan?: number
   customer: { email: string }
   customizations: { title: string; description: string; logo: string }
   meta: Record<string, string>
@@ -34,8 +36,8 @@ class Till {
     await (this.opening ??= this.load())
   }
 
-  /** Resolves to whether they paid once the checkout closes. Fails when it can't open. Only takes cards, because plans renew. */
-  async open({ key, reference, amount, currency, email, about, app }: Checkout): Promise<boolean> {
+  /** Resolves to whether they paid once the checkout closes. Fails when it can't open. Only takes cards. */
+  async open({ key, reference, amount, currency, email, about, app, paymentPlan }: Checkout): Promise<boolean> {
     const flutterwave = await (this.opening ??= this.load())
 
     return new Promise((done) => {
@@ -45,6 +47,7 @@ class Till {
         amount,
         currency,
         payment_options: 'card',
+        ...(paymentPlan ? { payment_plan: paymentPlan } : {}),
         customer: { email },
         customizations: { title: 'Kin Singularity', description: about, logo: `${location.origin}/apple-touch-icon.png` },
         meta: { app },

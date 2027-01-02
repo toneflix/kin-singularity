@@ -136,18 +136,18 @@ Start in test mode, which takes no real money. In [Flutterwave’s dashboard](ht
 1. Under **API keys**, copy the v3 public and secret keys, which start with `FLWPUBK_TEST-` and `FLWSECK_TEST-`. On Railway, add them as `FLUTTERWAVE_PUBLIC_KEY` and `FLUTTERWAVE_SECRET_KEY`. The log says `Flutterwave takes test payments only.`
 2. Make up a long random string. Add it on Railway as `FLUTTERWAVE_WEBHOOK_HASH`, and in Flutterwave under **Webhooks** as the secret hash.
 3. Set the webhook URL to `https://your-server.up.railway.app/flutterwave/webhook`, and switch on retries.
-4. If your business isn’t in Nigeria, set `FLUTTERWAVE_COUNTRY` to its two-letter code.
 
 Buy a plan with one of [Flutterwave’s test cards](https://developer.flutterwave.com/docs/testing) and check that it shows up under **Payments**. To take real money, get your business approved and swap in the live keys. If the account is shared with other Toneflix apps, use the [payment relay](#share-a-flutterwave-account-through-the-payment-relay) for the live webhook.
 
-- **Ask for renewals first.** Flutterwave wants people to confirm each charge to a saved card, which they can’t do when a plan renews by itself. Before you sell plans, email hi@flutterwavego.com and ask for single subsequent charges through NOAUTH. Until they switch it on, every renewal fails and the plan ends three days later. Switching to a dearer plan fails too.
-- **Cards last a year.** Flutterwave only keeps a card for one year. After that the renewal fails, and people have three days to pay with their card again. Expect this each time a yearly plan renews.
 - **Currencies.** A plan can be in dollars, naira, cedis, Kenyan shillings, rand or West African francs, but only the ones your Flutterwave account can take. The default plans are in dollars.
-- **Renewals.** The server renews plans itself, by charging the saved card. If that fails, it tries again each day, and the plan ends after three days. Flutterwave’s own payment plans aren’t used.
+- **Renewals.** Flutterwave renews plans through its payment plans. The server makes one for each price the first time someone buys it. They’re named `Kin Singularity` and the plan’s name, which people see in Flutterwave’s reminder emails. **Don’t cancel one in the dashboard**, because that stops everyone on it from renewing.
+- **Failed renewals.** Flutterwave tries a card again three times, half an hour apart, then stops. People keep their plan for three days so they can pay with another card.
+- **Cancelling.** People cancel in the game. Flutterwave’s reminder emails have a link to cancel too, and the server only notices that when the plan is due. You can switch the link off in Flutterwave’s **Account Settings**.
+- **Switching.** What’s left of someone’s plan comes off the first payment for the new one. They can’t move to a plan that costs less than what’s left, so they have to cancel and pick it when theirs ends.
 - **Refunds.** Refund the whole payment in Flutterwave’s dashboard. The server looks for refunds every ten minutes. If it was someone’s latest payment, their plan ends by itself.
 - **Prices.** If you change one, people who already pay keep the old one until they switch.
 - **Tax.** Flutterwave doesn’t add or collect sales tax. People pay exactly the price you set, so any tax you owe comes out of it.
-- **Going live.** Switch keys before anyone real has bought a plan. A card saved in test mode can’t be charged with the live key.
+- **Going live.** Switch keys before anyone real has bought a plan. A plan bought in test mode won’t renew with the live keys.
 
 ### Share a Flutterwave account through the payment relay
 
@@ -161,7 +161,7 @@ The Toneflix apps share an account, which sends its news to one webhook URL. The
      --endpoint=flutterwave:payment=https://your-server.up.railway.app/flutterwave/webhook
    ```
 
-   The name and prefix have to be exactly these, because the game puts them on its payments.
+   The name and prefix have to be exactly these, because the game puts them on its payments. Renewals are only matched by the prefix.
 2. It prints a relay secret once. On Railway, add it to the game’s server as `PAYMENT_RELAY_SECRET`, and use the relay’s own Flutterwave secret hash as `FLUTTERWAVE_WEBHOOK_HASH`.
 3. Buy a plan, then run `relay-cli events:list --since=1h` and `relay-cli deliveries:list` to check that the message got through.
 
@@ -202,7 +202,6 @@ Add these **build variables** on Cloudflare, next to `VITE_SERVER_URL`, then bui
 | `FIRST_ADMIN` | none | The name of a handler to make an admin when the server starts. |
 | `FLUTTERWAVE_PUBLIC_KEY`, `FLUTTERWAVE_SECRET_KEY` | none | Selling plans and things from the shop. Keys with `_TEST` in them take no real money. |
 | `FLUTTERWAVE_WEBHOOK_HASH` | none | The secret hash from Flutterwave’s webhook settings. Without it, Flutterwave’s messages are refused, and payments can take ten minutes to count. |
-| `FLUTTERWAVE_COUNTRY` | `NG` | Where your Flutterwave business is, as a two-letter code. |
 | `PAYMENT_RELAY_SECRET` | none | The game’s secret on the Toneflix payment relay. Once it’s set, messages straight from Flutterwave are refused. |
 | `AI_FULL_PROVIDER`, `AI_FULL_MODEL` | Cloudflare's free model | Characters on a plan with full minds. |
 | `AI_REFLECTION_PROVIDER`, `AI_REFLECTION_MODEL` | same as full | Their yearly look back. |
