@@ -344,10 +344,11 @@ export class Game {
     if (!vehicles.buyFor(p, v, purseOf(handler))) throw new Sorry('You don’t have that many handsels left.')
 
     const place = vehicles.model(v).on === 'water' ? 'boatyard' : 'showroom'
+    const ordered = vehicles.a(v)
 
     this.city.remember(
       p,
-      `The ${place} rang. ${v.name[0]!.toUpperCase()}${v.name.slice(1)} is paid for, and it’s in my name. I never ordered it.`,
+      `The ${place} rang. ${ordered[0]!.toUpperCase()}${ordered.slice(1)} is paid for, and it’s in my name. I never ordered it.`,
       price >= 400 ? 9 : 7,
       [],
       'Some days the phone rings and it’s good news.',
@@ -359,7 +360,7 @@ export class Game {
       'money',
       [p.id],
       `${p.name} gets a call from the ${place}`,
-      `${v.name[0]!.toUpperCase()}${v.name.slice(1)} is ready to collect. ${p.traits.faith > 0.5 ? `${p.name} didn’t order it, and has a good idea who did.` : `${p.name} asks them to check the name again.`}`,
+      `${ordered[0]!.toUpperCase()}${ordered.slice(1)} is ready to collect. ${p.traits.faith > 0.5 ? `${p.name} didn’t order it, and has a good idea who did.` : `${p.name} asks them to check the name again.`}`,
       4,
     )
 

@@ -12,6 +12,8 @@ export interface VehicleModel extends Model {
   /** What using it adds to someone's standing. */
   pride: number
   colours: readonly string[]
+  /** Who makes it, in the same order as the colours. */
+  brands: readonly string[]
   /** False for a vehicle that only comes with a job. */
   sold: boolean
 }
@@ -29,6 +31,7 @@ export const VEHICLES = {
     roof: false,
     pride: 0,
     colours: ['yellow', 'red', 'teal'],
+    brands: ['Tafi', 'Sauri', 'Solafe'],
     sold: true,
   },
   scooter: {
@@ -42,6 +45,7 @@ export const VEHICLES = {
     roof: false,
     pride: 1,
     colours: ['teal', 'red', 'yellow'],
+    brands: ['Sauri', 'Tafi', 'Ijeva'],
     sold: true,
   },
   runabout: {
@@ -55,6 +59,7 @@ export const VEHICLES = {
     roof: true,
     pride: 3,
     colours: ['red', 'blue', 'teal'],
+    brands: ['Ijeva', 'Sauri', 'Solafe'],
     sold: true,
   },
   tourer: {
@@ -68,6 +73,7 @@ export const VEHICLES = {
     roof: true,
     pride: 6,
     colours: ['cream', 'blue', 'red'],
+    brands: ['Solafe', 'Ijeva', 'Sauri'],
     sold: true,
   },
   taxi: {
@@ -81,6 +87,7 @@ export const VEHICLES = {
     roof: true,
     pride: 0,
     colours: ['yellow'],
+    brands: ['Ijeva'],
     sold: false,
   },
   motorboat: {
@@ -94,6 +101,7 @@ export const VEHICLES = {
     roof: false,
     pride: 2,
     colours: ['white', 'blue', 'red'],
+    brands: ['Ruwa', 'Ruwa', 'Olavela'],
     sold: true,
   },
   sailboat: {
@@ -107,6 +115,7 @@ export const VEHICLES = {
     roof: false,
     pride: 5,
     colours: ['white', 'red', 'teal'],
+    brands: ['Olavela', 'Ruwa', 'Olavela'],
     sold: true,
   },
 } as const satisfies Record<string, VehicleModel>
@@ -114,6 +123,20 @@ export const VEHICLES = {
 export type VehicleModelId = keyof typeof VEHICLES
 
 export const vehicleModel = (id: VehicleModelId): VehicleModel => VEHICLES[id]
+
+/** "a scooter", "an open-top car". */
+export function aVehicle(id: VehicleModelId) {
+  const { name } = vehicleModel(id)
+
+  return `${/^[aeiou]/.test(name) ? 'an' : 'a'} ${name}`
+}
+
+/** Who made a vehicle. */
+export function vehicleBrand({ model, colour }: Riding) {
+  const { brands, colours } = vehicleModel(model)
+
+  return brands[colours.indexOf(colour)] ?? brands[0]!
+}
 
 /** What a second-hand vehicle is worth, as a share of a new one. */
 export const SECOND_HAND = 0.7

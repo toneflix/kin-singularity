@@ -263,6 +263,8 @@ const CHAT: Record<'kind' | 'joke', string[][]> = {
     ],
     ['Smile, somebody might think you like it here.', 'I’d hate to start a rumour.', 'This is me smiling.'],
     ['I’m thinking of running for mayor.', 'You’d have to get up before noon.', 'I’d vote for you. Once.'],
+    ['Is that a Sauri outside?', 'It is. Don’t ask what it cost.', 'I saw one in the showroom and walked straight back out.'],
+    ['My Ganivo’s on the blink again.', 'Did you try hitting it?', 'You’ll have to talk to each other tonight.'],
     ['Smells like rain or fish. Hard to tell.', 'Round here it’s always both.', 'That’s Tomas’s jacket.'],
   ],
 }
@@ -761,7 +763,7 @@ export class Decisions {
       for (const piece of this.simulation.wardrobe.offers(p))
         add(
           { do: 'buy_clothes', piece },
-          `Buy ${aPiece(piece)} at the market for ${garmentOf(piece).price} handsels`,
+          `Buy ${aPiece(piece)}${garmentOf(piece).brand ? ` by ${garmentOf(piece).brand}` : ''} at the market for ${garmentOf(piece).price} handsels`,
           this.simulation.wardrobe.eye(p) +
             this.simulation.wardrobe.longing(p, piece) * 0.4 -
             0.3 +

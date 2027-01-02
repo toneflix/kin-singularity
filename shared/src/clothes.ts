@@ -32,6 +32,8 @@ export const MARKET_COLOURS = (Object.keys(COLOURS) as Colour[]).filter((c) => !
 
 export interface Garment {
   name: string
+  /** Who makes it, for the things people buy by name. */
+  brand?: string
   /** Takes "these" instead of "this", such as shorts. */
   many?: boolean
   price: number
@@ -48,8 +50,8 @@ const garment = (
   price: number,
   smart: number,
   warmth: number,
-  { many = false, dry = 0 } = {},
-): Garment => ({ name, price, smart, warmth, many, dry })
+  { many = false, dry = 0, brand }: { many?: boolean; dry?: number; brand?: string } = {},
+): Garment => ({ name, price, smart, warmth, many, dry, brand })
 
 const MANY = { many: true }
 
@@ -70,7 +72,7 @@ export const CLOTHES = {
     long: garment('long skirt', 42, 2, 2),
   },
   shoes: {
-    trainers: garment('trainers', 45, 0, 1, MANY),
+    trainers: garment('trainers', 45, 0, 1, { many: true, brand: 'Takanda' }),
     loafers: garment('loafers', 55, 3, 1, MANY),
     boots: garment('boots', 65, 1, 2, MANY),
   },
@@ -93,7 +95,7 @@ export const CLOTHES = {
     glasses: garment('glasses', 40, 1, 0, MANY),
   },
   bag: {
-    bag: garment('shoulder bag', 48, 1, 0),
+    bag: garment('shoulder bag', 48, 1, 0, { brand: 'Adoluz' }),
   },
   hands: {
     gloves: garment('gloves', 14, 1, 1, MANY),

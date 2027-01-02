@@ -1,6 +1,7 @@
 import {
   CITY_OWNER,
   VEHICLES,
+  vehicleBrand,
   vehicleModel,
   type FromClient,
   type PersonGlance,
@@ -166,7 +167,8 @@ function VehicleRow({
     <li className="vehicle-row">
       <VehiclePicture model={v.model} colour={v.colour} />
       <div>
-        <strong>{capital(v.name)}</strong>
+        <strong>{capital(model.on === 'water' ? v.name : model.name)}</strong>
+        <p className="dim">Brand: {vehicleBrand(v)}</p>
         <p>
           {model.on === 'water' ? `${capital(model.name)}. ` : ''}
           {model.about}.

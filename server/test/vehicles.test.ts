@@ -300,6 +300,6 @@ describe('a handler', () => {
 
     const ask = new Mind(g.city, g.decisions).momentAsk(g.w.people.ada!, { type: 'free' }, [])
 
-    expect(ask.user).toMatch(/You own the \w+ car\./)
+    expect(ask.user).toMatch(/You own a car by \w+\./)
   })
 })
