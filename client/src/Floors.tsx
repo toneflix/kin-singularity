@@ -1,6 +1,8 @@
 import { ROOMS, type Unit } from '@singularity/shared'
+import { useState } from 'react'
 import type { Peek } from './city/home/Indoors.ts'
 import { capital } from './create/words.ts'
+import { Icon } from './icons.tsx'
 
 const UP = ['Ground floor', 'First floor', 'Second floor', 'Third floor', 'Fourth floor', 'Fifth floor']
 
@@ -11,7 +13,7 @@ function named(units: Unit[], floor: number) {
   return first.model === 'house' ? capital(ROOMS.house[floor]!.name) : units.map((u) => u.name.split(' ')[0]).join(' and ')
 }
 
-/** Goes up and down between the floors of the building that's open. */
+/** Names the building that's open, and goes up and down between its floors. */
 export function Floors({
   peek: { building, floor },
   watched,
@@ -22,6 +24,8 @@ export function Floors({
   watched: ReadonlySet<string>
   onFloor: (floor: number) => void
 }) {
+  const [open, setOpen] = useState(false)
+
   if (floor === null)
     return <p className="floors private">You can look in when one of your characters, or a Fellow Watcher’s, lives here.</p>
 
@@ -30,9 +34,16 @@ export function Floors({
 
   return (
     <div className="floors">
-      <strong>{units[0]!.model === 'house' ? units[0]!.name : units.map((u) => u.name).join(', ')}</strong>
-      {closed && <span>Private</span>}
-      <div role="group" aria-label="Floors">
+      <button type="button" className="floors-name" aria-expanded={open} aria-controls="floors-list" onClick={() => setOpen(!open)}>
+        {closed && (
+          <span role="img" aria-label="Private">
+            <Icon name="lock" size={14} />
+          </span>
+        )}
+        <strong>{units[0]!.model === 'house' ? units[0]!.name : units.map((u) => u.name).join(', ')}</strong>
+        <Icon name="down" size={14} />
+      </button>
+      <div id="floors-list" role="group" aria-label="Floors" hidden={!open}>
         {building.floors
           .map((on, n) => (
             <button

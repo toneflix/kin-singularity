@@ -6,10 +6,10 @@ import { Hands } from './city/Hands.ts'
 import type { Peek } from './city/home/Indoors.ts'
 import { pinOf, standingAt } from './city/standing.ts'
 import { StreetLife } from './city/StreetLife.ts'
+import { ViewControls } from './components/city/ViewControls.tsx'
 import { capital } from './create/words.ts'
 import { Floors } from './Floors.tsx'
 import { useFollow, type Found } from './follow.ts'
-import { Icon } from './icons.tsx'
 import { still } from './motion.ts'
 import { Told } from './Told.tsx'
 
@@ -23,9 +23,6 @@ const NAMED = 62
 const CLOSE_UP = 26
 const OUTSIDE = 62
 const AT_HOME = 19
-
-/** How much one press of a button turns the city, in radians. */
-const TURN = Math.PI / 4
 
 /** How long to wait between saying where the view is, in milliseconds, and how far it has to have moved. */
 const LOOKING = 800
@@ -47,6 +44,7 @@ export function CityMap({
   time,
   weather,
   bubbles,
+  controls,
   chosen,
   focus,
   found,
@@ -64,6 +62,8 @@ export function CityMap({
   time: number
   weather: Weather
   bubbles: boolean
+  /** Whether the zoom and turn buttons show. */
+  controls: boolean
   chosen: string | null
   focus: PlaceId
   found: Found | null
@@ -279,7 +279,7 @@ export function CityMap({
 
     return here.some((p) => speaking.has(p.id)) ? 3 : 2
   }
-  const press = (act: (eye: City['eye']) => void) => () => {
+  const press = (act: (eye: City['eye']) => void) => {
     letGo()
     if (city.current) act(city.current.eye)
   }
@@ -354,23 +354,13 @@ export function CityMap({
           </button>
         ))}
       {state === 'ready' && peek && (
-        <Floors peek={peek} watched={watched} onFloor={(floor) => (letGo(), city.current?.indoors.choose(floor))} />
+        <Floors key={peek.building.floors[0]![0]!.id} peek={peek} watched={watched} onFloor={(floor) => (letGo(), city.current?.indoors.choose(floor))} />
       )}
-      {state !== 'missing' && (
-        <div className="zoom">
-          <button type="button" aria-label="Zoom in" onClick={press((eye) => eye.zoom(1.5))}>
-            <Icon name="plus" size={18} />
-          </button>
-          <button type="button" aria-label="Zoom out" onClick={press((eye) => eye.zoom(1 / 1.5))}>
-            <Icon name="minus" size={18} />
-          </button>
-          <button type="button" aria-label="Turn left" onClick={press((eye) => eye.swing(-TURN))}>
-            <Icon name="turnl" size={20} />
-          </button>
-          <button type="button" aria-label="Turn right" onClick={press((eye) => eye.swing(TURN))}>
-            <Icon name="turnr" size={20} />
-          </button>
-        </div>
+      {state !== 'missing' && controls && (
+        <ViewControls
+          onZoom={(times) => press((eye) => eye.zoom(times))}
+          onTurn={(by) => press((eye) => eye.swing(by))}
+        />
       )}
     </div>
   )
