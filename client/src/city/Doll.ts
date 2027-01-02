@@ -21,11 +21,16 @@ const ONE = new Vector3(1, 1, 1)
 /** How far an umbrella may follow the hand that holds it before it tips over the wrong way. */
 const LEAN = 0.3
 
+/** How far someone's knees may bend to fit into a bed, in radians. Their shins go into the mattress, where nobody sees them. */
+const TUCKED = 1
+
 /** How far the middle of a face is under and in front of the eyes, in metres. */
 const FACE = { under: 0.02, ahead: 0.06 }
 
 /** How far up a face is turned when someone's lying on their back, from 0 to 1. */
 const UPWARDS = 0.6
+
+const SIDEWAYS = new Vector3(1, 0, 0)
 
 const turn = new Quaternion()
 const other = new Quaternion()
@@ -96,6 +101,15 @@ export class Doll implements Visible {
     return this.figure.about.tall! * this.who.size
   }
 
+  /** How high the top of their hair is when they stand, in metres. */
+  get crown() {
+    const { near } = this.shapes
+
+    if (!near.boundingBox) near.computeBoundingBox()
+
+    return near.boundingBox!.max.y * this.who.size
+  }
+
   /** Where their face is in the city, and where to look at it from. */
   get face(): Face {
     const bone = this.bones[this.head]!
@@ -136,6 +150,20 @@ export class Doll implements Visible {
     const next = ends ? Math.min(frames.length - 1, first + 1) : (first + 1) % frames.length
 
     this.bend(frames[first]!, frames[next]!, along - first, this.sheltered ? (act === 'carry' ? 'shelter' : 'hold') : null)
+  }
+
+  /** Lies them flat, with their knees bent if they're longer than `most` metres from head to toe. */
+  lie(most: number) {
+    const { bones, moves } = this.figure.about
+    const frame = [...moves!.stand.frames[0]!]
+    const shin = bones!.find((b) => b.name === 'shinL')!.at[1] * this.who.size
+    const bend = Math.min(TUCKED, Math.acos(Math.min(1, Math.max(0, 1 - (this.crown - most) / shin))))
+
+    other.setFromAxisAngle(SIDEWAYS, bend)
+    for (const [i, { name }] of bones!.entries())
+      if (name.startsWith('shin')) turn.fromArray(frame, i * 4).multiply(other).toArray(frame, i * 4)
+
+    this.bend(frame)
   }
 
   /** Bends them into one frame, or part of the way to another. */

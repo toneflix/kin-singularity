@@ -7,6 +7,7 @@ import type { Figure } from '../Figures.ts'
 import { LARGER } from '../movers.ts'
 import type { Rooms } from '../surface.ts'
 import type { Goal } from './goals.ts'
+import { LARGER_HOME } from './plan.ts'
 
 export type Inside = IndoorsView['people'][number]
 
@@ -16,6 +17,9 @@ const CRAWL = 0.3
 
 /** How long it takes to sit down or get up, in seconds. */
 const SETTLE = 0.55
+
+/** How much of a bed there is to lie in, from the headboard to where the covers end, in metres. */
+const BED_LONG = 1.76 * LARGER_HOME
 
 /** What people don't keep on at home, and in bed. */
 const OUTDOOR = ['umbrella', 'bag', 'hat'] as const
@@ -171,13 +175,14 @@ export class Resident {
     const rise = !from ? 0 : down === 'sit' ? from.high - doll.perch * LARGER : from.high + (lying ? 0.1 * size : 0)
 
     if (lying) {
-      const long = doll.tall * LARGER
+      const long = doll.crown * LARGER
 
       spot.x += heading.x * long
       spot.z += heading.z * long
     }
 
-    doll.pose(this.baby ? 'crawl' : down === 'sit' ? 'sit' : this.way.length ? 'walk' : 'stand', this.gone / ((this.baby ? 0.4 : doll.stride('walk')) * size))
+    if (lying) doll.lie(BED_LONG / LARGER)
+    else doll.pose(this.baby ? 'crawl' : down === 'sit' ? 'sit' : this.way.length ? 'walk' : 'stand', this.gone / ((this.baby ? 0.4 : doll.stride('walk')) * size))
     doll.put(corner.x + spot.x, corner.y + (down === 'sit' ? Math.max(rise, -0.05) : rise * share), corner.z + spot.z, heading, LARGER)
     for (const group of [doll.root, doll.shade]) {
       group.rotation.order = 'YXZ'
@@ -188,7 +193,7 @@ export class Resident {
     const tall = lying ? 0.35 : (down === 'sit' ? doll.tall - doll.perch : doll.tall) * LARGER
 
     this.top.set(corner.x + spot.x, corner.y + (down === 'sit' ? (from?.high ?? 0) : rise) + tall + 0.25, corner.z + spot.z)
-    if (lying) this.top.set(this.top.x - heading.x * doll.tall * LARGER * 0.9, this.top.y, this.top.z - heading.z * doll.tall * LARGER * 0.9)
+    if (lying) this.top.set(doll.face.at.x, this.top.y, doll.face.at.z)
 
     return doll
   }
