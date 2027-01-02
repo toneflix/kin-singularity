@@ -1,6 +1,5 @@
-import { thingName } from '../property/belongings.ts'
 import { aPiece, outfit, type Colour, type Outfit, type Piece } from '../people/clothes.ts'
-import type { FurnitureId } from '../property/belongings.ts'
+import { colouredName, type FurnitureId } from '../property/belongings.ts'
 import type { Currency } from './plans.ts'
 
 /** A set of clothes or furniture that handlers buy for a character with real money. */
@@ -90,7 +89,7 @@ export const piecesIn = ({ wear }: Bundle): Piece[] => Object.values(wear)
 
 /** What's in a set, in words: "a gold sofa", "two mint chairs". */
 export function contentsOf(bundle: Bundle) {
-  const names = bundle.furnish.map(thingName)
+  const names = bundle.furnish.map(colouredName)
   const things = [...new Set(names)].map((name) =>
     names.filter((n) => n === name).length > 1 ? `two ${name}s` : `a ${name}`,
   )

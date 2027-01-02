@@ -113,7 +113,7 @@ export class Furnishing {
 
       add(
         { step: 'buy', kind, colour, price, used },
-        `Buy a ${used === null ? '' : 'second-hand '}${thingName({ kind, colour })} for ${price} handsels`,
+        `Buy a ${used === null ? '' : 'second-hand '}${thingName({ kind, colour })}${furnitureOf(kind).brand ? ` by ${furnitureOf(kind).brand}` : ''} for ${price} handsels`,
         want - 0.4,
       )
 

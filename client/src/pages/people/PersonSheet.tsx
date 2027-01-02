@@ -364,7 +364,7 @@ function Wheels({ p }: { p: PersonDetail }) {
           <li key={v.id}>
             <VehiclePicture model={v.model} colour={v.colour} size={60} />
             <div>
-              <b>{capital(v.name)}</b>
+              <b>{capital(v.name.replace(/^the /, ''))}</b>
               <span>
                 {v.owner.id !== p.id
                   ? v.hired

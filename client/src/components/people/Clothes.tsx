@@ -3,6 +3,7 @@ import {
   COLOURS,
   NEEDED,
   SLOTS,
+  garmentOf,
   type Colour,
   type Garment,
   type Outfit,
@@ -90,6 +91,7 @@ export function Clothes({
         options={kinds}
         onPick={(kind) => wear(kind ? { slot, kind, colour: piece?.colour ?? 'red' } : null)}
       />
+      {piece && garmentOf(piece).brand && <p className="dim">Brand: {garmentOf(piece).brand}</p>}
       {piece && (
         <Swatches
           label="Colour"

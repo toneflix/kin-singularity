@@ -15,10 +15,10 @@ The pictures in `client/public/art` are rendered for this game in Blender, in th
   - `<thing>-<turn>`: a piece of furniture from each side. 0 has its back to the back wall, and each turn after that is a quarter turn.
   - `…-tint`: the parts that take a colour, in plain grey.
   - `client/src/components/property/sprites.ts` says how big each picture is and where it touches the floor. Rendering makes it, so don't edit it by hand.
-- `vehicles/<model>-<colour>.webp`: every bicycle, car and boat, 240 by 208. Models and colours are listed in `shared/src/property/vehicles.ts`.
+- `vehicles/<model>-<colour>.webp`: every bicycle, car and boat, 240 by 208. Models, makers and colours are listed in `shared/src/property/vehicles.ts`.
 - `figures/`: everyone and everything that moves in the 3D city. `client/src/city/Figures.ts` puts them together:
   - `baby`, `child`, `soft` and `strong` are the four kinds of body. Each file has the skin, heads, hair and clothes as separate layers, the bones inside them, and every movement. Hair and clothes are plain grey, so the page can colour them in. Every layer has a simpler shape for when it's far away.
-  - `vehicles` has every bicycle, car and boat, and the tram. Car doors are separate, so they can open.
+  - `vehicles` has every maker's bicycles, cars and boats, and the tram. Car doors are separate, so they can open.
   - Each file is gzipped: a 4-byte length, a description in JSON, and then the lists of numbers it names.
 - `saltmere-night.webp`: the city at night, behind the screens before the game.
 
