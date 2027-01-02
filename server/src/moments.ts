@@ -730,8 +730,8 @@ export class Decisions {
       )
       if (adult || awarenessStage(p.awareness) !== 'unaware')
         add(
-          { do: 'go', place: 'chapel', what: 'pray', text: 'Talking to the Unseen Hand' },
-          'Go to the chapel and talk to the Unseen Hand',
+          { do: 'go', place: 'chapel', what: 'pray', text: 'Talking to the Watcher' },
+          'Go to the chapel and talk to the Watcher',
           t.faith + p.awareness / 60,
         )
       if (p.needs.rest < 45)
@@ -1126,7 +1126,7 @@ export class Decisions {
 
         if (act.what === 'pray') {
           this.aware(p, 1.5)
-          if (words) this.city.tell('faith', [p.id], `${p.name} talks to the Unseen Hand`, `“${words}”`, 2)
+          if (words) this.city.tell('faith', [p.id], `${p.name} talks to the Watcher`, `“${words}”`, 2)
         }
 
         return true

@@ -90,6 +90,13 @@ export class Game {
     this.asks = new Asks({ city, simulation: this.simulation, arrivals: this.arrivals, ties, now: () => this.ai.now() })
     this.cfg = cfg
     this.ai = ai
+    this.renameFaith()
+  }
+
+  /** Brings beliefs in worlds saved before Velona had its name up to date. */
+  private renameFaith() {
+    for (const p of Object.values(this.w.people))
+      for (const line of p.personality?.sections.beliefs ?? []) line.text = line.text.replace('The Unseen Hand', 'The Watcher')
   }
 
   get w() {
