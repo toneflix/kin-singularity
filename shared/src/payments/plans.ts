@@ -178,6 +178,8 @@ export interface Checkout {
   amount: number
   currency: string
   email: string
+  /** The payment plan that renews it, or null when it's paid for once. */
+  paymentPlan: number | null
   /** What it's for, in words. */
   about: string
   /** What the payment relay knows us by. */
@@ -197,9 +199,9 @@ export interface Shop {
 export interface Quote {
   plan: string
   cycles: number
-  /** To pay now. */
+  /** To pay now, or 0 when what's left of their plan is worth too much to switch yet. */
   due: number
   currency: string
-  /** When they'd pay again. */
+  /** When they'd pay again, or when their plan ends if they can't switch yet. */
   until: number
 }

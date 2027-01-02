@@ -102,7 +102,7 @@ afterEach(async () => {
   const db = new pg.Client({ connectionString: DATABASE_URL })
 
   await db.connect()
-  await db.query('truncate handlers, plans, handler_roles cascade')
+  await db.query('truncate handlers, plans, handler_roles, payment_plans cascade')
   await db.end()
 })
 
@@ -291,7 +291,13 @@ interface FakeCharge {
   currency: string
   status: 'successful' | 'failed' | 'pending'
   at: number
-  reusable: boolean
+}
+
+interface FakeSubscription {
+  id: number
+  plan: number
+  status: 'active' | 'cancelled'
+  first: FakeCharge
 }
 
 /** Stands in for Flutterwave's API, and signs messages the way Flutterwave does. */
@@ -300,9 +306,10 @@ function fakeFlutterwave({ cashier }: World) {
   /** Every try, oldest first. */
   const charges: FakeCharge[] = []
   const refunds: { flw_ref: string; amount_refunded: number; status: string }[] = []
-  /** What the bank says to the next charges, or 'gone' when the answer gets lost after it went through. */
-  const bank = { says: 'successful' as FakeCharge['status'] | 'confirm' | 'gone' }
-  const shown = (c: FakeCharge, mode?: string) => ({
+  const paymentPlans: { id: number; name: string; amount: number; currency: string; interval: string }[] = []
+  const subscriptions: FakeSubscription[] = []
+  const isDown = { subscriptions: false }
+  const shown = (c: FakeCharge) => ({
     id: c.id,
     tx_ref: c.reference,
     flw_ref: `FLW-${c.id}`,
@@ -311,8 +318,6 @@ function fakeFlutterwave({ cashier }: World) {
     currency: c.currency,
     created_at: new Date(c.at).toISOString(),
     customer: { id: 7, email: `test_${c.email}` },
-    card: c.reusable ? { token: `token ${c.email}` } : {},
-    meta: mode ? { authorization: { mode } } : null,
   })
   const answer = (data: unknown, status = 200) =>
     new Response(
@@ -345,8 +350,35 @@ function fakeFlutterwave({ cashier }: World) {
 
     if (path === '/transactions')
       return answer(
-        charges.filter((c) => c.reference === query.get('tx_ref') && c.status === query.get('status')).map((c) => shown(c)),
+        charges
+          .filter((c) => c.reference === query.get('tx_ref') && [null, c.status as string].includes(query.get('status')))
+          .map(shown),
       )
+
+    if (path === '/payment-plans') {
+      paymentPlans.push({ id: paymentPlans.length + 100, ...body })
+
+      return answer(paymentPlans.at(-1))
+    }
+
+    if (isDown.subscriptions && path.startsWith('/subscriptions')) return answer(null, 500)
+
+    if (path === '/subscriptions')
+      return answer(
+        subscriptions
+          .filter((s) => String(s.first.id) === query.get('transaction_id') && String(s.plan) === query.get('plan'))
+          .map(({ id, plan, status, first }) => ({ id, plan, status, customer: { customer_email: `test_${first.email}` } })),
+      )
+
+    const [, subscription, change] = /^\/subscriptions\/(\d+)\/(cancel|activate)$/.exec(path) ?? []
+
+    if (change) {
+      const found = subscriptions.find((s) => s.id === Number(subscription))!
+
+      found.status = change === 'cancel' ? 'cancelled' : 'active'
+
+      return answer({ id: found.id })
+    }
 
     if (path === '/refunds') return answer(refunds.filter((r) => [null, r.flw_ref].includes(query.get('flw_ref'))))
     if (act === 'verify') return answer(shown(charges.find((c) => c.id === Number(id))!))
@@ -357,13 +389,7 @@ function fakeFlutterwave({ cashier }: World) {
       return answer({ id: 1 })
     }
 
-    const { tx_ref: reference, email, amount, currency } = body
-    const status = bank.says === 'gone' ? 'successful' : bank.says === 'confirm' ? 'pending' : bank.says
-    const charge = add({ reference, email, amount, currency, status, reusable: true })
-
-    if (bank.says === 'gone') throw new Error('The line went dead.')
-
-    return answer(shown(charge, bank.says === 'confirm' ? 'redirect' : undefined))
+    throw new Error(`Nobody answers ${path}.`)
   })
 
   /** Says that something happened to a payment. */
@@ -375,8 +401,24 @@ function fakeFlutterwave({ cashier }: World) {
   }
 
   /** Uses a card in a checkout. */
-  const use = ({ reference, email, amount, currency }: Checkout, some: Partial<FakeCharge> = {}) =>
-    add({ reference, email, amount, currency, status: 'successful', reusable: true, ...some })
+  const use = ({ reference, email, amount, currency, paymentPlan }: Checkout, some: Partial<FakeCharge> = {}) => {
+    const charge = add({ reference, email, amount, currency, status: 'successful', ...some })
+
+    if (paymentPlan && charge.status === 'successful')
+      subscriptions.push({ id: subscriptions.length + 1, plan: paymentPlan, status: 'active', first: charge })
+
+    return charge
+  }
+
+  /** Flutterwave charges whoever is still subscribed for the next period. */
+  const renew = (status: FakeCharge['status'] = 'successful') => {
+    for (const s of subscriptions.filter((s) => s.status === 'active')) {
+      const { amount } = paymentPlans.find((p) => p.id === s.plan)!
+
+      add({ reference: s.first.reference, email: s.first.email, amount, currency: s.first.currency, status })
+      if (status === 'failed') s.status = 'cancelled'
+    }
+  }
 
   /** Finishes a checkout. */
   const pay = async (checkout: Checkout, some: Partial<FakeCharge> = {}) => {
@@ -394,11 +436,10 @@ function fakeFlutterwave({ cashier }: World) {
     return checkout.reference
   }
 
-  const charged = () => asked.filter((a) => a.path === '/tokenized-charges').map((a) => a.body)
   const chargeOf = (reference: string) => charges.find((c) => c.reference === reference)!
   const isBack = (reference: string) => refunds.some((r) => r.flw_ref === `FLW-${chargeOf(reference).id}`)
 
-  return { asked, bank, tell, use, pay, buy, charged, chargeOf, refund, isBack }
+  return { asked, charges, paymentPlans, subscriptions, tell, use, pay, buy, renew, chargeOf, refund, refunds, isBack, isDown }
 }
 
 /** Moves the clock. */
@@ -407,6 +448,7 @@ const at = (time: number) => vi.spyOn(Date, 'now').mockReturnValue(time)
 describe('paying', () => {
   it('starts a checkout at our price, with the discount for paying a year at once', async () => {
     const world = await open()
+    const { paymentPlans } = fakeFlutterwave(world)
 
     expect(await world.cashier.buy('Kofi', 'household', 12, 'kofi@x.test')).toMatchObject({
       reference: expect.stringMatching(/^kin-/),
@@ -416,7 +458,12 @@ describe('paying', () => {
       about: 'Household for a year',
       currency: 'USD',
       app: 'kin-singularity',
+      paymentPlan: 100,
     })
+    await world.cashier.buy('Mina', 'household', 12, 'mina@x.test')
+    expect(paymentPlans).toEqual([
+      { id: 100, name: 'Kin Singularity Household', amount: 76.8, currency: 'USD', interval: 'yearly' },
+    ])
     await expect(world.cashier.buy('Kofi', 'household', 5, 'kofi@x.test')).rejects.toThrow(/on offer/)
     await expect(world.cashier.buy('Kofi', 'free', 1, 'kofi@x.test')).rejects.toThrow(/on offer/)
     expect(world.memberships.of('Kofi').from).toBe('default')
@@ -506,89 +553,101 @@ describe('paying', () => {
     expect(await tell(reference, HASH, 'relay')).toBe('Kofi')
     expect(world.memberships.of('Kofi').from).toBe('paid')
   })
-  it('doesn’t renew a plan that was refunded, even if nobody told us', async () => {
+  it('stops renewing a plan that was refunded, even if nobody told us', async () => {
     const world = await open()
-    const { buy, chargeOf, refund, charged } = fakeFlutterwave(world)
+    const { buy, chargeOf, refund, renew, charges, subscriptions } = fakeFlutterwave(world)
 
     refund(chargeOf(await buy()))
     at(world.memberships.of('Kofi').until! + 1)
     expect(await world.cashier.collect()).toEqual(['Kofi'])
-    expect(charged()).toEqual([])
+    expect(subscriptions).toMatchObject([{ status: 'cancelled' }])
+    renew()
+    expect(charges).toHaveLength(1)
     expect(world.memberships.of('Kofi').from).toBe('default')
     expect(await world.accounts.plans.income(0)).toEqual([])
   })
-  it('renews on the same card once, even when the answer gets lost', async () => {
+  it('counts each renewal once, whether or not Flutterwave tells us', async () => {
     const world = await open()
-    const { buy, bank, charged } = fakeFlutterwave(world)
+    const { buy, renew, tell } = fakeFlutterwave(world)
     const { cashier, memberships } = world
-
-    vi.spyOn(console, 'error').mockImplementation(() => {})
-    await buy()
-    expect(await cashier.collect()).toEqual([])
-
+    const id = await buy()
     const due = memberships.of('Kofi').until!
 
-    bank.says = 'gone'
     at(due + 1)
     expect(await cashier.collect()).toEqual([])
-    expect(memberships.of('Kofi').from).toBe('paid')
-    at(due + 11 * 60_000)
-    expect(await cashier.collect()).toEqual(['Kofi'])
-    expect(charged()).toHaveLength(1)
-    expect(charged()[0]).toMatchObject({ token: 'token kofi@x.test', email: 'kofi@x.test', amount: 8, country: 'NG' })
-    expect(memberships.of('Kofi').until).toBeGreaterThan(due + 27 * DAY)
-    expect(await world.accounts.plans.income(0)).toEqual([{ amount: 1600, currency: 'USD' }])
-  })
-  it('gives someone three days when a payment fails, and tries again each day', async () => {
-    const world = await open()
-    const { buy, bank, charged } = fakeFlutterwave(world)
-    const { cashier, memberships } = world
-
-    await buy()
-
-    const due = memberships.of('Kofi').until!
-
-    bank.says = 'confirm'
-    for (const days of [0, 1, 2]) {
-      at(due + days * DAY + 1)
-      await cashier.collect()
-      expect(memberships.of('Kofi')).toMatchObject({ from: 'paid', late: true, until: due + 3 * DAY + 1 })
-    }
-
-    expect(new Set(charged().map((c) => c.tx_ref)).size).toBe(3)
-    await expect(cashier.switch('Kofi', 'family', 1)).rejects.toThrow(/another card/)
-    at(due + 3 * DAY + 2)
-    await cashier.collect()
-    expect(charged()).toHaveLength(3)
-    expect(memberships.of('Kofi').from).toBe('default')
-    expect(await cashier.buy('Kofi', 'family', 1, 'kofi@x.test')).toBeTruthy()
-  })
-  it('carries on with another card', async () => {
-    const world = await open()
-    const { buy, bank, pay, charged } = fakeFlutterwave(world)
-    const { cashier, memberships } = world
-
-    await buy()
-
-    const due = memberships.of('Kofi').until!
-
-    bank.says = 'failed'
-    at(due + 1)
-    await cashier.collect()
-    await pay(await cashier.changeCard('Kofi'), { email: 'new' })
     expect(memberships.of('Kofi')).toMatchObject({ from: 'paid', late: false })
+    renew()
+    await tell(id)
 
     const next = memberships.of('Kofi').until!
 
-    expect(next).toBeLessThan(due + 32 * DAY)
-    bank.says = 'successful'
+    expect(next).toBeGreaterThan(due + 27 * DAY)
+    await tell(id)
     at(next + 1)
-    await cashier.collect()
-    expect(charged().at(-1)).toMatchObject({ token: 'token new', email: 'kofi@x.test' })
+    renew()
+    expect(await cashier.collect()).toEqual(['Kofi'])
+    expect(memberships.of('Kofi').until).toBeGreaterThan(next + 27 * DAY)
+    expect(await world.accounts.plans.income(0)).toEqual([{ amount: 2400, currency: 'USD' }])
   })
-  it('says what switching costs first, then switches, cancels and carries on', async () => {
+  it('gives someone three days to pay with another card when a renewal fails', async () => {
     const world = await open()
-    const { buy, bank, charged } = fakeFlutterwave(world)
+    const { buy, pay, renew, subscriptions } = fakeFlutterwave(world)
+    const { cashier, memberships } = world
+
+    await buy()
+
+    const due = memberships.of('Kofi').until!
+
+    at(due + 1)
+    renew('failed')
+    expect(await cashier.collect()).toEqual(['Kofi'])
+    expect(memberships.of('Kofi')).toMatchObject({ from: 'paid', late: true, until: due + 3 * DAY + 1 })
+    await expect(cashier.renew('Kofi', true)).rejects.toThrow(/another card/)
+
+    const checkout = await cashier.changeCard('Kofi')
+
+    expect(checkout.amount).toBe(8)
+    at(due + 3 * DAY + 2)
+    await cashier.collect()
+    expect(memberships.of('Kofi').from).toBe('default')
+    await pay(checkout)
+    expect(memberships.of('Kofi')).toMatchObject({ plan: { id: 'household' }, from: 'paid', late: false })
+    expect(subscriptions.map((s) => s.status)).toEqual(['cancelled', 'active'])
+  })
+  it('ends a plan that was cancelled from Flutterwave’s email', async () => {
+    const world = await open()
+    const { buy, subscriptions } = fakeFlutterwave(world)
+
+    await buy()
+    subscriptions[0]!.status = 'cancelled'
+    at(world.memberships.of('Kofi').until! + 1)
+    expect(await world.cashier.collect()).toEqual(['Kofi'])
+    expect(world.memberships.of('Kofi').from).toBe('default')
+  })
+  it('takes what’s left off when someone changes card', async () => {
+    const world = await open()
+    const { buy, pay, subscriptions } = fakeFlutterwave(world)
+    const { cashier, memberships } = world
+    const now = Date.now()
+
+    at(now)
+    await buy()
+    await expect(cashier.changeCard('Kofi')).rejects.toThrow(/in 8 days/)
+
+    const half = (now + memberships.of('Kofi').until!) / 2
+
+    at(half)
+
+    const checkout = await cashier.changeCard('Kofi')
+
+    expect(checkout).toMatchObject({ amount: 4, paymentPlan: 100 })
+    await pay(checkout)
+    expect(memberships.of('Kofi')).toMatchObject({ from: 'paid', until: endOf({ interval: 'month', every: 1 }, half) })
+    expect(subscriptions.map((s) => s.status)).toEqual(['cancelled', 'active'])
+  })
+  it('says what switching costs first, then switches', async () => {
+    const world = await open()
+    const { buy, pay, renew, subscriptions } = fakeFlutterwave(world)
     const { cashier, memberships } = world
     const now = Date.now()
 
@@ -601,34 +660,48 @@ describe('paying', () => {
     at((now + until) / 2)
     await expect(cashier.quote('Kofi', 'household', 1)).rejects.toThrow(/what you have now/)
     expect(await cashier.quote('Kofi', 'family', 1)).toMatchObject({ plan: 'family', cycles: 1, due: 1400, currency: 'USD' })
-    bank.says = 'failed'
-    await expect(cashier.switch('Kofi', 'family', 1)).rejects.toThrow(/nothing has changed/)
+
+    const checkout = await cashier.switch('Kofi', 'family', 1)
+
     expect(memberships.of('Kofi').plan.id).toBe('household')
-    bank.says = 'successful'
-    await cashier.switch('Kofi', 'family', 1)
+    await pay(checkout)
     expect(memberships.of('Kofi')).toMatchObject({ plan: { id: 'family' }, cycles: 1 })
+    expect(subscriptions.map((s) => s.status)).toEqual(['cancelled', 'active'])
 
-    const { due, until: lasts } = await cashier.quote('Kofi', 'household', 1)
+    const next = memberships.of('Kofi').until!
 
-    expect(due).toBe(0)
-    await cashier.switch('Kofi', 'household', 1)
-    expect(charged()).toHaveLength(2)
-    expect(memberships.of('Kofi')).toMatchObject({ plan: { id: 'household' }, until: lasts })
+    expect(await cashier.quote('Kofi', 'household', 1)).toMatchObject({ due: 0, until: next })
+    await expect(cashier.switch('Kofi', 'household', 1)).rejects.toThrow(/when it ends/)
+    at(next + 1)
+    renew()
+    await cashier.collect()
+    expect(await world.accounts.plans.income(0)).toEqual([{ amount: 800 + 1400 + 1800, currency: 'USD' }])
+  })
+  it('cancels, and carries on after all', async () => {
+    const world = await open()
+    const { buy, renew, charges, subscriptions } = fakeFlutterwave(world)
+    const { cashier, memberships } = world
+
+    await buy()
+
+    const { until } = memberships.of('Kofi')
 
     await cashier.renew('Kofi', false)
     expect(memberships.of('Kofi')).toMatchObject({ plan: { id: 'household' }, ending: true })
-    await expect(cashier.switch('Kofi', 'family', 1)).rejects.toThrow(/Keep it first/)
+    expect(subscriptions).toMatchObject([{ status: 'cancelled' }])
     await cashier.renew('Kofi', true)
     expect(memberships.of('Kofi').ending).toBe(false)
+    expect(subscriptions).toMatchObject([{ status: 'active' }])
     await cashier.renew('Kofi', false)
-    at(lasts + 1)
+    at(until! + 1)
+    renew()
     await cashier.collect()
     expect(memberships.of('Kofi').from).toBe('default')
-    expect(charged()).toHaveLength(2)
+    expect(charges).toHaveLength(1)
   })
   it('sends the money back when someone pays for something they can’t use', async () => {
     const world = await open()
-    const { pay, isBack } = fakeFlutterwave(world)
+    const { pay, isBack, use, tell, refunds, subscriptions } = fakeFlutterwave(world)
     const { cashier, memberships } = world
     const [first, second] = [
       await cashier.buy('Kofi', 'household', 1, 'kofi@x.test'),
@@ -638,21 +711,34 @@ describe('paying', () => {
     await pay(first)
     await pay(second)
     expect(isBack(second.reference)).toBe(true)
+    expect(subscriptions.map((s) => s.status)).toEqual(['active', 'cancelled'])
+    await cashier.renew('Kofi', false)
 
-    const card = await cashier.changeCard('Kofi')
+    const late = use({ ...first, paymentPlan: null })
 
-    await cashier.switch('Kofi', 'family', 1)
-    await pay(card)
-    expect(isBack(card.reference)).toBe(true)
-    expect(memberships.of('Kofi').plan.id).toBe('family')
+    await tell(first.reference)
+    expect(refunds.at(-1)).toMatchObject({ flw_ref: `FLW-${late.id}` })
+    expect(memberships.of('Kofi').plan.id).toBe('household')
   })
-  it('ends a plan instead of renewing it when the bank won’t have the card again', async () => {
+  it('tries again when a plan couldn’t be stopped', async () => {
     const world = await open()
-    const { pay } = fakeFlutterwave(world)
+    const { buy, pay, subscriptions, isDown } = fakeFlutterwave(world)
+    const { cashier, memberships } = world
 
-    await pay(await world.cashier.buy('Kofi', 'household', 1, 'kofi@x.test'), { reusable: false })
-    expect(world.memberships.of('Kofi')).toMatchObject({ from: 'paid', ending: true })
-    await expect(world.cashier.renew('Kofi', true)).rejects.toThrow(/another one/)
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    await buy()
+
+    const checkout = await cashier.switch('Kofi', 'family', 1)
+
+    isDown.subscriptions = true
+    await pay(checkout)
+    expect(memberships.of('Kofi').plan.id).toBe('family')
+    expect(subscriptions.map((s) => s.status)).toEqual(['active', 'active'])
+    isDown.subscriptions = false
+    at(Date.now() + DAY / 12)
+    await cashier.collect()
+    expect(subscriptions.map((s) => s.status)).toEqual(['cancelled', 'active'])
+    expect(memberships.of('Kofi').plan.id).toBe('family')
   })
   it('remembers roles, plans and payments after a restart', async () => {
     const world = await open()
@@ -668,7 +754,7 @@ describe('paying', () => {
     await plans.open()
     await memberships.tidy(['Kofi'])
     expect(memberships.of('Kofi')).toMatchObject({ plan: { id: 'household' }, from: 'paid' })
-    expect((await again.plans.paying('Kofi'))!.deal).toMatchObject({ card: 'token kofi@x.test', email: 'kofi@x.test', price: 800 })
+    expect((await again.plans.paying('Kofi', Date.now()))!.deal).toMatchObject({ paymentPlan: '100', first: '1', email: 'kofi@x.test', price: 800 })
     expect((await again.roles.handler(ME))!.role).toBe('admin')
     await again.close()
   })

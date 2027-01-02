@@ -23,7 +23,7 @@ const KEPT = [
   {
     what: 'Your plan and payments',
     details:
-      'Which plan you’re on, when it renews, what you paid and when, the email address you paid with, and codes from Flutterwave that let us renew your plan on the same card. If you buy something from the shop, we also keep what it was and who it was for. Flutterwave handles your card details, and we never see them.',
+      'Which plan you’re on, when it renews, what you paid and when, the email address you paid with, and codes from Flutterwave that tell us which payments and plan are yours. If you buy something from the shop, we also keep what it was and who it was for. Flutterwave handles your card details, and we never see them.',
     why: 'To give you what you’ve paid for, and because tax and accounting laws ask for it.',
   },
   {
@@ -36,7 +36,7 @@ const KEPT = [
 const SHARED = [
   ['Cloudflare', 'shows you this website and runs the AI model that characters think with.'],
   ['Railway', 'runs the game’s server and database.'],
-  ['Flutterwave', 'takes payments, keeps your card for renewals, and sends refunds.'],
+  ['Flutterwave', 'takes payments, keeps your card, renews your plan, emails you about it, and sends refunds.'],
   ['Our email provider', 'sends you codes and messages about your account.'],
   ['Google or Kweela', 'signs you in, if you choose to use them.'],
 ]

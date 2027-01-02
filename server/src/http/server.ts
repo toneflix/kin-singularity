@@ -551,9 +551,7 @@ export class GameServer {
 
         if (m.sure !== true) return this.send(v, { t: 'quote', quote: await cashier.quote(handler, m.plan, m.cycles) })
 
-        this.done(v, m.t, await cashier.switch(handler, m.plan, m.cycles))
-
-        return this.accountChanged(handler)
+        return this.send(v, { t: 'checkout', checkout: await cashier.switch(handler, m.plan, m.cycles) })
       }
       case 'renew':
         this.done(v, m.t, await this.running!.cashier.renew(handler, m.on === true))
